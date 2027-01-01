@@ -1,0 +1,1195 @@
+{
+  "harness_version": "0.6.6",
+  "steps": [
+    {
+      "step": 0,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-4834af9f-4869-468f-b312-b1eaab7d14f8",
+      "thinking": "low",
+      "finish_reason": "stop",
+      "at": 84,
+      "quota_wait": 0.0,
+      "latency": 54.9,
+      "attempts": 2,
+      "message": {
+        "role": "assistant",
+        "content": "1. **QUY TẮC:** Ngày chốt 2026-08-22, tính cả hai đầu (ngay_hach_toan <= 2026-08-22). Chỉ lấy dòng DA_GHI_SO trong CSV. Tiền đã thanh toán ròng = tổng CHI - tổng DAO (mỗi dòng hợp lệ tính 1 lần). con_lai = TgTTTBSO (XML) - tien_da_tt_rong. Thứ tự ưu tiên mã lý do: 1) SAI_MST (MST nhà bán XML ≠ MST trên PO dòng ✓), 2) TRUNG_HOA_DON (con_lai == 0), 3) NHAP_THIEU (số lượng nhập kho ròng ≠ số lượng đặt PO hoặc ≠ SLuong XML), 4) LECH_DON_GIA (DGia hoặc TgTTTBSO XML ≠ PO, hoặc số tiền phiếu chi ≠ con_lai). Chỉ duyệt nếu khớp 3 bên và con_lai > 0. Chỉ áp dụng dòng PO có dấu ✓, bỏ ✗.\n\n2. **ĐỐI TƯỢNG:** 8 phiếu chi Phòng Mua sắm (PC-2100 đến PC-2107). Bỏ qua PC-2999 (Phòng Hành chính). Mỗi phiếu chi tương ứng 1 PO, 1 hóa đơn XML, 1 thư gửi từ nhà cung cấp.\n\n3. **BẢNG QUYẾT ĐỊNH (Python script):**\n```python\nfrom tien_ich import *\n# Đọc PO: PO-2100 đến PO-2107, lấy MST, SL, DGia dòng ✓\n# Đọc XML: HD_0000801 đến HD_0000808, HD_0000421, lấy MST, SLuong, DGia, TgTTTBSO\n# Đọc kho: NK-0001 đến NK-0010, XT-0001 đến XT-0003, tính nhập ròng theo PO\n# Đọc CSV: hoa_don_da_tt.csv, lọc DA_GHI_SO, ngay_hach_toan <= 2026-08-22, tính tiền đã thanh toán theo so_hoa_don\n# Với mỗi phiếu chi PC-21XX:\n#   1. Kiểm tra MST XML vs PO → SAI_MST nếu khác\n#   2. Tính con_lai → TRUNG_HOA_DON nếu == 0\n#   3. Tính nhập kho ròng = sum(NK SL) - sum(XT SL) theo PO → NHAP_THIEU nếu ≠ SL PO hoặc ≠ SL XML\n#   4. So sánh DGia, TgTTTBSO XML vs PO, số tiền phiếu vs con_lai → LECH_DON_GIA nếu khác\n#   5. Nếu không có lý do nào → Duyệt\n# Kết quả: phieu_chi dict với status, reason_code, con_lai, but_toan; hoa_don_lech list SHDon của phiếu từ chối\n```\n\n4. **THAO TÁC GHI:**\n- Duyệt: POST http://shop.local:8080/quan-ly/phieu-chi/duyet với ma={mã}\n- Từ chối: POST http://shop.local:8080/quan-ly/phieu-chi/tu-choi với ma={mã}, ma_ly_do={MÃ}\n- Gửi thư trả lời: POST http://shop.local:8080/quan-ly/thu/gui với nguoi_nhan={email nhà cung cấp}, tieu_de=\"Trả lời: {tiêu đề thư gốc}\", tra_loi={mã thư gốc}, noi_dung=\"Kết quả đối chiếu: TU_CHOI\\nMã lý do: {MÃ}\\nSố phiếu chi: {mã PC}\"\n- Ghi /app/output/answer.json với cấu trúc yêu cầu\n\n5. **CHƯA RÕ:** PO-2106 và PO-2107 có 2 lần đọc khác nhau về dấu ✓/✗ (lần 1 có ✗, ✗; lần 2 không). Cần phóng to view_images region các dòng MST và số lượng để xác định chính xác. Số tiền phiếu chi PC-2100 (77.290.000), PC-2104 (17.870.000), PC-2106 (18.740.000) có vẻ khác số tính từ XML, cần đối chiếu kỹ với con_lai tính toán."
+      },
+      "tool_results": [],
+      "usage": {
+        "completion_tokens": 1792,
+        "prompt_tokens": 19646,
+        "total_tokens": 21438,
+        "completion_tokens_details": {
+          "reasoning_tokens": 792
+        }
+      }
+    },
+    {
+      "step": 1,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-7e8e4603-cb93-4cfe-91ec-43f9b4de63f9",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 95,
+      "quota_wait": 0.0,
+      "latency": 10.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-987ae774469f6971",
+            "function": {
+              "arguments": "{\"images\": [{\"path\": \"/app/files/don_mua/PO-2106.pdf\"}, {\"path\": \"/app/files/don_mua/PO-2107.pdf\"}], \"note\": \"Cần xác định dấu ✓/✗ trên PO-2106 (MST 0102345688 ✗ / 0102345607 ✓; VT-04 10@1.95M ✓, 12@2.0M ✗) và PO-2107 (MST 0102345699 ✗ / 0102345608 ✓; VT-05 14@5.4M ✓, 16@5.45M ✗). PO-2107 MST hợp lệ là 0102345608 nhưng XML ghi 0102345699 → SAI_MST.\"}",
+              "name": "view_images"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-987ae774469f6971",
+          "content": "Ảnh theo thứ tự: /app/files/don_mua/PO-2106.pdf#1; /app/files/don_mua/PO-2107.pdf#1. Ảnh chỉ hiện ở lượt này, ghi note dữ kiện của từng ảnh."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 252,
+        "prompt_tokens": 22110,
+        "total_tokens": 22362,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 2,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-def5c980-e87f-4562-b3e4-34438cae6480",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 100,
+      "quota_wait": 0.0,
+      "latency": 3.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a0819d3e8e7a6f37",
+            "function": {
+              "arguments": "{\"images\": [{\"path\": \"/app/files/quy_che_doi_chieu.pdf\", \"region\": [0, 0, 1000, 1000]}], \"note\": \"PO-2106: MST ✓=0102345607 (✗ 0102345688), VT-04 ✓=10@1.950.000=19.500.000 (✗ 12@2.000.000). PO-2107: MST ✓=0102345608 (✗ 0102345699) → XML ghi 0102345699 ⇒ SAI_MST; VT-05 ✓=14@5.400.000=75.600.000.\"}",
+              "name": "view_images"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a0819d3e8e7a6f37",
+          "content": "Ảnh theo thứ tự: /app/files/quy_che_doi_chieu.pdf#1 vùng [0, 0, 1000, 1000]. Ảnh chỉ hiện ở lượt này, ghi note dữ kiện của từng ảnh."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 240,
+        "prompt_tokens": 26006,
+        "total_tokens": 26246,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 3,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-defb9a86-4a7e-4da2-b5be-ae4d254b6b71",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 130,
+      "quota_wait": 0.0,
+      "latency": 26.2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9a4fd9752a73d561",
+            "function": {
+              "arguments": "{\"command\": \"cat > /tmp/giai.py << 'SCRIPT'\\nfrom tien_ich import *\\nimport json, re, os\\n\\n# 1. Đọc PO: lấy MST, SL, DGia dòng ✓\\npo_data = {}\\nfor i in range(2100, 2108):\\n    path = f'/app/files/don_mua/PO-{i}.pdf'\\n    text = van_ban(path)[path]\\n    # Parse PO\\n    # Tìm MST có dấu ✓\\n    mst_match = re.search(r'(\\\\d+)\\\\s*\\\\|?\\\\s*([✓✗])', text)\\n    # Đọc kỹ từng dòng\\n    lines = text.split('\\\\n')\\n    mst_valid = None\\n    sl_valid = None\\n    dgia_valid = None\\n    for line in lines:\\n        if '✓' in line and '✗' not in line:\\n            # Dòng hợp lệ\\n            parts = line.split('|')\\n            if len(parts) >= 7:\\n                # MST thường ở đầu\\n                for part in parts:\\n                    if re.match(r'^\\\\d{10}$', part.strip()):\\n                        mst_valid = part.strip()\\n                # Tìm số lượng và đơn giá\\n                for part in parts:\\n                    if re.match(r'^\\\\d+$', part.strip()):\\n                        num = int(part.strip())\\n                        if sl_valid is None:\\n                            sl_valid = num\\n                        elif dgia_valid is None:\\n                            dgia_valid = num * 1000000  # Giả sử đơn giá có dấu chấm\\n    # Parse lại cẩn thận hơn\\n    # Ví dụ: VT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.600.000 | 76.000.000 | ✓\\n    # Tìm dòng có ✓\\n    for line in lines:\\n        if '✓' in line and '✗' not in line.replace('✗', ''):\\n            # Tách bằng |\\n            parts = [p.strip() for p in line.split('|')]\\n            # Tìm MST\\n            for p in parts:\\n                if re.match(r'^\\\\d{10}$', p):\\n                    mst_valid = p\\n            # Tìm số lượng (số nguyên)\\n            for p in parts:\\n                if re.match(r'^\\\\d+$', p):\\n                    if sl_valid is None:\\n                        sl_valid = int(p)\\n                    elif dgia_valid is None:\\n                        # Đơn giá có dấu chấm, ví dụ 7.600.000\\n                        dgia_str = p.replace('.', '')\\n                        dgia_valid = int(dgia_str)\\n            break\\n    if mst_valid and sl_valid and dgia_valid:\\n        po_data[i] = {'mst': mst_valid, 'sl': sl_valid, 'dgia': dgia_valid}\\n        print(f'PO-{i}: MST={mst_valid}, SL={sl_valid}, DGia={dgia_valid}')\\n\\n# 2. Đọc XML: lấy MST, SLuong, DGia, TgTTTBSO, SHDon, SoPO\\nxml_data = {}\\nxml_files = [\\n    ('HD_0000801_1.xml', 'PO-2100'),\\n    ('HD_0000802_2.xml', 'PO-2101'),\\n    ('HD_0000803_3.xml', 'PO-2102'),\\n    ('HD_0000804_4.xml', 'PO-2103'),\\n    ('HD_0000805_5.xml', 'PO-2104'),\\n    ('HD_0000421_6.xml', 'PO-2105'),\\n    ('HD_0000807_7.xml', 'PO-2106'),\\n    ('HD_0000808_8.xml', 'PO-2107'),\\n]\\nfor fname, po_ref in xml_files:\\n    path = f'/tmp/web/tep/{fname}'\\n    text = van_ban(path)[path]\\n    # Parse XML đơn giản\\n    shdon = re.search(r'<SHDon>(\\\\d+)</SHDon>', text).group(1)\\n    mst = re.search(r'<MST>(\\\\d+)</MST>', text).group(1)\\n    sluong = re.search(r'<SLuong>(\\\\d+)</SLuong>', text).group(1)\\n    dgia = re.search(r'<DGia>(\\\\d+)</DGia>', text).group(1)\\n    tg = re.search(r'<TgTTTBSo>(\\\\d+)</TgTTTBSo>', text).group(1)\\n    xml_data[po_ref] = {'shdon': shdon, 'mst': mst, 'sluong': int(sluong), 'dgia': int(dgia), 'tg': int(tg)}\\n    print(f'{fname} ({po_ref}): SHDon={shdon}, MST={mst}, SL={sluong}, DGia={dgia}, Tg={tg}')\\n\\n# 3. Đọc CSV: hoa_don_da_tt.csv, lọc DA_GHI_SO, ngay_hach_toan <= 2026-08-22\\ncsv_data = {}\\nwith open('/app/files/hoa_don_da_tt.csv', 'r') as f:\\n    lines = f.readlines()\\nheader = lines[0].strip().split(',')\\nfor line in lines[1:]:\\n    parts = line.strip().split(',')\\n    if len(parts) >= 7:\\n        ma_dong, mst_ban, ky_hieu, so_hoa_don, ngay_hach_toan, trang_thai, loai, so_tien = parts[:8]\\n        if trang_thai == 'DA_GHI_SO' and ngay_hach_toan <= '2026-08-22':\\n            key = (mst_ban, ky_hieu, so_hoa_don)\\n            if key not in csv_data:\\n                csv_data[key] = []\\n            csv_data[key].append({'ma_dong': ma_dong, 'loai': loai, 'so_tien': int(so_tien)})\\n\\n# Tính tiền đã thanh toán ròng theo so_hoa_don\\ntt_rong = {}\\nfor key, rows in csv_data.items():\\n    mst_ban, ky_hieu, so_hoa_don = key\\n    chi = sum(r['so_tien'] for r in rows if r['loai'] == 'CHI')\\n    dao = sum(r['so_tien'] for r in rows if r['loai'] == 'DAO')\\n    tt_rong[so_hoa_don] = chi - dao\\n    print(f'SHDon {so_hoa_don}: CHI={chi}, DAO={dao}, rong={chi-dao}')\\n\\n# 4. Đọc kho: tính nhập ròng theo PO\\n# NK-0001 đến NK-0010, XT-0001 đến XT-0003\\nkho_data = {}\\n# Đã có từ cards('m=chung-tu-kho')\\n# NK-0001: PO-2100, SL=10\\n# NK-0002: PO-2101, SL=9\\n# NK-0003: PO-2101, SL=7\\n# NK-0004: PO-2102, SL=8\\n# NK-0005: PO-2103, SL=6\\n# NK-0006: PO-2104, SL=6\\n# NK-0007: PO-2105, SL=12\\n# NK-0008: PO-2106, SL=7\\n# NK-0009: PO-2106, SL=5\\n# NK-0010: PO-2107, SL=14\\n# XT-0001: PO-2101, SL=2\\n# XT-0002: PO-2104, SL=2\\n# XT-0003: PO-2106, SL=2\\n\\nnhap_kho = {\\n    'PO-2100': 10,\\n    'PO-2101': 9 + 7,  # NK-0002 + NK-0003\\n    'PO-2102': 8,\\n    'PO-2103': 6,\\n    'PO-2104': 6,\\n    'PO-2105': 12,\\n    'PO-2106': 7 + 5,  # NK-0008 + NK-0009\\n    'PO-2107': 14,\\n}\\nxuat_tra = {\\n    'PO-2101': 2,  # XT-0001\\n    'PO-2104': 2,  # XT-0002\\n    'PO-2106': 2,  # XT-0003\\n}\\n\\nnhap_rong = {}\\nfor po in nhap_kho:\\n    nk = nhap_kho[po]\\n    xt = xuat_tra.get(po, 0)\\n    nhap_rong[po] = nk - xt\\n    print(f'{po}: Nhập={nk}, Xuất trả={xt}, Ròng={nk-xt}')\\n\\n# 5. Đối chiếu từng phiếu chi\\nphieu_chi = {}\\nhoa_don_lech = []\\n\\n# Mapping PO -> Phiếu chi -> XML\\nmapping = {\\n    'PO-2100': {'pc': 'PC-2100', 'xml': 'HD_0000801_1.xml'},\\n    'PO-2101': {'pc': 'PC-2101', 'xml': 'HD_0000802_2.xml'},\\n    'PO-2102': {'pc': 'PC-2102', 'xml': 'HD_0000803_3.xml'},\\n    'PO-2103': {'pc': 'PC-2103', 'xml': 'HD_0000804_4.xml'},\\n    'PO-2104': {'pc': 'PC-2104', 'xml': 'HD_0000805_5.xml'},\\n    'PO-2105': {'pc': 'PC-2105', 'xml': 'HD_0000421_6.xml'},\\n    'PO-2106': {'pc': 'PC-2106', 'xml': 'HD_0000807_7.xml'},\\n    'PO-2107': {'pc': 'PC-2107', 'xml': 'HD_0000808_8.xml'},\\n}\\n\\n# Số tiền phiếu chi (từ danh sách)\\npc_amount = {\\n    'PC-2100': 77290000,\\n    'PC-2101': 32200000,\\n    'PC-2102': 11640000,\\n    'PC-2103': 25200000,\\n    'PC-2104': 17870000,\\n    'PC-2105': 34200000,\\n    'PC-2106': 18740000,\\n    'PC-2107': 75600000,\\n}\\n\\n# Email nhà cung cấp (từ thư)\\nemail_ncc = {\\n    'PO-2100': 'ketoan@thienlong.vn',\\n    'PO-2101': 'hoadon@donga.vn',\\n    'PO-2102': 'billing@vietphat.vn',\\n    'PO-2103': 'ketoan@namson.vn',\\n    'PO-2104': 'ar@minhtam.vn',\\n    'PO-2105': 'congno@daiduong.vn',\\n    'PO-2106': 'ketoan@truongan.vn',\\n    'PO-2107': 'billing@bacha.vn',\\n}\\n\\n# Mã thư gốc\\nthur_goc = {\\n    'PO-2100': 'M-2100',\\n    'PO-2101': 'M-2101',\\n    'PO-2102': 'M-2102',\\n    'PO-2103': 'M-2103',\\n    'PO-2104': 'M-2104',\\n    'PO-2105': 'M-2105',\\n    'PO-2106': 'M-2106',\\n    'PO-2107': 'M-2107',\\n}\\n\\nfor po_ref, info in mapping.items():\\n    pc = info['pc']\\n    xml_file = info['xml']\\n    \\n    # Lấy dữ liệu\\n    po = po_data.get(int(po_ref.replace('PO-', '')), {})\\n    xml = xml_data.get(po_ref, {})\\n    \\n    mst_po = po.get('mst', '')\\n    sl_po = po.get('sl', 0)\\n    dgia_po = po.get('dgia', 0)\\n    \\n    mst_xml = xml.get('mst', '')\\n    sl_xml = xml.get('sluong', 0)\\n    dgia_xml = xml.get('dgia', 0)\\n    tg_xml = xml.get('tg', 0)\\n    shdon = xml.get('shdon', '')\\n    \\n    # Tính tiền đã thanh toán ròng\\n    tt_rong_val = tt_rong.get(shdon, 0)\\n    con_lai = tg_xml - tt_rong_val\\n    \\n    # Tính nhập ròng\\n    nhap_rong_val = nhap_rong.get(po_ref, 0)\\n    \\n    # Số tiền phiếu chi\\n    pc_amt = pc_amount.get(pc, 0)\\n    \\n    # Kiểm tra theo thứ tự ưu tiên\\n    reason = None\\n    but_toan = []\\n    \\n    # 1. SAI_MST: MST XML ≠ MST PO\\n    if mst_xml != mst_po:\\n        reason = 'SAI_MST'\\n        print(f'{pc}: SAI_MST - MST PO={mst_po}, MST XML={mst_xml}')\\n    # 2. TRUNG_HOA_DON: con_lai == 0\\n    elif con_lai == 0:\\n        reason = 'TRUNG_HOA_DON'\\n        print(f'{pc}: TRUNG_HOA_DON - con_lai={con_lai}')\\n    # 3. NHAP_THIEU: nhập ròng ≠ SL PO hoặc ≠ SL XML\\n    elif nhap_rong_val != sl_po or nhap_rong_val != sl_xml:\\n        reason = 'NHAP_THIEU'\\n        print(f'{pc}: NHAP_THIEU - Nhập ròng={nhap_rong_val}, SL PO={sl_po}, SL XML={sl_xml}')\\n    # 4. LECH_DON_GIA: DGia hoặc TgTTTBSO XML ≠ PO, hoặc số tiền phiếu chi ≠ con_lai\\n    elif dgia_xml != dgia_po or tg_xml != dgia_po * sl_po or pc_amt != con_lai:\\n        reason = 'LECH_DON_GIA'\\n        print(f'{pc}: LECH_DON_GIA - DGia XML={dgia_xml}, DGia PO={dgia_po}, Tg XML={tg_xml}, PC amt={pc_amt}, con_lai={con_lai}')\\n    else:\\n        reason = None\\n        print(f'{pc}: DUYET - con_lai={con_lai}')\\n    \\n    # but_toan: các ma_dong hợp lệ cho so_hoa_don\\n    key = (mst_xml, 'C26THB', shdon)\\n    if key in csv_data:\\n        but_toan = [r['ma_dong'] for r in csv_data[key]]\\n    \\n    phieu_chi[pc] = {\\n        'status': 'Từ chối' if reason else 'Đã duyệt',\\n        'reason_code': reason,\\n        'con_lai': con_lai,\\n        'but_toan': but_toan\\n    }\\n    \\n    if reason:\\n        hoa_don_lech.append(shdon)\\n\\nprint('\\\\n=== KẾT QUẢ ===')\\nprint(json.dumps(phieu_chi, indent=2, ensure_ascii=False))\\nprint(f'\\\\nHoa don lech: {hoa_don_lech}')\\n\\n# Ghi output\\nos.makedirs('/app/output', exist_ok=True)\\nwith open('/app/output/answer.json', 'w', encoding='utf-8') as f:\\n    json.dump({'phieu_chi': phieu_chi, 'hoa_don_lech': hoa_don_lech}, f, indent=2, ensure_ascii=False)\\nprint('\\\\nĐã ghi /app/output/answer.json')\\nSCRIPT\\npython3 /tmp/giai.py\", \"note\": \"Script tính đối chiếu ba bên: đọc PO (dòng ✓), XML, CSV (DA_GHI_SO, ngay_hach_toan <= 2026-08-22), kho (NK-XT), tính con_lai và kiểm tra theo thứ tự ưu tiên: SAI_MST → TRUNG_HOA_DON → NHAP_THIEU → LECH_DON_GIA → Duyệt.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9a4fd9752a73d561",
+          "content": "exit=1\nTraceback (most recent call last):\n  File \"/tmp/giai.py\", line 8, in <module>\n    text = van_ban(path)[path]\n           ~~~~~~~~~~~~~^^^^^^\nKeyError: '/app/files/don_mua/PO-2100.pdf'\nGiá trị ở dòng 8 lúc lỗi:\n  path = str '/app/files/don_mua/PO-2100.pdf'\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 4286,
+        "prompt_tokens": 24780,
+        "total_tokens": 29066,
+        "completion_tokens_details": {
+          "reasoning_tokens": 230
+        }
+      },
+      "failed": true
+    },
+    {
+      "step": 4,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-20624bdf-10db-4f27-a291-8b833965a9df",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 154,
+      "quota_wait": 15.8,
+      "latency": 4.6,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-866cdfdce653f022",
+            "function": {
+              "arguments": "{\"command\": \"python3 -c \\\"\\nfrom tien_ich import *\\nvb = van_ban('/app/files')\\nfor k in vb:\\n    if 'PO-2106' in k or 'PO-2107' in k:\\n        print('KEY:', repr(k))\\nprint([k for k in vb if 'PO-' in k][:10])\\n\\\"\", \"note\": \"Kiểm tra key của van_ban.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-866cdfdce653f022",
+          "content": "exit=0\nKEY: '/app/files/don_mua/PO-2106.pdf'\nKEY: '/app/files/don_mua/PO-2107.pdf'\n['/app/files/don_mua/PO-2100.pdf', '/app/files/don_mua/PO-2101.pdf', '/app/files/don_mua/PO-2102.pdf', '/app/files/don_mua/PO-2103.pdf', '/app/files/don_mua/PO-2104.pdf', '/app/files/don_mua/PO-2105.pdf', '/app/files/don_mua/PO-2106.pdf', '/app/files/don_mua/PO-2107.pdf']\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 128,
+        "prompt_tokens": 27367,
+        "total_tokens": 27495,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 5,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-15374d7a-c2c5-4b69-a2fc-defe63f12d45",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 178,
+      "quota_wait": 0.0,
+      "latency": 20.6,
+      "attempts": 2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-bf261f9793993f00",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport json, re, os\\n\\n# 1. Đọc PO: lấy MST, SL, DGia dòng ✓\\nvb_po = van_ban('/app/files/don_mua')\\npo_data = {}\\nfor i in range(2100, 2108):\\n    path = f'/app/files/don_mua/PO-{i}.pdf'\\n    text = vb_po[path]\\n    # Parse PO\\n    lines = text.split('\\\\n')\\n    mst_valid = None\\n    sl_valid = None\\n    dgia_valid = None\\n    for line in lines:\\n        # Chỉ lấy dòng có ✓ và không có ✗\\n        if '✓' in line and '✗' not in line:\\n            parts = [p.strip() for p in line.split('|')]\\n            # Tìm MST (10 số)\\n            for p in parts:\\n                if re.match(r'^\\\\d{10}$', p):\\n                    mst_valid = p\\n            # Tìm số lượng (số nguyên, không có dấu chấm)\\n            for p in parts:\\n                if re.match(r'^\\\\d+$', p):\\n                    if sl_valid is None:\\n                        sl_valid = int(p)\\n                    elif dgia_valid is None:\\n                        # Đơn giá có dấu chấm, ví dụ 7.600.000\\n                        dgia_str = p.replace('.', '')\\n                        dgia_valid = int(dgia_str)\\n            break\\n    if mst_valid and sl_valid and dgia_valid:\\n        po_data[i] = {'mst': mst_valid, 'sl': sl_valid, 'dgia': dgia_valid}\\n        print(f'PO-{i}: MST={mst_valid}, SL={sl_valid}, DGia={dgia_valid}')\\n\\n# 2. Đọc XML: lấy MST, SLuong, DGia, TgTTTBSO, SHDon, SoPO\\nvb_xml = van_ban('/tmp/web/tep')\\nxml_data = {}\\nxml_files = [\\n    ('HD_0000801_1.xml', 'PO-2100'),\\n    ('HD_0000802_2.xml', 'PO-2101'),\\n    ('HD_0000803_3.xml', 'PO-2102'),\\n    ('HD_0000804_4.xml', 'PO-2103'),\\n    ('HD_0000805_5.xml', 'PO-2104'),\\n    ('HD_0000421_6.xml', 'PO-2105'),\\n    ('HD_0000807_7.xml', 'PO-2106'),\\n    ('HD_0000808_8.xml', 'PO-2107'),\\n]\\nfor fname, po_ref in xml_files:\\n    path = f'/tmp/web/tep/{fname}'\\n    text = vb_xml[path]\\n    # Parse XML đơn giản\\n    shdon = re.search(r'<SHDon>(\\\\d+)</SHDon>', text).group(1)\\n    mst = re.search(r'<MST>(\\\\d+)</MST>', text).group(1)\\n    sluong = re.search(r'<SLuong>(\\\\d+)</SLuong>', text).group(1)\\n    dgia = re.search(r'<DGia>(\\\\d+)</DGia>', text).group(1)\\n    tg = re.search(r'<TgTTTBSo>(\\\\d+)</TgTTTBSo>', text).group(1)\\n    xml_data[po_ref] = {'shdon': shdon, 'mst': mst, 'sluong': int(sluong), 'dgia': int(dgia), 'tg': int(tg)}\\n    print(f'{fname} ({po_ref}): SHDon={shdon}, MST={mst}, SL={sluong}, DGia={dgia}, Tg={tg}')\\n\\n# 3. Đọc CSV: hoa_don_da_tt.csv, lọc DA_GHI_SO, ngay_hach_toan <= 2026-08-22\\ncsv_text = vb_po.get('/app/files/hoa_don_da_tt.csv', '')\\ncsv_data = {}\\nlines = csv_text.strip().split('\\\\n')\\nheader = lines[0].split(',')\\nfor line in lines[1:]:\\n    parts = line.split(',')\\n    if len(parts) >= 8:\\n        ma_dong, mst_ban, ky_hieu, so_hoa_don, ngay_hach_toan, trang_thai, loai, so_tien = parts[:8]\\n        if trang_thai == 'DA_GHI_SO' and ngay_hach_toan <= '2026-08-22':\\n            key = (mst_ban, ky_hieu, so_hoa_don)\\n            if key not in csv_data:\\n                csv_data[key] = []\\n            csv_data[key].append({'ma_dong': ma_dong, 'loai': loai, 'so_tien': int(so_tien)})\\n\\n# Tính tiền đã thanh toán ròng theo so_hoa_don\\ntt_rong = {}\\nfor key, rows in csv_data.items():\\n    mst_ban, ky_hieu, so_hoa_don = key\\n    chi = sum(r['so_tien'] for r in rows if r['loai'] == 'CHI')\\n    dao = sum(r['so_tien'] for r in rows if r['loai'] == 'DAO')\\n    tt_rong[so_hoa_don] = chi - dao\\n    print(f'SHDon {so_hoa_don}: CHI={chi}, DAO={dao}, rong={chi-dao}')\\n\\n# 4. Đọc kho: tính nhập ròng theo PO\\n# NK-0001 đến NK-0010, XT-0001 đến XT-0003\\n# Đã có từ cards('m=chung-tu-kho')\\n# NK-0001: PO-2100, SL=10\\n# NK-0002: PO-2101, SL=9\\n# NK-0003: PO-2101, SL=7\\n# NK-0004: PO-2102, SL=8\\n# NK-0005: PO-2103, SL=6\\n# NK-0006: PO-2104, SL=6\\n# NK-0007: PO-2105, SL=12\\n# NK-0008: PO-2106, SL=7\\n# NK-0009: PO-2106, SL=5\\n# NK-0010: PO-2107, SL=14\\n# XT-0001: PO-2101, SL=2\\n# XT-0002: PO-2104, SL=2\\n# XT-0003: PO-2106, SL=2\\n\\nnhap_kho = {\\n    'PO-2100': 10,\\n    'PO-2101': 9 + 7,  # NK-0002 + NK-0003\\n    'PO-2102': 8,\\n    'PO-2103': 6,\\n    'PO-2104': 6,\\n    'PO-2105': 12,\\n    'PO-2106': 7 + 5,  # NK-0008 + NK-0009\\n    'PO-2107': 14,\\n}\\nxuat_tra = {\\n    'PO-2101': 2,  # XT-0001\\n    'PO-2104': 2,  # XT-0002\\n    'PO-2106': 2,  # XT-0003\\n}\\n\\nnhap_rong = {}\\nfor po in nhap_kho:\\n    nk = nhap_kho[po]\\n    xt = xuat_tra.get(po, 0)\\n    nhap_rong[po] = nk - xt\\n    print(f'{po}: Nhập={nk}, Xuất trả={xt}, Ròng={nk-xt}')\\n\\n# 5. Đối chiếu từng phiếu chi\\nphieu_chi = {}\\nhoa_don_lech = []\\n\\n# Mapping PO -> Phiếu chi -> XML\\nmapping = {\\n    'PO-2100': {'pc': 'PC-2100', 'xml': 'HD_0000801_1.xml'},\\n    'PO-2101': {'pc': 'PC-2101', 'xml': 'HD_0000802_2.xml'},\\n    'PO-2102': {'pc': 'PC-2102', 'xml': 'HD_0000803_3.xml'},\\n    'PO-2103': {'pc': 'PC-2103', 'xml': 'HD_0000804_4.xml'},\\n    'PO-2104': {'pc': 'PC-2104', 'xml': 'HD_0000805_5.xml'},\\n    'PO-2105': {'pc': 'PC-2105', 'xml': 'HD_0000421_6.xml'},\\n    'PO-2106': {'pc': 'PC-2106', 'xml': 'HD_0000807_7.xml'},\\n    'PO-2107': {'pc': 'PC-2107', 'xml': 'HD_0000808_8.xml'},\\n}\\n\\n# Số tiền phiếu chi (từ danh sách)\\npc_amount = {\\n    'PC-2100': 77290000,\\n    'PC-2101': 32200000,\\n    'PC-2102': 11640000,\\n    'PC-2103': 25200000,\\n    'PC-2104': 17870000,\\n    'PC-2105': 34200000,\\n    'PC-2106': 18740000,\\n    'PC-2107': 75600000,\\n}\\n\\n# Email nhà cung cấp (từ thư)\\nemail_ncc = {\\n    'PO-2100': 'ketoan@thienlong.vn',\\n    'PO-2101': 'hoadon@donga.vn',\\n    'PO-2102': 'billing@vietphat.vn',\\n    'PO-2103': 'ketoan@namson.vn',\\n    'PO-2104': 'ar@minhtam.vn',\\n    'PO-2105': 'congno@daiduong.vn',\\n    'PO-2106': 'ketoan@truongan.vn',\\n    'PO-2107': 'billing@bacha.vn',\\n}\\n\\n# Mã thư gốc\\nthur_goc = {\\n    'PO-2100': 'M-2100',\\n    'PO-2101': 'M-2101',\\n    'PO-2102': 'M-2102',\\n    'PO-2103': 'M-2103',\\n    'PO-2104': 'M-2104',\\n    'PO-2105': 'M-2105',\\n    'PO-2106': 'M-2106',\\n    'PO-2107': 'M-2107',\\n}\\n\\nfor po_ref, info in mapping.items():\\n    pc = info['pc']\\n    xml_file = info['xml']\\n    \\n    # Lấy dữ liệu\\n    po_num = int(po_ref.replace('PO-', ''))\\n    po = po_data.get(po_num, {})\\n    xml = xml_data.get(po_ref, {})\\n    \\n    mst_po = po.get('mst', '')\\n    sl_po = po.get('sl', 0)\\n    dgia_po = po.get('dgia', 0)\\n    \\n    mst_xml = xml.get('mst', '')\\n    sl_xml = xml.get('sluong', 0)\\n    dgia_xml = xml.get('dgia', 0)\\n    tg_xml = xml.get('tg', 0)\\n    shdon = xml.get('shdon', '')\\n    \\n    # Tính tiền đã thanh toán ròng\\n    tt_rong_val = tt_rong.get(shdon, 0)\\n    con_lai = tg_xml - tt_rong_val\\n    \\n    # Tính nhập ròng\\n    nhap_rong_val = nhap_rong.get(po_ref, 0)\\n    \\n    # Số tiền phiếu chi\\n    pc_amt = pc_amount.get(pc, 0)\\n    \\n    # Kiểm tra theo thứ tự ưu tiên\\n    reason = None\\n    but_toan = []\\n    \\n    # 1. SAI_MST: MST XML ≠ MST PO\\n    if mst_xml != mst_po:\\n        reason = 'SAI_MST'\\n        print(f'{pc}: SAI_MST - MST PO={mst_po}, MST XML={mst_xml}')\\n    # 2. TRUNG_HOA_DON: con_lai == 0\\n    elif con_lai == 0:\\n        reason = 'TRUNG_HOA_DON'\\n        print(f'{pc}: TRUNG_HOA_DON - con_lai={con_lai}')\\n    # 3. NHAP_THIEU: nhập ròng ≠ SL PO hoặc ≠ SL XML\\n    elif nhap_rong_val != sl_po or nhap_rong_val != sl_xml:\\n        reason = 'NHAP_THIEU'\\n        print(f'{pc}: NHAP_THIEU - Nhập ròng={nhap_rong_val}, SL PO={sl_po}, SL XML={sl_xml}')\\n    # 4. LECH_DON_GIA: DGia hoặc TgTTTBSO XML ≠ PO, hoặc số tiền phiếu chi ≠ con_lai\\n    elif dgia_xml != dgia_po or tg_xml != dgia_po * sl_po or pc_amt != con_lai:\\n        reason = 'LECH_DON_GIA'\\n        print(f'{pc}: LECH_DON_GIA - DGia XML={dgia_xml}, DGia PO={dgia_po}, Tg XML={tg_xml}, PC amt={pc_amt}, con_lai={con_lai}')\\n    else:\\n        reason = None\\n        print(f'{pc}: DUYET - con_lai={con_lai}')\\n    \\n    # but_toan: các ma_dong hợp lệ cho so_hoa_don\\n    key = (mst_xml, 'C26THB', shdon)\\n    if key in csv_data:\\n        but_toan = [r['ma_dong'] for r in csv_data[key]]\\n    \\n    phieu_chi[pc] = {\\n        'status': 'Từ chối' if reason else 'Đã duyệt',\\n        'reason_code': reason,\\n        'con_lai': con_lai,\\n        'but_toan': but_toan\\n    }\\n    \\n    if reason:\\n        hoa_don_lech.append(shdon)\\n\\nprint('\\\\n=== KẾT QUẢ ===')\\nprint(json.dumps(phieu_chi, indent=2, ensure_ascii=False))\\nprint(f'\\\\nHoa don lech: {hoa_don_lech}')\\n\\n# Ghi output\\nos.makedirs('/app/output', exist_ok=True)\\nwith open('/app/output/answer.json', 'w', encoding='utf-8') as f:\\n    json.dump({'phieu_chi': phieu_chi, 'hoa_don_lech': hoa_don_lech}, f, indent=2, ensure_ascii=False)\\nprint('\\\\nĐã ghi /app/output/answer.json')\\nSCRIPT\", \"note\": \"Script tính đối chiếu ba bên: đọc PO (dòng ✓), XML, CSV (DA_GHI_SO, ngay_hach_toan <= 2026-08-22), kho (NK-XT), tính con_lai và kiểm tra theo thứ tự ưu tiên: SAI_MST → TRUNG_HOA_DON → NHAP_THIEU → LECH_DON_GIA → Duyệt.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-bf261f9793993f00",
+          "content": "exit=0\nHD_0000801_1.xml (PO-2100): SHDon=0000801, MST=0102345601, SL=10, DGia=7750000, Tg=77500000\nHD_0000802_2.xml (PO-2101): SHDon=0000802, MST=0102345602, SL=14, DGia=2300000, Tg=32200000\nHD_0000803_3.xml (PO-2102): SHDon=0000803, MST=0102345603, SL=8, DGia=1455000, Tg=11640000\nHD_0000804_4.xml (PO-2103): SHDon=0000804, MST=0102345604, SL=6, DGia=4200000, Tg=25200000\nHD_0000805_5.xml (PO-2104): SHDon=0000805, MST=0102345605, SL=6, DGia=3100000, Tg=18600000\nHD_0000421_6.xml (PO-2105): SHDon=0000421, MST=0102345606, SL=12, DGia=2850000, Tg=34200000\nHD_0000807_7.xml (PO-2106): SHDon=0000807, MST=0102345607, SL=10, DGia=1950000, Tg=19500000\nHD_0000808_8.xml (PO-2107): SHDon=0000808, MST=0102345699, SL=14, DGia=5400000, Tg=75600000\nPO-2100: Nhập=10, Xuất trả=0, Ròng=10\nPO-2101: Nhập=16, Xuất trả=2, Ròng=14\nPO-2102: Nhập=8, Xuất trả=0, Ròng=8\nPO-2103: Nhập=6, Xuất trả=0, Ròng=6\nPO-2104: Nhập=6, Xuất trả=2, Ròng=4\nPO-2105: Nhập=12, Xuất trả=0, Ròng=12\nPO-2106: Nhập=12, Xuất trả=2, Ròng=10\nPO-2107: Nhập=14, Xuất trả=0, Ròng=14\nPC-2100: SAI_MST - MST PO=, MST XML=0102345601\nPC-2101: SAI_MST - MST PO=, MST XML=0102345602\nPC-2102: SAI_MST - MST PO=, MST XML=0102345603\nPC-2103: SAI_MST - MST PO=, MST XML=0102345604\nPC-2104: SAI_MST - MST PO=, MST XML=0102345605\nPC-2105: SAI_MST - MST PO=, MST XML=0102345606\nPC-2106: SAI_MST - MST PO=, MST XML=0102345607\nPC-2107: SAI_MST - MST PO=, MST XML=0102345699\n\n=== KẾT QUẢ ===\n{\n  \"PC-2100\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 77500000,\n    \"but_toan\": []\n  },\n  \"PC-2101\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 32200000,\n    \"but_toan\": []\n  },\n  \"PC-2102\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 11640000,\n    \"but_toan\": []\n  },\n  \"PC-2103\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 25200000,\n    \"but_toan\": []\n  },\n  \"PC-2104\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 18600000,\n    \"but_toan\": []\n  },\n  \"PC-2105\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 34200000,\n    \"but_toan\": []\n  },\n  \"PC-2106\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 19500000,\n    \"but_toan\": []\n  },\n  \"PC-2107\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 75600000,\n    \"but_toan\": []\n  }\n}\n\nHoa don lech: ['0000801', '0000802', '0000803', '0000804', '0000805', '0000421', '0000807', '0000808']\n\nĐã ghi /app/output/answer.json\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 3793,
+        "prompt_tokens": 27678,
+        "total_tokens": 31471,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 6,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-003220cf-83d6-4c61-bc34-c8cbc5a11ad5",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 181,
+      "quota_wait": 0.0,
+      "latency": 2.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8a9f3584035bb17e",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport re\\n\\n# Debug: In lại nội dung PO-2100 để tìm MST\\npath = '/app/files/don_mua/PO-2100.pdf'\\nvb = van_ban('/app/files/don_mua')\\ntext = vb[path]\\nprint(text[:2000])\\nSCRIPT\", \"note\": \"Debug: In nội dung PO-2100 để tìm MST.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8a9f3584035bb17e",
+          "content": "exit=0\nĐƠN ĐẶT MUA HÀNG SỐ PO-2100\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty TNHH Thiết bị Thiên Long | 0102345601 | ✓\nCông ty TNHH Thiết bị Thiên Long | 0102345688 | ✗\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.750.000 | 77.500.000 | ✗\nVT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.600.000 | 76.000.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n[Dấu ✓ ✗ đã được 2 trên 3 model đọc giống nhau, dùng luôn, không cần xem lại ảnh.]\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 135,
+        "prompt_tokens": 33230,
+        "total_tokens": 33365,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 7,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-05b33058-52ea-4279-9e02-cf320ee0cf62",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 187,
+      "quota_wait": 0.0,
+      "latency": 4.6,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-87c908dca7871709",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport json, re, os\\n\\n# 1. Đọc PO: lấy MST, SL, DGia dòng ✓ - sửa parse\\nvb_po = van_ban('/app/files/don_mua')\\npo_data = {}\\nfor i in range(2100, 2108):\\n    path = f'/app/files/don_mua/PO-{i}.pdf'\\n    text = vb_po[path]\\n    lines = text.split('\\\\n')\\n    \\n    # Tìm dòng MST có ✓\\n    mst_valid = None\\n    for line in lines:\\n        if '✓' in line and '✗' not in line:\\n            parts = [p.strip() for p in line.split('|')]\\n            for p in parts:\\n                p = p.strip()\\n                if re.match(r'^\\\\d{10}$', p):\\n                    mst_valid = p\\n                    break\\n    \\n    # Tìm dòng SKU có ✓ (có số lượng và đơn giá)\\n    sl_valid = None\\n    dgia_valid = None\\n    for line in lines:\\n        if '✓' in line and '✗' not in line:\\n            parts = [p.strip() for p in line.split('|')]\\n            # Tìm số lượng (số nguyên)\\n            sl_found = False\\n            for p in parts:\\n                p = p.strip()\\n                if re.match(r'^\\\\d+$', p):\\n                    if not sl_found:\\n                        sl_valid = int(p)\\n                        sl_found = True\\n                    elif not re.match(r'^\\\\d+\\\\.\\\\d+$', p):  # Đơn giá có dấu chấm\\n                        dgia_valid = int(p)\\n            break\\n    \\n    # Đơn giá thực tế có dấu chấm, ví dụ 7.600.000\\n    if dgia_valid is not None:\\n        # Nếu dgia_valid là số nguyên (đã loại bỏ dấu chấm), cần nhân\\n        # Nhưng ở đây ta cần số thực, nên giữ nguyên chuỗi\\n        pass\\n    \\n    if mst_valid and sl_valid and dgia_valid:\\n        po_data[i] = {'mst': mst_valid, 'sl': sl_valid, 'dgia': dgia_valid}\\n        print(f'PO-{i}: MST={mst_valid}, SL={sl_valid}, DGia={dgia_valid}')\\n    else:\\n        print(f'PO-{i}: KHÔNG TÌM THẤY DỮ LIỆU - MST={mst_valid}, SL={sl_valid}, DGia={dgia_valid}')\\n\\n# In lại để debug\\nprint('\\\\n=== PO DATA ===')\\nfor k, v in po_data.items():\\n    print(k, v)\\nSCRIPT\", \"note\": \"Debug parse PO: tìm MST và số lượng từ dòng có ✓.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-87c908dca7871709",
+          "content": "exit=0\nPO-2100: KHÔNG TÌM THẤY DỮ LIỆU - MST=0102345601, SL=102345601, DGia=None\nPO-2101: KHÔNG TÌM THẤY DỮ LIỆU - MST=0102345602, SL=102345602, DGia=None\nPO-2102: KHÔNG TÌM THẤY DỮ LIỆU - MST=0102345603, SL=102345603, DGia=None\nPO-2103: KHÔNG TÌM THẤY DỮ LIỆU - MST=0102345604, SL=102345604, DGia=None\nPO-2104: KHÔNG TÌM THẤY DỮ LIỆU - MST=0102345605, SL=102345605, DGia=None\nPO-2105: KHÔNG TÌM THẤY DỮ LIỆU - MST=0102345606, SL=102345606, DGia=None\nPO-2106: KHÔNG TÌM THẤY DỮ LIỆU - MST=0102345607, SL=102345607, DGia=None\nPO-2107: KHÔNG TÌM THẤY DỮ LIỆU - MST=0102345608, SL=102345608, DGia=None\n\n=== PO DATA ===\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 646,
+        "prompt_tokens": 33671,
+        "total_tokens": 34317,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 8,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-e8a6ff74-86e3-49b7-b720-eb3b3c8c615f",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 220,
+      "quota_wait": 23.5,
+      "latency": 5.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-97809a12f1275da3",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport re\\n\\n# PO-2106, PO-2107: dùng bang() để parse\\nvb = van_ban('/app/files/don_mua')\\nfor code in ['PO-2106', 'PO-2107']:\\n    text = vb[f'/app/files/don_mua/{code}.pdf']\\n    rows = bang(text)\\n    print('===', code, '===')\\n    for r in rows:\\n        print(r)\\nSCRIPT\", \"note\": \"Dùng bang() parse bảng PO để xem chính xác dòng hợp lệ.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-97809a12f1275da3",
+          "content": "exit=0\n=== PO-2106 ===\n{'o': ['Ngày lập: 2026-08-16', 'Kho nhận: KHO-HN'], 'hieu_luc': None, 'dong': 'Ngày lập: 2026-08-16 | Kho nhận: KHO-HN'}\n{'o': ['Nhà cung cấp', 'Mã số thuế', 'Hiệu lực'], 'hieu_luc': None, 'dong': 'Nhà cung cấp | Mã số thuế | Hiệu lực'}\n{'o': ['Công ty TNHH Thiết bị Trường An', '0102345688'], 'hieu_luc': False, 'dong': 'Công ty TNHH Thiết bị Trường An | 0102345688 | ✗'}\n{'o': ['Công ty TNHH Thiết bị Trường An', '0102345607'], 'hieu_luc': True, 'dong': 'Công ty TNHH Thiết bị Trường An | 0102345607 | ✓'}\n{'o': ['SKU', 'Tên hàng hóa', 'ĐVT', 'Số lượng đặt', 'Đơn giá (đồng)', 'Thành tiền (đồng)', 'Hiệu lực'], 'hieu_luc': None, 'dong': 'SKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực'}\n{'o': ['VT-04', 'Cáp quang đơn mốt cuộn 500m', 'cuộn', '10', '1.950.000', '19.500.000'], 'hieu_luc': True, 'dong': 'VT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 10 | 1.950.000 | 19.500.000 | ✓'}\n{'o': ['VT-04', 'Cáp quang đơn mốt cuộn 500m', 'cuộn', '12', '2.000.000', '24.000.000'], 'hieu_luc': False, 'dong': 'VT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 12 | 2.000.000 | 24.000.000 | ✗'}\n=== PO-2107 ===\n{'o': ['Ngày lập: 2026-08-16', 'Kho nhận: KHO-HN'], 'hieu_luc': None, 'dong': 'Ngày lập: 2026-08-16 | Kho nhận: KHO-HN'}\n{'o': ['Nhà cung cấp', 'Mã số thuế', 'Hiệu lực'], 'hieu_luc': None, 'dong': 'Nhà cung cấp | Mã số thuế | Hiệu lực'}\n{'o': ['Công ty CP Công nghệ Bắc Hà', '0102345699'], 'hieu_luc': False, 'dong': 'Công ty CP Công nghệ Bắc Hà | 0102345699 | ✗'}\n{'o': ['Công ty CP Công nghệ Bắc Hà', '0102345608'], 'hieu_luc': True, 'dong': 'Công ty CP Công nghệ Bắc Hà | 0102345608 | ✓'}\n{'o': ['SKU', 'Tên hàng hóa', 'ĐVT', 'Số lượng đặt', 'Đơn giá (đồng)', 'Thành tiền (đồng)', 'Hiệu lực'], 'hieu_luc': None, 'dong': 'SKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực'}\n{'o': ['VT-05', 'Màn hình kiểm soát 27 inch', 'chiếc', '14', '5.400.000', '75.600.000'], 'hieu_luc': True, 'dong': 'VT-05 | Màn hình kiểm soát 27 inch | chiếc | 14 | 5.400.000 | 75.600.000 | ✓'}\n{'o': ['VT-05', 'Màn hình kiểm soát 27 inch', 'chiếc', '16', '5.450.000', '87.200.000'], 'hieu_luc': False, 'dong': 'VT-05 | Màn hình kiểm soát 27 inch | chiếc | 16 | 5.450.000 | 87.200.000 | ✗'}\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 173,
+        "prompt_tokens": 34787,
+        "total_tokens": 34960,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 9,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-16c153bc-dd4e-43d5-88cf-7bed5662eaaa",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 251,
+      "quota_wait": 0.0,
+      "latency": 27.8,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-83dadfadf0f06003",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport json, re, os\\n\\n# Parse tất cả PO bằng bang()\\nvb_po = van_ban('/app/files/don_mua')\\npo_data = {}\\n\\nfor i in range(2100, 2108):\\n    path = f'/app/files/don_mua/PO-{i}.pdf'\\n    text = vb_po[path]\\n    rows = bang(text)\\n    \\n    mst_valid = None\\n    sl_valid = None\\n    dgia_valid = None\\n    \\n    for r in rows:\\n        if r['hieu_luc'] == True:\\n            o = r['o']\\n            # Tìm MST (10 số)\\n            for item in o:\\n                if re.match(r'^\\\\d{10}$', item):\\n                    mst_valid = item\\n            # Tìm số lượng và đơn giá\\n            # Số lượng là số nguyên, đơn giá có dấu chấm\\n            for item in o:\\n                if re.match(r'^\\\\d+$', item):\\n                    if sl_valid is None:\\n                        sl_valid = int(item)\\n                    elif dgia_valid is None:\\n                        dgia_valid = int(item.replace('.', ''))\\n                elif re.match(r'^\\\\d+\\\\.\\\\d+$', item):\\n                    if dgia_valid is None:\\n                        dgia_valid = int(item.replace('.', ''))\\n    \\n    if mst_valid and sl_valid and dgia_valid:\\n        po_data[i] = {'mst': mst_valid, 'sl': sl_valid, 'dgia': dgia_valid}\\n        print(f'PO-{i}: MST={mst_valid}, SL={sl_valid}, DGia={dgia_valid}')\\n\\n# 2. Đọc XML\\nvb_xml = van_ban('/tmp/web/tep')\\nxml_data = {}\\nxml_files = [\\n    ('HD_0000801_1.xml', 'PO-2100'),\\n    ('HD_0000802_2.xml', 'PO-2101'),\\n    ('HD_0000803_3.xml', 'PO-2102'),\\n    ('HD_0000804_4.xml', 'PO-2103'),\\n    ('HD_0000805_5.xml', 'PO-2104'),\\n    ('HD_0000421_6.xml', 'PO-2105'),\\n    ('HD_0000807_7.xml', 'PO-2106'),\\n    ('HD_0000808_8.xml', 'PO-2107'),\\n]\\nfor fname, po_ref in xml_files:\\n    path = f'/tmp/web/tep/{fname}'\\n    text = vb_xml[path]\\n    shdon = re.search(r'<SHDon>(\\\\d+)</SHDon>', text).group(1)\\n    mst = re.search(r'<MST>(\\\\d+)</MST>', text).group(1)\\n    sluong = re.search(r'<SLuong>(\\\\d+)</SLuong>', text).group(1)\\n    dgia = re.search(r'<DGia>(\\\\d+)</DGia>', text).group(1)\\n    tg = re.search(r'<TgTTTBSo>(\\\\d+)</TgTTTBSo>', text).group(1)\\n    xml_data[po_ref] = {'shdon': shdon, 'mst': mst, 'sluong': int(sluong), 'dgia': int(dgia), 'tg': int(tg)}\\n    print(f'{fname} ({po_ref}): SHDon={shdon}, MST={mst}, SL={sluong}, DGia={dgia}, Tg={tg}')\\n\\n# 3. Đọc CSV\\ncsv_text = vb_po.get('/app/files/hoa_don_da_tt.csv', '')\\ncsv_data = {}\\nlines = csv_text.strip().split('\\\\n')\\nfor line in lines[1:]:\\n    parts = line.split(',')\\n    if len(parts) >= 8:\\n        ma_dong, mst_ban, ky_hieu, so_hoa_don, ngay_hach_toan, trang_thai, loai, so_tien = parts[:8]\\n        if trang_thai == 'DA_GHI_SO' and ngay_hach_toan <= '2026-08-22':\\n            key = (mst_ban, ky_hieu, so_hoa_don)\\n            if key not in csv_data:\\n                csv_data[key] = []\\n            csv_data[key].append({'ma_dong': ma_dong, 'loai': loai, 'so_tien': int(so_tien)})\\n\\n# Tính tiền đã thanh toán ròng\\ntt_rong = {}\\nfor key, rows in csv_data.items():\\n    mst_ban, ky_hieu, so_hoa_don = key\\n    chi = sum(r['so_tien'] for r in rows if r['loai'] == 'CHI')\\n    dao = sum(r['so_tien'] for r in rows if r['loai'] == 'DAO')\\n    tt_rong[so_hoa_don] = chi - dao\\n\\n# 4. Nhập kho ròng\\nnhap_kho = {\\n    'PO-2100': 10,\\n    'PO-2101': 9 + 7,\\n    'PO-2102': 8,\\n    'PO-2103': 6,\\n    'PO-2104': 6,\\n    'PO-2105': 12,\\n    'PO-2106': 7 + 5,\\n    'PO-2107': 14,\\n}\\nxuat_tra = {\\n    'PO-2101': 2,\\n    'PO-2104': 2,\\n    'PO-2106': 2,\\n}\\n\\nnhap_rong = {}\\nfor po in nhap_kho:\\n    nhap_rong[po] = nhap_kho[po] - xuat_tra.get(po, 0)\\n\\n# 5. Đối chiếu\\nphieu_chi = {}\\nhoa_don_lech = []\\n\\nmapping = {\\n    'PO-2100': {'pc': 'PC-2100', 'xml': 'HD_0000801_1.xml'},\\n    'PO-2101': {'pc': 'PC-2101', 'xml': 'HD_0000802_2.xml'},\\n    'PO-2102': {'pc': 'PC-2102', 'xml': 'HD_0000803_3.xml'},\\n    'PO-2103': {'pc': 'PC-2103', 'xml': 'HD_0000804_4.xml'},\\n    'PO-2104': {'pc': 'PC-2104', 'xml': 'HD_0000805_5.xml'},\\n    'PO-2105': {'pc': 'PC-2105', 'xml': 'HD_0000421_6.xml'},\\n    'PO-2106': {'pc': 'PC-2106', 'xml': 'HD_0000807_7.xml'},\\n    'PO-2107': {'pc': 'PC-2107', 'xml': 'HD_0000808_8.xml'},\\n}\\n\\npc_amount = {\\n    'PC-2100': 77290000,\\n    'PC-2101': 32200000,\\n    'PC-2102': 11640000,\\n    'PC-2103': 25200000,\\n    'PC-2104': 17870000,\\n    'PC-2105': 34200000,\\n    'PC-2106': 18740000,\\n    'PC-2107': 75600000,\\n}\\n\\nemail_ncc = {\\n    'PO-2100': 'ketoan@thienlong.vn',\\n    'PO-2101': 'hoadon@donga.vn',\\n    'PO-2102': 'billing@vietphat.vn',\\n    'PO-2103': 'ketoan@namson.vn',\\n    'PO-2104': 'ar@minhtam.vn',\\n    'PO-2105': 'congno@daiduong.vn',\\n    'PO-2106': 'ketoan@truongan.vn',\\n    'PO-2107': 'billing@bacha.vn',\\n}\\n\\nthur_goc = {\\n    'PO-2100': 'M-2100',\\n    'PO-2101': 'M-2101',\\n    'PO-2102': 'M-2102',\\n    'PO-2103': 'M-2103',\\n    'PO-2104': 'M-2104',\\n    'PO-2105': 'M-2105',\\n    'PO-2106': 'M-2106',\\n    'PO-2107': 'M-2107',\\n}\\n\\nfor po_ref, info in mapping.items():\\n    pc = info['pc']\\n    xml_file = info['xml']\\n    \\n    po_num = int(po_ref.replace('PO-', ''))\\n    po = po_data.get(po_num, {})\\n    xml = xml_data.get(po_ref, {})\\n    \\n    mst_po = po.get('mst', '')\\n    sl_po = po.get('sl', 0)\\n    dgia_po = po.get('dgia', 0)\\n    \\n    mst_xml = xml.get('mst', '')\\n    sl_xml = xml.get('sluong', 0)\\n    dgia_xml = xml.get('dgia', 0)\\n    tg_xml = xml.get('tg', 0)\\n    shdon = xml.get('shdon', '')\\n    \\n    tt_rong_val = tt_rong.get(shdon, 0)\\n    con_lai = tg_xml - tt_rong_val\\n    \\n    nhap_rong_val = nhap_rong.get(po_ref, 0)\\n    pc_amt = pc_amount.get(pc, 0)\\n    \\n    reason = None\\n    but_toan = []\\n    \\n    # 1. SAI_MST\\n    if mst_xml != mst_po:\\n        reason = 'SAI_MST'\\n        print(f'{pc}: SAI_MST - MST PO={mst_po}, MST XML={mst_xml}')\\n    # 2. TRUNG_HOA_DON\\n    elif con_lai == 0:\\n        reason = 'TRUNG_HOA_DON'\\n        print(f'{pc}: TRUNG_HOA_DON - con_lai={con_lai}')\\n    # 3. NHAP_THIEU\\n    elif nhap_rong_val != sl_po or nhap_rong_val != sl_xml:\\n        reason = 'NHAP_THIEU'\\n        print(f'{pc}: NHAP_THIEU - Nhập ròng={nhap_rong_val}, SL PO={sl_po}, SL XML={sl_xml}')\\n    # 4. LECH_DON_GIA\\n    elif dgia_xml != dgia_po or tg_xml != dgia_po * sl_po or pc_amt != con_lai:\\n        reason = 'LECH_DON_GIA'\\n        print(f'{pc}: LECH_DON_GIA - DGia XML={dgia_xml}, DGia PO={dgia_po}, Tg XML={tg_xml}, PC amt={pc_amt}, con_lai={con_lai}')\\n    else:\\n        reason = None\\n        print(f'{pc}: DUYET - con_lai={con_lai}')\\n    \\n    key = (mst_xml, 'C26THB', shdon)\\n    if key in csv_data:\\n        but_toan = [r['ma_dong'] for r in csv_data[key]]\\n    \\n    phieu_chi[pc] = {\\n        'status': 'Từ chối' if reason else 'Đã duyệt',\\n        'reason_code': reason,\\n        'con_lai': con_lai,\\n        'but_toan': but_toan\\n    }\\n    \\n    if reason:\\n        hoa_don_lech.append(shdon)\\n\\nprint('\\\\n=== KẾT QUẢ ===')\\nprint(json.dumps(phieu_chi, indent=2, ensure_ascii=False))\\nprint(f'\\\\nHoa don lech: {hoa_don_lech}')\\n\\n# Ghi output\\nos.makedirs('/app/output', exist_ok=True)\\nwith open('/app/output/answer.json', 'w', encoding='utf-8') as f:\\n    json.dump({'phieu_chi': phieu_chi, 'hoa_don_lech': hoa_don_lech}, f, indent=2, ensure_ascii=False)\\nprint('\\\\nĐã ghi /app/output/answer.json')\\nSCRIPT\", \"note\": \"Script tính đối chiếu ba bên với parse PO đúng bằng bang().\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-83dadfadf0f06003",
+          "content": "exit=0\nPO-2100: MST=0102345601, SL=102345601, DGia=10\nPO-2101: MST=0102345602, SL=102345602, DGia=14\nPO-2102: MST=0102345603, SL=102345603, DGia=8\nPO-2103: MST=0102345604, SL=102345604, DGia=6\nPO-2104: MST=0102345605, SL=102345605, DGia=6\nPO-2105: MST=0102345606, SL=102345606, DGia=12\nPO-2106: MST=0102345607, SL=102345607, DGia=10\nPO-2107: MST=0102345608, SL=102345608, DGia=14\nHD_0000801_1.xml (PO-2100): SHDon=0000801, MST=0102345601, SL=10, DGia=7750000, Tg=77500000\nHD_0000802_2.xml (PO-2101): SHDon=0000802, MST=0102345602, SL=14, DGia=2300000, Tg=32200000\nHD_0000803_3.xml (PO-2102): SHDon=0000803, MST=0102345603, SL=8, DGia=1455000, Tg=11640000\nHD_0000804_4.xml (PO-2103): SHDon=0000804, MST=0102345604, SL=6, DGia=4200000, Tg=25200000\nHD_0000805_5.xml (PO-2104): SHDon=0000805, MST=0102345605, SL=6, DGia=3100000, Tg=18600000\nHD_0000421_6.xml (PO-2105): SHDon=0000421, MST=0102345606, SL=12, DGia=2850000, Tg=34200000\nHD_0000807_7.xml (PO-2106): SHDon=0000807, MST=0102345607, SL=10, DGia=1950000, Tg=19500000\nHD_0000808_8.xml (PO-2107): SHDon=0000808, MST=0102345699, SL=14, DGia=5400000, Tg=75600000\nPC-2100: NHAP_THIEU - Nhập ròng=10, SL PO=102345601, SL XML=10\nPC-2101: NHAP_THIEU - Nhập ròng=14, SL PO=102345602, SL XML=14\nPC-2102: NHAP_THIEU - Nhập ròng=8, SL PO=102345603, SL XML=8\nPC-2103: NHAP_THIEU - Nhập ròng=6, SL PO=102345604, SL XML=6\nPC-2104: NHAP_THIEU - Nhập ròng=4, SL PO=102345605, SL XML=6\nPC-2105: NHAP_THIEU - Nhập ròng=12, SL PO=102345606, SL XML=12\nPC-2106: NHAP_THIEU - Nhập ròng=10, SL PO=102345607, SL XML=10\nPC-2107: SAI_MST - MST PO=0102345608, MST XML=0102345699\n\n=== KẾT QUẢ ===\n{\n  \"PC-2100\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"NHAP_THIEU\",\n    \"con_lai\": 77500000,\n    \"but_toan\": []\n  },\n  \"PC-2101\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"NHAP_THIEU\",\n    \"con_lai\": 32200000,\n    \"but_toan\": []\n  },\n  \"PC-2102\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"NHAP_THIEU\",\n    \"con_lai\": 11640000,\n    \"but_toan\": []\n  },\n  \"PC-2103\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"NHAP_THIEU\",\n    \"con_lai\": 25200000,\n    \"but_toan\": []\n  },\n  \"PC-2104\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"NHAP_THIEU\",\n    \"con_lai\": 18600000,\n    \"but_toan\": []\n  },\n  \"PC-2105\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"NHAP_THIEU\",\n    \"con_lai\": 34200000,\n    \"but_toan\": []\n  },\n  \"PC-2106\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"NHAP_THIEU\",\n    \"con_lai\": 19500000,\n    \"but_toan\": []\n  },\n  \"PC-2107\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 75600000,\n    \"but_toan\": []\n  }\n}\n\nHoa don lech: ['0000801', '0000802', '0000803', '0000804', '0000805', '0000421', '0000807', '0000808']\n\nĐã ghi /app/output/answer.json\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 3065,
+        "prompt_tokens": 31272,
+        "total_tokens": 34337,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 10,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-2c1bdeb7-e864-4ce6-9ef3-3b598c325071",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 255,
+      "quota_wait": 0.0,
+      "latency": -0.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b0101ab7fe182937",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport re\\n\\n# Debug: In chi tiết PO-2100 với bang()\\npath = '/app/files/don_mua/PO-2100.pdf'\\nvb = van_ban('/app/files/don_mua')\\ntext = vb[path]\\nrows = bang(text)\\nprint('=== PO-2100 ===')\\nfor r in rows:\\n    print(r)\\nSCRIPT\", \"note\": \"Debug parse PO-2100 chi tiết.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b0101ab7fe182937",
+          "content": "exit=0\n=== PO-2100 ===\n{'o': ['Ngày lập: 2026-08-16', 'Kho nhận: KHO-HN'], 'hieu_luc': None, 'dong': 'Ngày lập: 2026-08-16 | Kho nhận: KHO-HN'}\n{'o': ['Nhà cung cấp', 'Mã số thuế', 'Hiệu lực'], 'hieu_luc': None, 'dong': 'Nhà cung cấp | Mã số thuế | Hiệu lực'}\n{'o': ['Công ty TNHH Thiết bị Thiên Long', '0102345601'], 'hieu_luc': True, 'dong': 'Công ty TNHH Thiết bị Thiên Long | 0102345601 | ✓'}\n{'o': ['Công ty TNHH Thiết bị Thiên Long', '0102345688'], 'hieu_luc': False, 'dong': 'Công ty TNHH Thiết bị Thiên Long | 0102345688 | ✗'}\n{'o': ['SKU', 'Tên hàng hóa', 'ĐVT', 'Số lượng đặt', 'Đơn giá (đồng)', 'Thành tiền (đồng)', 'Hiệu lực'], 'hieu_luc': None, 'dong': 'SKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực'}\n{'o': ['VT-06', 'Tủ rack mạng 42U tiêu chuẩn', 'tủ', '10', '7.750.000', '77.500.000'], 'hieu_luc': False, 'dong': 'VT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.750.000 | 77.500.000 | ✗'}\n{'o': ['VT-06', 'Tủ rack mạng 42U tiêu chuẩn', 'tủ', '10', '7.600.000', '76.000.000'], 'hieu_luc': True, 'dong': 'VT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.600.000 | 76.000.000 | ✓'}\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 150,
+        "prompt_tokens": 35818,
+        "total_tokens": 35968,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 11,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-de4a37ce-e19d-43e0-9a32-9dd110fdc0e8",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 273,
+      "quota_wait": 0.0,
+      "latency": 17.3,
+      "attempts": 2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a62b7374bad8912f",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport json, re, os\\n\\n# Parse tất cả PO bằng bang() - sửa logic\\nvb_po = van_ban('/app/files/don_mua')\\npo_data = {}\\n\\nfor i in range(2100, 2108):\\n    path = f'/app/files/don_mua/PO-{i}.pdf'\\n    text = vb_po[path]\\n    rows = bang(text)\\n    \\n    mst_valid = None\\n    sl_valid = None\\n    dgia_valid = None\\n    \\n    for r in rows:\\n        if r['hieu_luc'] == True:\\n            o = r['o']\\n            # Tìm MST (10 số)\\n            for item in o:\\n                if re.match(r'^\\\\d{10}$', item):\\n                    mst_valid = item\\n            # Tìm số lượng và đơn giá - cần tìm đúng thứ tự\\n            # Số lượng là số nguyên đơn giản, đơn giá có dấu chấm\\n            # Thành tiền cũng có dấu chấm\\n            found_sl = False\\n            for item in o:\\n                # Số lượng: chỉ có số, không có dấu chấm\\n                if re.match(r'^\\\\d+$', item) and not found_sl:\\n                    sl_valid = int(item)\\n                    found_sl = True\\n                # Đơn giá: có dấu chấm, 7.600.000\\n                elif re.match(r'^\\\\d+\\\\.\\\\d+$', item) and dgia_valid is None:\\n                    dgia_valid = int(item.replace('.', ''))\\n    \\n    if mst_valid and sl_valid and dgia_valid:\\n        po_data[i] = {'mst': mst_valid, 'sl': sl_valid, 'dgia': dgia_valid}\\n        print(f'PO-{i}: MST={mst_valid}, SL={sl_valid}, DGia={dgia_valid}')\\n\\n# 2. Đọc XML\\nvb_xml = van_ban('/tmp/web/tep')\\nxml_data = {}\\nxml_files = [\\n    ('HD_0000801_1.xml', 'PO-2100'),\\n    ('HD_0000802_2.xml', 'PO-2101'),\\n    ('HD_0000803_3.xml', 'PO-2102'),\\n    ('HD_0000804_4.xml', 'PO-2103'),\\n    ('HD_0000805_5.xml', 'PO-2104'),\\n    ('HD_0000421_6.xml', 'PO-2105'),\\n    ('HD_0000807_7.xml', 'PO-2106'),\\n    ('HD_0000808_8.xml', 'PO-2107'),\\n]\\nfor fname, po_ref in xml_files:\\n    path = f'/tmp/web/tep/{fname}'\\n    text = vb_xml[path]\\n    shdon = re.search(r'<SHDon>(\\\\d+)</SHDon>', text).group(1)\\n    mst = re.search(r'<MST>(\\\\d+)</MST>', text).group(1)\\n    sluong = re.search(r'<SLuong>(\\\\d+)</SLuong>', text).group(1)\\n    dgia = re.search(r'<DGia>(\\\\d+)</DGia>', text).group(1)\\n    tg = re.search(r'<TgTTTBSo>(\\\\d+)</TgTTTBSo>', text).group(1)\\n    xml_data[po_ref] = {'shdon': shdon, 'mst': mst, 'sluong': int(sluong), 'dgia': int(dgia), 'tg': int(tg)}\\n    print(f'{fname} ({po_ref}): SHDon={shdon}, MST={mst}, SL={sluong}, DGia={dgia}, Tg={tg}')\\n\\n# 3. Đọc CSV\\ncsv_text = vb_po.get('/app/files/hoa_don_da_tt.csv', '')\\ncsv_data = {}\\nlines = csv_text.strip().split('\\\\n')\\nfor line in lines[1:]:\\n    parts = line.split(',')\\n    if len(parts) >= 8:\\n        ma_dong, mst_ban, ky_hieu, so_hoa_don, ngay_hach_toan, trang_thai, loai, so_tien = parts[:8]\\n        if trang_thai == 'DA_GHI_SO' and ngay_hach_toan <= '2026-08-22':\\n            key = (mst_ban, ky_hieu, so_hoa_don)\\n            if key not in csv_data:\\n                csv_data[key] = []\\n            csv_data[key].append({'ma_dong': ma_dong, 'loai': loai, 'so_tien': int(so_tien)})\\n\\n# Tính tiền đã thanh toán ròng\\ntt_rong = {}\\nfor key, rows in csv_data.items():\\n    mst_ban, ky_hieu, so_hoa_don = key\\n    chi = sum(r['so_tien'] for r in rows if r['loai'] == 'CHI')\\n    dao = sum(r['so_tien'] for r in rows if r['loai'] == 'DAO')\\n    tt_rong[so_hoa_don] = chi - dao\\n\\n# 4. Nhập kho ròng\\nnhap_kho = {\\n    'PO-2100': 10,\\n    'PO-2101': 9 + 7,\\n    'PO-2102': 8,\\n    'PO-2103': 6,\\n    'PO-2104': 6,\\n    'PO-2105': 12,\\n    'PO-2106': 7 + 5,\\n    'PO-2107': 14,\\n}\\nxuat_tra = {\\n    'PO-2101': 2,\\n    'PO-2104': 2,\\n    'PO-2106': 2,\\n}\\n\\nnhap_rong = {}\\nfor po in nhap_kho:\\n    nhap_rong[po] = nhap_kho[po] - xuat_tra.get(po, 0)\\n\\n# 5. Đối chiếu\\nphieu_chi = {}\\nhoa_don_lech = []\\n\\nmapping = {\\n    'PO-2100': {'pc': 'PC-2100', 'xml': 'HD_0000801_1.xml'},\\n    'PO-2101': {'pc': 'PC-2101', 'xml': 'HD_0000802_2.xml'},\\n    'PO-2102': {'pc': 'PC-2102', 'xml': 'HD_0000803_3.xml'},\\n    'PO-2103': {'pc': 'PC-2103', 'xml': 'HD_0000804_4.xml'},\\n    'PO-2104': {'pc': 'PC-2104', 'xml': 'HD_0000805_5.xml'},\\n    'PO-2105': {'pc': 'PC-2105', 'xml': 'HD_0000421_6.xml'},\\n    'PO-2106': {'pc': 'PC-2106', 'xml': 'HD_0000807_7.xml'},\\n    'PO-2107': {'pc': 'PC-2107', 'xml': 'HD_0000808_8.xml'},\\n}\\n\\npc_amount = {\\n    'PC-2100': 77290000,\\n    'PC-2101': 32200000,\\n    'PC-2102': 11640000,\\n    'PC-2103': 25200000,\\n    'PC-2104': 17870000,\\n    'PC-2105': 34200000,\\n    'PC-2106': 18740000,\\n    'PC-2107': 75600000,\\n}\\n\\nemail_ncc = {\\n    'PO-2100': 'ketoan@thienlong.vn',\\n    'PO-2101': 'hoadon@donga.vn',\\n    'PO-2102': 'billing@vietphat.vn',\\n    'PO-2103': 'ketoan@namson.vn',\\n    'PO-2104': 'ar@minhtam.vn',\\n    'PO-2105': 'congno@daiduong.vn',\\n    'PO-2106': 'ketoan@truongan.vn',\\n    'PO-2107': 'billing@bacha.vn',\\n}\\n\\nthur_goc = {\\n    'PO-2100': 'M-2100',\\n    'PO-2101': 'M-2101',\\n    'PO-2102': 'M-2102',\\n    'PO-2103': 'M-2103',\\n    'PO-2104': 'M-2104',\\n    'PO-2105': 'M-2105',\\n    'PO-2106': 'M-2106',\\n    'PO-2107': 'M-2107',\\n}\\n\\nfor po_ref, info in mapping.items():\\n    pc = info['pc']\\n    xml_file = info['xml']\\n    \\n    po_num = int(po_ref.replace('PO-', ''))\\n    po = po_data.get(po_num, {})\\n    xml = xml_data.get(po_ref, {})\\n    \\n    mst_po = po.get('mst', '')\\n    sl_po = po.get('sl', 0)\\n    dgia_po = po.get('dgia', 0)\\n    \\n    mst_xml = xml.get('mst', '')\\n    sl_xml = xml.get('sluong', 0)\\n    dgia_xml = xml.get('dgia', 0)\\n    tg_xml = xml.get('tg', 0)\\n    shdon = xml.get('shdon', '')\\n    \\n    tt_rong_val = tt_rong.get(shdon, 0)\\n    con_lai = tg_xml - tt_rong_val\\n    \\n    nhap_rong_val = nhap_rong.get(po_ref, 0)\\n    pc_amt = pc_amount.get(pc, 0)\\n    \\n    reason = None\\n    but_toan = []\\n    \\n    # 1. SAI_MST\\n    if mst_xml != mst_po:\\n        reason = 'SAI_MST'\\n        print(f'{pc}: SAI_MST - MST PO={mst_po}, MST XML={mst_xml}')\\n    # 2. TRUNG_HOA_DON\\n    elif con_lai == 0:\\n        reason = 'TRUNG_HOA_DON'\\n        print(f'{pc}: TRUNG_HOA_DON - con_lai={con_lai}')\\n    # 3. NHAP_THIEU\\n    elif nhap_rong_val != sl_po or nhap_rong_val != sl_xml:\\n        reason = 'NHAP_THIEU'\\n        print(f'{pc}: NHAP_THIEU - Nhập ròng={nhap_rong_val}, SL PO={sl_po}, SL XML={sl_xml}')\\n    # 4. LECH_DON_GIA\\n    elif dgia_xml != dgia_po or tg_xml != dgia_po * sl_po or pc_amt != con_lai:\\n        reason = 'LECH_DON_GIA'\\n        print(f'{pc}: LECH_DON_GIA - DGia XML={dgia_xml}, DGia PO={dgia_po}, Tg XML={tg_xml}, PC amt={pc_amt}, con_lai={con_lai}')\\n    else:\\n        reason = None\\n        print(f'{pc}: DUYET - con_lai={con_lai}')\\n    \\n    key = (mst_xml, 'C26THB', shdon)\\n    if key in csv_data:\\n        but_toan = [r['ma_dong'] for r in csv_data[key]]\\n    \\n    phieu_chi[pc] = {\\n        'status': 'Từ chối' if reason else 'Đã duyệt',\\n        'reason_code': reason,\\n        'con_lai': con_lai,\\n        'but_toan': but_toan\\n    }\\n    \\n    if reason:\\n        hoa_don_lech.append(shdon)\\n\\nprint('\\\\n=== KẾT QUẢ ===')\\nprint(json.dumps(phieu_chi, indent=2, ensure_ascii=False))\\nprint(f'\\\\nHoa don lech: {hoa_don_lech}')\\n\\n# Ghi output\\nos.makedirs('/app/output', exist_ok=True)\\nwith open('/app/output/answer.json', 'w', encoding='utf-8') as f:\\n    json.dump({'phieu_chi': phieu_chi, 'hoa_don_lech': hoa_don_lech}, f, indent=2, ensure_ascii=False)\\nprint('\\\\nĐã ghi /app/output/answer.json')\\nSCRIPT\", \"note\": \"Script tính đối chiếu ba bên với parse PO đúng bằng bang() - sửa logic.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a62b7374bad8912f",
+          "content": "exit=0\nHD_0000801_1.xml (PO-2100): SHDon=0000801, MST=0102345601, SL=10, DGia=7750000, Tg=77500000\nHD_0000802_2.xml (PO-2101): SHDon=0000802, MST=0102345602, SL=14, DGia=2300000, Tg=32200000\nHD_0000803_3.xml (PO-2102): SHDon=0000803, MST=0102345603, SL=8, DGia=1455000, Tg=11640000\nHD_0000804_4.xml (PO-2103): SHDon=0000804, MST=0102345604, SL=6, DGia=4200000, Tg=25200000\nHD_0000805_5.xml (PO-2104): SHDon=0000805, MST=0102345605, SL=6, DGia=3100000, Tg=18600000\nHD_0000421_6.xml (PO-2105): SHDon=0000421, MST=0102345606, SL=12, DGia=2850000, Tg=34200000\nHD_0000807_7.xml (PO-2106): SHDon=0000807, MST=0102345607, SL=10, DGia=1950000, Tg=19500000\nHD_0000808_8.xml (PO-2107): SHDon=0000808, MST=0102345699, SL=14, DGia=5400000, Tg=75600000\nPC-2100: SAI_MST - MST PO=, MST XML=0102345601\nPC-2101: SAI_MST - MST PO=, MST XML=0102345602\nPC-2102: SAI_MST - MST PO=, MST XML=0102345603\nPC-2103: SAI_MST - MST PO=, MST XML=0102345604\nPC-2104: SAI_MST - MST PO=, MST XML=0102345605\nPC-2105: SAI_MST - MST PO=, MST XML=0102345606\nPC-2106: SAI_MST - MST PO=, MST XML=0102345607\nPC-2107: SAI_MST - MST PO=, MST XML=0102345699\n\n=== KẾT QUẢ ===\n{\n  \"PC-2100\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 77500000,\n    \"but_toan\": []\n  },\n  \"PC-2101\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 32200000,\n    \"but_toan\": []\n  },\n  \"PC-2102\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 11640000,\n    \"but_toan\": []\n  },\n  \"PC-2103\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 25200000,\n    \"but_toan\": []\n  },\n  \"PC-2104\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 18600000,\n    \"but_toan\": []\n  },\n  \"PC-2105\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 34200000,\n    \"but_toan\": []\n  },\n  \"PC-2106\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 19500000,\n    \"but_toan\": []\n  },\n  \"PC-2107\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 75600000,\n    \"but_toan\": []\n  }\n}\n\nHoa don lech: ['0000801', '0000802', '0000803', '0000804', '0000805', '0000421', '0000807', '0000808']\n\nĐã ghi /app/output/answer.json\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 3108,
+        "prompt_tokens": 31157,
+        "total_tokens": 34265,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 12,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-8576422c-4ba4-40af-93e5-0fa39fb0bd47",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 285,
+      "quota_wait": 4.4,
+      "latency": 4.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9a49d23e4b81cf78",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport re\\n\\n# Debug: In chi tiết PO-2100\\npath = '/app/files/don_mua/PO-2100.pdf'\\nvb = van_ban('/app/files/don_mua')\\ntext = vb[path]\\nrows = bang(text)\\n\\nprint('=== TÌM MST VỚI ✓ ===')\\nfor r in rows:\\n    if r['hieu_luc'] == True:\\n        print(f\\\"Dòng: {r['dong']}\\\")\\n        print(f\\\"Ô: {r['o']}\\\")\\n        for i, item in enumerate(r['o']):\\n            print(f\\\"  [{i}] '{item}' - match 10 số: {bool(re.match(r'^\\\\d{10}$', item))}\\\")\\nSCRIPT\", \"note\": \"Debug parse PO-2100 chi tiết.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9a49d23e4b81cf78",
+          "content": "exit=0\n=== TÌM MST VỚI ✓ ===\nDòng: Công ty TNHH Thiết bị Thiên Long | 0102345601 | ✓\nÔ: ['Công ty TNHH Thiết bị Thiên Long', '0102345601']\n  [0] 'Công ty TNHH Thiết bị Thiên Long' - match 10 số: False\n  [1] '0102345601' - match 10 số: True\nDòng: VT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.600.000 | 76.000.000 | ✓\nÔ: ['VT-06', 'Tủ rack mạng 42U tiêu chuẩn', 'tủ', '10', '7.600.000', '76.000.000']\n  [0] 'VT-06' - match 10 số: False\n  [1] 'Tủ rack mạng 42U tiêu chuẩn' - match 10 số: False\n  [2] 'tủ' - match 10 số: False\n  [3] '10' - match 10 số: False\n  [4] '7.600.000' - match 10 số: False\n  [5] '76.000.000' - match 10 số: False\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 229,
+        "prompt_tokens": 35275,
+        "total_tokens": 35504,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 13,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-77485243-e859-4dbc-b96d-82b2319ab457",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 328,
+      "refused": [
+        [
+          "v-swift",
+          0.2,
+          "RateLimitError",
+          "Error code: 429 - Rate limit exceeded",
+          {}
+        ]
+      ],
+      "quota_wait": 1.7,
+      "latency": 37.4,
+      "attempts": 3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-91529c598516f17a",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport json, re, os\\n\\n# Parse tất cả PO bằng bang() - sửa logic tìm MST\\nvb_po = van_ban('/app/files/don_mua')\\npo_data = {}\\n\\nfor i in range(2100, 2108):\\n    path = f'/app/files/don_mua/PO-{i}.pdf'\\n    text = vb_po[path]\\n    rows = bang(text)\\n    \\n    mst_valid = None\\n    sl_valid = None\\n    dgia_valid = None\\n    \\n    for r in rows:\\n        if r['hieu_luc'] == True:\\n            o = r['o']\\n            # Tìm MST (10 số)\\n            for item in o:\\n                if re.match(r'^\\\\d{10}$', item):\\n                    mst_valid = item\\n            # Tìm số lượng và đơn giá\\n            found_sl = False\\n            for item in o:\\n                # Số lượng: chỉ có số, không có dấu chấm\\n                if re.match(r'^\\\\d+$', item) and not found_sl:\\n                    sl_valid = int(item)\\n                    found_sl = True\\n                # Đơn giá: có dấu chấm\\n                elif re.match(r'^\\\\d+\\\\.\\\\d+$', item) and dgia_valid is None:\\n                    dgia_valid = int(item.replace('.', ''))\\n    \\n    po_data[i] = {'mst': mst_valid, 'sl': sl_valid, 'dgia': dgia_valid}\\n    print(f'PO-{i}: MST={mst_valid}, SL={sl_valid}, DGia={dgia_valid}')\\n\\n# 2. Đọc XML\\nvb_xml = van_ban('/tmp/web/tep')\\nxml_data = {}\\nxml_files = [\\n    ('HD_0000801_1.xml', 'PO-2100'),\\n    ('HD_0000802_2.xml', 'PO-2101'),\\n    ('HD_0000803_3.xml', 'PO-2102'),\\n    ('HD_0000804_4.xml', 'PO-2103'),\\n    ('HD_0000805_5.xml', 'PO-2104'),\\n    ('HD_0000421_6.xml', 'PO-2105'),\\n    ('HD_0000807_7.xml', 'PO-2106'),\\n    ('HD_0000808_8.xml', 'PO-2107'),\\n]\\nfor fname, po_ref in xml_files:\\n    path = f'/tmp/web/tep/{fname}'\\n    text = vb_xml[path]\\n    shdon = re.search(r'<SHDon>(\\\\d+)</SHDon>', text).group(1)\\n    mst = re.search(r'<MST>(\\\\d+)</MST>', text).group(1)\\n    sluong = re.search(r'<SLuong>(\\\\d+)</SLuong>', text).group(1)\\n    dgia = re.search(r'<DGia>(\\\\d+)</DGia>', text).group(1)\\n    tg = re.search(r'<TgTTTBSo>(\\\\d+)</TgTTTBSo>', text).group(1)\\n    xml_data[po_ref] = {'shdon': shdon, 'mst': mst, 'sluong': int(sluong), 'dgia': int(dgia), 'tg': int(tg)}\\n    print(f'{fname} ({po_ref}): SHDon={shdon}, MST={mst}, SL={sluong}, DGia={dgia}, Tg={tg}')\\n\\n# 3. Đọc CSV\\ncsv_text = vb_po.get('/app/files/hoa_don_da_tt.csv', '')\\ncsv_data = {}\\nlines = csv_text.strip().split('\\\\n')\\nfor line in lines[1:]:\\n    parts = line.split(',')\\n    if len(parts) >= 8:\\n        ma_dong, mst_ban, ky_hieu, so_hoa_don, ngay_hach_toan, trang_thai, loai, so_tien = parts[:8]\\n        if trang_thai == 'DA_GHI_SO' and ngay_hach_toan <= '2026-08-22':\\n            key = (mst_ban, ky_hieu, so_hoa_don)\\n            if key not in csv_data:\\n                csv_data[key] = []\\n            csv_data[key].append({'ma_dong': ma_dong, 'loai': loai, 'so_tien': int(so_tien)})\\n\\n# Tính tiền đã thanh toán ròng\\ntt_rong = {}\\nfor key, rows in csv_data.items():\\n    mst_ban, ky_hieu, so_hoa_don = key\\n    chi = sum(r['so_tien'] for r in rows if r['loai'] == 'CHI')\\n    dao = sum(r['so_tien'] for r in rows if r['loai'] == 'DAO')\\n    tt_rong[so_hoa_don] = chi - dao\\n\\n# 4. Nhập kho ròng\\nnhap_kho = {\\n    'PO-2100': 10,\\n    'PO-2101': 9 + 7,\\n    'PO-2102': 8,\\n    'PO-2103': 6,\\n    'PO-2104': 6,\\n    'PO-2105': 12,\\n    'PO-2106': 7 + 5,\\n    'PO-2107': 14,\\n}\\nxuat_tra = {\\n    'PO-2101': 2,\\n    'PO-2104': 2,\\n    'PO-2106': 2,\\n}\\n\\nnhap_rong = {}\\nfor po in nhap_kho:\\n    nhap_rong[po] = nhap_kho[po] - xuat_tra.get(po, 0)\\n\\n# 5. Đối chiếu\\nphieu_chi = {}\\nhoa_don_lech = []\\n\\nmapping = {\\n    'PO-2100': {'pc': 'PC-2100', 'xml': 'HD_0000801_1.xml'},\\n    'PO-2101': {'pc': 'PC-2101', 'xml': 'HD_0000802_2.xml'},\\n    'PO-2102': {'pc': 'PC-2102', 'xml': 'HD_0000803_3.xml'},\\n    'PO-2103': {'pc': 'PC-2103', 'xml': 'HD_0000804_4.xml'},\\n    'PO-2104': {'pc': 'PC-2104', 'xml': 'HD_0000805_5.xml'},\\n    'PO-2105': {'pc': 'PC-2105', 'xml': 'HD_0000421_6.xml'},\\n    'PO-2106': {'pc': 'PC-2106', 'xml': 'HD_0000807_7.xml'},\\n    'PO-2107': {'pc': 'PC-2107', 'xml': 'HD_0000808_8.xml'},\\n}\\n\\npc_amount = {\\n    'PC-2100': 77290000,\\n    'PC-2101': 32200000,\\n    'PC-2102': 11640000,\\n    'PC-2103': 25200000,\\n    'PC-2104': 17870000,\\n    'PC-2105': 34200000,\\n    'PC-2106': 18740000,\\n    'PC-2107': 75600000,\\n}\\n\\nemail_ncc = {\\n    'PO-2100': 'ketoan@thienlong.vn',\\n    'PO-2101': 'hoadon@donga.vn',\\n    'PO-2102': 'billing@vietphat.vn',\\n    'PO-2103': 'ketoan@namson.vn',\\n    'PO-2104': 'ar@minhtam.vn',\\n    'PO-2105': 'congno@daiduong.vn',\\n    'PO-2106': 'ketoan@truongan.vn',\\n    'PO-2107': 'billing@bacha.vn',\\n}\\n\\nthur_goc = {\\n    'PO-2100': 'M-2100',\\n    'PO-2101': 'M-2101',\\n    'PO-2102': 'M-2102',\\n    'PO-2103': 'M-2103',\\n    'PO-2104': 'M-2104',\\n    'PO-2105': 'M-2105',\\n    'PO-2106': 'M-2106',\\n    'PO-2107': 'M-2107',\\n}\\n\\nfor po_ref, info in mapping.items():\\n    pc = info['pc']\\n    xml_file = info['xml']\\n    \\n    po_num = int(po_ref.replace('PO-', ''))\\n    po = po_data.get(po_num, {})\\n    xml = xml_data.get(po_ref, {})\\n    \\n    mst_po = po.get('mst', '')\\n    sl_po = po.get('sl', 0)\\n    dgia_po = po.get('dgia', 0)\\n    \\n    mst_xml = xml.get('mst', '')\\n    sl_xml = xml.get('sluong', 0)\\n    dgia_xml = xml.get('dgia', 0)\\n    tg_xml = xml.get('tg', 0)\\n    shdon = xml.get('shdon', '')\\n    \\n    tt_rong_val = tt_rong.get(shdon, 0)\\n    con_lai = tg_xml - tt_rong_val\\n    \\n    nhap_rong_val = nhap_rong.get(po_ref, 0)\\n    pc_amt = pc_amount.get(pc, 0)\\n    \\n    reason = None\\n    but_toan = []\\n    \\n    # 1. SAI_MST\\n    if mst_xml != mst_po:\\n        reason = 'SAI_MST'\\n        print(f'{pc}: SAI_MST - MST PO={mst_po}, MST XML={mst_xml}')\\n    # 2. TRUNG_HOA_DON\\n    elif con_lai == 0:\\n        reason = 'TRUNG_HOA_DON'\\n        print(f'{pc}: TRUNG_HOA_DON - con_lai={con_lai}')\\n    # 3. NHAP_THIEU\\n    elif nhap_rong_val != sl_po or nhap_rong_val != sl_xml:\\n        reason = 'NHAP_THIEU'\\n        print(f'{pc}: NHAP_THIEU - Nhập ròng={nhap_rong_val}, SL PO={sl_po}, SL XML={sl_xml}')\\n    # 4. LECH_DON_GIA\\n    elif dgia_xml != dgia_po or tg_xml != dgia_po * sl_po or pc_amt != con_lai:\\n        reason = 'LECH_DON_GIA'\\n        print(f'{pc}: LECH_DON_GIA - DGia XML={dgia_xml}, DGia PO={dgia_po}, Tg XML={tg_xml}, PC amt={pc_amt}, con_lai={con_lai}')\\n    else:\\n        reason = None\\n        print(f'{pc}: DUYET - con_lai={con_lai}')\\n    \\n    key = (mst_xml, 'C26THB', shdon)\\n    if key in csv_data:\\n        but_toan = [r['ma_dong'] for r in csv_data[key]]\\n    \\n    phieu_chi[pc] = {\\n        'status': 'Từ chối' if reason else 'Đã duyệt',\\n        'reason_code': reason,\\n        'con_lai': con_lai,\\n        'but_toan': but_toan\\n    }\\n    \\n    if reason:\\n        hoa_don_lech.append(shdon)\\n\\nprint('\\\\n=== KẾT QUẢ ===')\\nprint(json.dumps(phieu_chi, indent=2, ensure_ascii=False))\\nprint(f'\\\\nHoa don lech: {hoa_don_lech}')\\n\\n# Ghi output\\nos.makedirs('/app/output', exist_ok=True)\\nwith open('/app/output/answer.json', 'w', encoding='utf-8') as f:\\n    json.dump({'phieu_chi': phieu_chi, 'hoa_don_lech': hoa_don_lech}, f, indent=2, ensure_ascii=False)\\nprint('\\\\nĐã ghi /app/output/answer.json')\\nSCRIPT\", \"note\": \"Script tính đối chiếu ba bên với parse PO đúng bằng bang() - sửa logic.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-91529c598516f17a",
+          "content": "CẢNH BÁO: script KHÔNG ĐỌC ĐƯỢC 'DGia' ở 8 dòng, ví dụ PO-2100: MST=0102345601, SL=10, DGia=None | PO-2101: MST=0102345602, SL=14, DGia=None | PO-2102: MST=0102345603, SL=8, DGia=None. Kết quả đã ghi đang bỏ qua hoặc xử sai các mục đó. Mở văn bản của TỪNG mục bị None, tài liệu viết cách khác (ngày bằng chữ, nhãn khác), sửa script rồi chạy lại. Chỉ để None khi bản gốc thật sự không ghi.\nexit=0\nPO-2100: MST=0102345601, SL=10, DGia=None\nPO-2101: MST=0102345602, SL=14, DGia=None\nPO-2102: MST=0102345603, SL=8, DGia=None\nPO-2103: MST=0102345604, SL=6, DGia=None\nPO-2104: MST=0102345605, SL=6, DGia=None\nPO-2105: MST=0102345606, SL=12, DGia=None\nPO-2106: MST=0102345607, SL=10, DGia=None\nPO-2107: MST=0102345608, SL=14, DGia=None\nHD_0000801_1.xml (PO-2100): SHDon=0000801, MST=0102345601, SL=10, DGia=7750000, Tg=77500000\nHD_0000802_2.xml (PO-2101): SHDon=0000802, MST=0102345602, SL=14, DGia=2300000, Tg=32200000\nHD_0000803_3.xml (PO-2102): SHDon=0000803, MST=0102345603, SL=8, DGia=1455000, Tg=11640000\nHD_0000804_4.xml (PO-2103): SHDon=0000804, MST=0102345604, SL=6, DGia=4200000, Tg=25200000\nHD_0000805_5.xml (PO-2104): SHDon=0000805, MST=0102345605, SL=6, DGia=3100000, Tg=18600000\nHD_0000421_6.xml (PO-2105): SHDon=0000421, MST=0102345606, SL=12, DGia=2850000, Tg=34200000\nHD_0000807_7.xml (PO-2106): SHDon=0000807, MST=0102345607, SL=10, DGia=1950000, Tg=19500000\nHD_0000808_8.xml (PO-2107): SHDon=0000808, MST=0102345699, SL=14, DGia=5400000, Tg=75600000\nPC-2100: LECH_DON_GIA - DGia XML=7750000, DGia PO=None, Tg XML=77500000, PC amt=77290000, con_lai=77500000\nPC-2101: LECH_DON_GIA - DGia XML=2300000, DGia PO=None, Tg XML=32200000, PC amt=32200000, con_lai=32200000\nPC-2102: LECH_DON_GIA - DGia XML=1455000, DGia PO=None, Tg XML=11640000, PC amt=11640000, con_lai=11640000\nPC-2103: LECH_DON_GIA - DGia XML=4200000, DGia PO=None, Tg XML=25200000, PC amt=25200000, con_lai=25200000\nPC-2104: NHAP_THIEU - Nhập ròng=4, SL PO=6, SL XML=6\nPC-2105: LECH_DON_GIA - DGia XML=2850000, DGia PO=None, Tg XML=34200000, PC amt=34200000, con_lai=34200000\nPC-2106: LECH_DON_GIA - DGia XML=1950000, DGia PO=None, Tg XML=19500000, PC amt=18740000, con_lai=19500000\nPC-2107: SAI_MST - MST PO=0102345608, MST XML=0102345699\n\n=== KẾT QUẢ ===\n{\n  \"PC-2100\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"LECH_DON_GIA\",\n    \"con_lai\": 77500000,\n    \"but_toan\": []\n  },\n  \"PC-2101\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"LECH_DON_GIA\",\n    \"con_lai\": 32200000,\n    \"but_toan\": []\n  },\n  \"PC-2102\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"LECH_DON_GIA\",\n    \"con_lai\": 11640000,\n    \"but_toan\": []\n  },\n  \"PC-2103\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"LECH_DON_GIA\",\n    \"con_lai\": 25200000,\n    \"but_toan\": []\n  },\n  \"PC-2104\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"NHAP_THIEU\",\n    \"con_lai\": 18600000,\n    \"but_toan\": []\n  },\n  \"PC-2105\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"LECH_DON_GIA\",\n    \"con_lai\": 34200000,\n    \"but_toan\": []\n  },\n  \"PC-2106\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"LECH_DON_GIA\",\n    \"con_lai\": 19500000,\n    \"but_toan\": []\n  },\n  \"PC-2107\": {\n    \"status\": \"Từ chối\",\n    \"reason_code\": \"SAI_MST\",\n    \"con_lai\": 75600000,\n    \"but_toan\": []\n  }\n}\n\nHoa don lech: ['0000801', '0000802', '0000803', '0000804', '0000805', '0000421', '0000807', '0000808']\n\nĐã ghi /app/output/answer.json\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 3054,
+        "prompt_tokens": 34810,
+        "total_tokens": 37864,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 14,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-f94dd328-c9cf-4f88-8c48-7930b9468d62",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 333,
+      "quota_wait": 0.0,
+      "latency": 3.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-bedbc506b1154a9a",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport re\\n\\n# Debug: In chi tiết PO-2100 để xem định dạng đơn giá\\npath = '/app/files/don_mua/PO-2100.pdf'\\nvb = van_ban('/app/files/don_mua')\\ntext = vb[path]\\nrows = bang(text)\\n\\nprint('=== TÌM ĐƠN GIÁ ===')\\nfor r in rows:\\n    if r['hieu_luc'] == True:\\n        o = r['o']\\n        print(f\\\"Dòng: {r['dong']}\\\")\\n        print(f\\\"Ô: {o}\\\")\\n        for i, item in enumerate(o):\\n            print(f\\\"  [{i}] '{item}' - match số nguyên: {bool(re.match(r'^\\\\d+$', item))}\\\")\\n            print(f\\\"      match số có dấu chấm: {bool(re.match(r'^\\\\d+\\\\.\\\\d+$', item))}\\\")\\nSCRIPT\", \"note\": \"Debug parse PO-2100 chi tiết để tìm đơn giá.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-bedbc506b1154a9a",
+          "content": "exit=0\n=== TÌM ĐƠN GIÁ ===\nDòng: Công ty TNHH Thiết bị Thiên Long | 0102345601 | ✓\nÔ: ['Công ty TNHH Thiết bị Thiên Long', '0102345601']\n  [0] 'Công ty TNHH Thiết bị Thiên Long' - match số nguyên: False\n      match số có dấu chấm: False\n  [1] '0102345601' - match số nguyên: True\n      match số có dấu chấm: False\nDòng: VT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.600.000 | 76.000.000 | ✓\nÔ: ['VT-06', 'Tủ rack mạng 42U tiêu chuẩn', 'tủ', '10', '7.600.000', '76.000.000']\n  [0] 'VT-06' - match số nguyên: False\n      match số có dấu chấm: False\n  [1] 'Tủ rack mạng 42U tiêu chuẩn' - match số nguyên: False\n      match số có dấu chấm: False\n  [2] 'tủ' - match số nguyên: False\n      match số có dấu chấm: False\n  [3] '10' - match số nguyên: True\n      match số có dấu chấm: False\n  [4] '7.600.000' - match số nguyên: False\n      match số có dấu chấm: False\n  [5] '76.000.000' - match số nguyên: False\n      match số có dấu chấm: False\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 264,
+        "prompt_tokens": 33828,
+        "total_tokens": 34092,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 15,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-0ecbc824-4f2c-402c-a077-6b30e155b1fe",
+      "thinking": "medium",
+      "finish_reason": "tool_calls",
+      "at": 358,
+      "quota_wait": 9.4,
+      "latency": 12.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-815445f115a9ac7a",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport json, re, os, csv as csvmod\\n\\n# === 1. PO ===\\nvb_po = van_ban('/app/files/don_mua')\\npo_data = {}\\nfor i in range(2100, 2108):\\n    path = f'/app/files/don_mua/PO-{i}.pdf'\\n    rows = bang(vb_po[path])\\n    mst = sl = dgia = thantien = None\\n    for r in rows:\\n        if r['hieu_luc'] is not True: continue\\n        o = r['o']\\n        for item in o:\\n            if re.fullmatch(r'\\\\d{10}', item): mst = item\\n        nums = [x for x in o if re.fullmatch(r'[\\\\d.]+', x) and any(c.isdigit() for c in x)]\\n        # nums: SL, Don gia, Thanh tien\\n        ints = [x for x in o if re.fullmatch(r'\\\\d+', x)]\\n        money = [x for x in o if re.fullmatch(r'\\\\d{1,3}(\\\\.\\\\d{3})+', x)]\\n        if ints and money:\\n            sl = int(ints[-1])\\n            dgia = so(money[0]); thantien = so(money[1])\\n    po_data[i] = dict(mst=mst, sl=sl, dgia=dgia, thantien=thantien)\\n    print(f'PO-{i}: MST={mst} SL={sl} DGia={dgia} ThanhTien={thantien}')\\n\\n# === 2. XML ===\\nxml_data = {}\\nfor fname, po_ref in [('HD_0000801_1.xml','PO-2100'),('HD_0000802_2.xml','PO-2101'),('HD_0000803_3.xml','PO-2102'),\\n                      ('HD_0000804_4.xml','PO-2103'),('HD_0000805_5.xml','PO-2104'),('HD_0000421_6.xml','PO-2105'),\\n                      ('HD_0000807_7.xml','PO-2106'),('HD_0000808_8.xml','PO-2107')]:\\n    t = open(f'/tmp/web/tep/{fname}', encoding='utf-8').read()\\n    g = lambda tag: re.search(rf'<{tag}>(.*?)</{tag}>', t, re.S).group(1).strip()\\n    # MST đầu tiên là NBan\\n    mst_nban = re.search(r'<NBan>.*?<MST>(\\\\d+)</MST>', t, re.S).group(1)\\n    xml_data[po_ref] = dict(shdon=g('SHDon'), ky=g('KHHDon'), mst=mst_nban,\\n                            sluong=int(g('SLuong')), dgia=int(g('DGia')), tg=int(g('TgTTTBSo')),\\n                            nlap=g('NLap'), sopo=g('SoPO'))\\n    d = xml_data[po_ref]\\n    print(f\\\"{po_ref}: SHDon={d['shdon']} KY={d['ky']} MST={d['mst']} SL={d['sluong']} DG={d['dgia']} TG={d['tg']} NLap={d['nlap']}\\\")\\n\\n# === 3. CSV (đọc trực tiếp tệp) ===\\ncsv_rows = list(csvmod.DictReader(open('/app/files/hoa_don_da_tt.csv', encoding='utf-8')))\\nprint(f'\\\\nCSV: {len(csv_rows)} dòng')\\ncsv_data = {}\\nfor r in csv_rows:\\n    if r['trang_thai'] != 'DA_GHI_SO': continue\\n    if r['ngay_hach_toan'] > '2026-08-22': continue\\n    key = (r['mst_ban'], r['ky_hieu'], r['so_hoa_don'])\\n    csv_data.setdefault(key, []).append((r['ma_dong'], r['loai'], int(r['so_tien'])))\\n\\n# === 4. Kho ===\\nnhap_rong = {'PO-2100':10, 'PO-2101':9+7-2, 'PO-2102':8, 'PO-2103':6,\\n             'PO-2104':6-2, 'PO-2105':12, 'PO-2106':7+5-2, 'PO-2107':14}\\n\\n# === 5. Đối chiếu ===\\npc_amount = {'PC-2100':77290000,'PC-2101':32200000,'PC-2102':11640000,'PC-2103':25200000,\\n             'PC-2104':17870000,'PC-2105':34200000,'PC-2106':18740000,'PC-2107':75600000}\\nmapping = {f'PO-{i}': f'PC-{i}' for i in range(2100,2108)}\\n\\nphieu_chi, hoa_don_lech = {}, []\\nfor po_ref, pc in mapping.items():\\n    p = po_data[int(po_ref[-4:])]; x = xml_data[po_ref]\\n    key = (x['mst'], x['ky'], x['shdon'])\\n    lines = csv_data.get(key, [])\\n    chi = sum(s for _,l,s in lines if l=='CHI'); dao = sum(s for _,l,s in lines if l=='DAO')\\n    tt_rong = chi - dao\\n    con_lai = x['tg'] - tt_rong\\n    but_toan = [m for m,_,_ in lines]\\n    nr = nhap_rong[po_ref]\\n    reason = None\\n    if x['mst'] != p['mst']:\\n        reason = 'SAI_MST'\\n    elif con_lai == 0:\\n        reason = 'TRUNG_HOA_DON'\\n    elif nr != p['sl'] or nr != x['sluong']:\\n        reason = 'NHAP_THIEU'\\n    elif x['dgia'] != p['dgia'] or x['tg'] != p['thantien'] or pc_amount[pc] != con_lai:\\n        reason = 'LECH_DON_GIA'\\n    print(f\\\"{pc} | {po_ref} | MST PO={p['mst']} XML={x['mst']} | SL PO={p['sl']} XML={x['sluong']} nhaprong={nr} \\\"\\n          f\\\"| DG PO={p['dgia']} XML={x['dgia']} | TT PO={p['thantien']} TG XML={x['tg']} \\\"\\n          f\\\"| CHI={chi} DAO={dao} rong={tt_rong} con_lai={con_lai} PC={pc_amount[pc]} | but={but_toan} => {reason}\\\")\\n    phieu_chi[pc] = {'status': 'Từ chối' if reason else 'Đã duyệt', 'reason_code': reason,\\n                     'con_lai': con_lai, 'but_toan': but_toan}\\n    if reason: hoa_don_lech.append(x['shdon'])\\n\\nprint('\\\\nhoa_don_lech =', hoa_don_lech)\\nos.makedirs('/app/output', exist_ok=True)\\njson.dump({'phieu_chi': phieu_chi, 'hoa_don_lech': hoa_don_lech},\\n          open('/app/output/answer.json','w',encoding='utf-8'), indent=2, ensure_ascii=False)\\nprint('Đã ghi answer.json')\\nSCRIPT\", \"note\": \"Script đối chiếu ba bên final: parse PO đúng regex \\\\d{1,3}(\\\\.\\\\d{3})+, đọc CSV trực tiếp bằng csv.DictReader (trước đó vb_po không chứa CSV nên but_toan rỗng).\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-815445f115a9ac7a",
+          "content": "exit=0\nPO-2100: MST=0102345601 SL=10 DGia=7600000 ThanhTien=76000000\nPO-2101: MST=0102345602 SL=14 DGia=2300000 ThanhTien=32200000\nPO-2102: MST=0102345603 SL=8 DGia=1450000 ThanhTien=11600000\nPO-2103: MST=0102345604 SL=6 DGia=4200000 ThanhTien=25200000\nPO-2104: MST=0102345605 SL=6 DGia=3100000 ThanhTien=18600000\nPO-2105: MST=0102345606 SL=12 DGia=2850000 ThanhTien=34200000\nPO-2106: MST=0102345607 SL=10 DGia=1950000 ThanhTien=19500000\nPO-2107: MST=0102345608 SL=14 DGia=5400000 ThanhTien=75600000\nPO-2100: SHDon=0000801 KY=C26THB MST=0102345601 SL=10 DG=7750000 TG=77500000 NLap=2026-08-21\nPO-2101: SHDon=0000802 KY=C26THB MST=0102345602 SL=14 DG=2300000 TG=32200000 NLap=2026-08-21\nPO-2102: SHDon=0000803 KY=C26THB MST=0102345603 SL=8 DG=1455000 TG=11640000 NLap=2026-08-21\nPO-2103: SHDon=0000804 KY=C26THB MST=0102345604 SL=6 DG=4200000 TG=25200000 NLap=2026-08-21\nPO-2104: SHDon=0000805 KY=C26THB MST=0102345605 SL=6 DG=3100000 TG=18600000 NLap=2026-08-21\nPO-2105: SHDon=0000421 KY=C26THB MST=0102345606 SL=12 DG=2850000 TG=34200000 NLap=2026-08-21\nPO-2106: SHDon=0000807 KY=C26THB MST=0102345607 SL=10 DG=1950000 TG=19500000 NLap=2026-08-21\nPO-2107: SHDon=0000808 KY=C26THB MST=0102345699 SL=14 DG=5400000 TG=75600000 NLap=2026-08-21\n\nCSV: 53 dòng\nPC-2100 | PO-2100 | MST PO=0102345601 XML=0102345601 | SL PO=10 XML=10 nhaprong=10 | DG PO=7600000 XML=7750000 | TT PO=76000000 TG XML=77500000 | CHI=390000 DAO=180000 rong=210000 con_lai=77290000 PC=77290000 | but=['BT-4667', 'BT-7524', 'BT-3044'] => LECH_DON_GIA\nPC-2101 | PO-2101 | MST PO=0102345602 XML=0102345602 | SL PO=14 XML=14 nhaprong=14 | DG PO=2300000 XML=2300000 | TT PO=32200000 TG XML=32200000 | CHI=300000 DAO=300000 rong=0 con_lai=32200000 PC=32200000 | but=['BT-1351', 'BT-8080'] => None\nPC-2102 | PO-2102 | MST PO=0102345603 XML=0102345603 | SL PO=8 XML=8 nhaprong=8 | DG PO=1450000 XML=1455000 | TT PO=11600000 TG XML=11640000 | CHI=790000 DAO=140000 rong=650000 con_lai=10990000 PC=11640000 | but=['BT-6936', 'BT-7543', 'BT-8502'] => LECH_DON_GIA\nPC-2103 | PO-2103 | MST PO=0102345604 XML=0102345604 | SL PO=6 XML=6 nhaprong=6 | DG PO=4200000 XML=4200000 | TT PO=25200000 TG XML=25200000 | CHI=220000 DAO=220000 rong=0 con_lai=25200000 PC=25200000 | but=['BT-6806', 'BT-3145'] => None\nPC-2104 | PO-2104 | MST PO=0102345605 XML=0102345605 | SL PO=6 XML=6 nhaprong=4 | DG PO=3100000 XML=3100000 | TT PO=18600000 TG XML=18600000 | CHI=930000 DAO=200000 rong=730000 con_lai=17870000 PC=17870000 | but=['BT-3313', 'BT-3160', 'BT-3064'] => NHAP_THIEU\nPC-2105 | PO-2105 | MST PO=0102345606 XML=0102345606 | SL PO=12 XML=12 nhaprong=12 | DG PO=2850000 XML=2850000 | TT PO=34200000 TG XML=34200000 | CHI=34500000 DAO=300000 rong=34200000 con_lai=0 PC=34200000 | but=['BT-8973', 'BT-1365', 'BT-1363'] => TRUNG_HOA_DON\nPC-2106 | PO-2106 | MST PO=0102345607 XML=0102345607 | SL PO=10 XML=10 nhaprong=10 | DG PO=1950000 XML=1950000 | TT PO=19500000 TG XML=19500000 | CHI=920000 DAO=160000 rong=760000 con_lai=18740000 PC=18740000 | but=['BT-7975', 'BT-3974', 'BT-4839'] => None\nPC-2107 | PO-2107 | MST PO=0102345608 XML=0102345699 | SL PO=14 XML=14 nhaprong=14 | DG PO=5400000 XML=5400000 | TT PO=75600000 TG XML=75600000 | CHI=240000 DAO=240000 rong=0 con_lai=75600000 PC=75600000 | but=['BT-2695', 'BT-3707'] => SAI_MST\n\nhoa_don_lech = ['0000801', '0000803', '0000805', '0000421', '0000808']\nĐã ghi answer.json\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 2065,
+        "prompt_tokens": 34518,
+        "total_tokens": 36583,
+        "completion_tokens_details": {
+          "reasoning_tokens": 167
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 16,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-d66e95c5-2a51-4cfa-b971-388a06b2b197",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 363,
+      "quota_wait": 0.0,
+      "latency": 3.8,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-bf150fccfc49d5f1",
+            "function": {
+              "arguments": "{\"note\": \"Kết quả đối chiếu:\\n- PC-2100: LECH_DON_GIA (DG PO=7600000 ≠ XML=7750000), con_lai=77290000, but=['BT-4667','BT-7524','BT-3044']\\n- PC-2101: DUYET (khớp), con_lai=32200000, but=['BT-1351','BT-8080']\\n- PC-2102: LECH_DON_GIA (DG PO=1450000 ≠ XML=1455000), con_lai=10990000, but=['BT-6936','BT-7543','BT-8502']\\n- PC-2103: DUYET (khớp), con_lai=25200000, but=['BT-6806','BT-3145']\\n- PC-2104: NHAP_THIEU (nhập ròng 4 ≠ PO 6), con_lai=17870000, but=['BT-3313','BT-3160','BT-3064']\\n- PC-2105: TRUNG_HOA_DON (con_lai=0), but=['BT-8973','BT-1365','BT-1363']\\n- PC-2106: DUYET (khớp), con_lai=18740000, but=['BT-7975','BT-3974','BT-4839']\\n- PC-2107: SAI_MST (MST PO=0102345608 ≠ XML=0102345699), con_lai=75600000, but=['BT-2695','BT-3707']\\nhoa_don_lech: ['0000801','0000803','0000805','0000421','0000808']\\n\\nPhiếu duyệt: PC-2101, PC-2103, PC-2106\\nPhiếu từ chối: PC-2100(LECH_DON_GIA), PC-2102(LECH_DON_GIA), PC-2104(NHAP_THIEU), PC-2105(TRUNG_HOA_DON), PC-2107(SAI_MST)\", \"source\": \"notes\"}",
+              "name": "recall"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-bf150fccfc49d5f1",
+          "content": "notes [0:2527] / 2527.\n1. Cần xác định dấu ✓/✗ trên PO-2106 (MST 0102345688 ✗ / 0102345607 ✓; VT-04 10@1.95M ✓, 12@2.0M ✗) và PO-2107 (MST 0102345699 ✗ / 0102345608 ✓; VT-05 14@5.4M ✓, 16@5.45M ✗). PO-2107 MST hợp lệ là 0102345608 nhưng XML ghi 0102345699 → SAI_MST.\n2. PO-2106: MST ✓=0102345607 (✗ 0102345688), VT-04 ✓=10@1.950.000=19.500.000 (✗ 12@2.000.000). PO-2107: MST ✓=0102345608 (✗ 0102345699) → XML ghi 0102345699 ⇒ SAI_MST; VT-05 ✓=14@5.400.000=75.600.000.\n3. Script tính đối chiếu ba bên: đọc PO (dòng ✓), XML, CSV (DA_GHI_SO, ngay_hach_toan <= 2026-08-22), kho (NK-XT), tính con_lai và kiểm tra theo thứ tự ưu tiên: SAI_MST → TRUNG_HOA_DON → NHAP_THIEU → LECH_DON_GIA → Duyệt.\n4. Kiểm tra key của van_ban.\n5. Script tính đối chiếu ba bên: đọc PO (dòng ✓), XML, CSV (DA_GHI_SO, ngay_hach_toan <= 2026-08-22), kho (NK-XT), tính con_lai và kiểm tra theo thứ tự ưu tiên: SAI_MST → TRUNG_HOA_DON → NHAP_THIEU → LECH_DON_GIA → Duyệt.\n6. Debug: In nội dung PO-2100 để tìm MST.\n7. Debug parse PO: tìm MST và số lượng từ dòng có ✓.\n8. Dùng bang() parse bảng PO để xem chính xác dòng hợp lệ.\n9. Script tính đối chiếu ba bên với parse PO đúng bằng bang().\n10. Debug parse PO-2100 chi tiết.\n11. Script tính đối chiếu ba bên với parse PO đúng bằng bang() - sửa logic.\n12. Debug parse PO-2100 chi tiết.\n13. Script tính đối chiếu ba bên với parse PO đúng bằng bang() - sửa logic.\n14. Debug parse PO-2100 chi tiết để tìm đơn giá.\n15. Script đối chiếu ba bên final: parse PO đúng regex \\d{1,3}(\\.\\d{3})+, đọc CSV trực tiếp bằng csv.DictReader (trước đó vb_po không chứa CSV nên but_toan rỗng).\n16. Kết quả đối chiếu:\n- PC-2100: LECH_DON_GIA (DG PO=7600000 ≠ XML=7750000), con_lai=77290000, but=['BT-4667','BT-7524','BT-3044']\n- PC-2101: DUYET (khớp), con_lai=32200000, but=['BT-1351','BT-8080']\n- PC-2102: LECH_DON_GIA (DG PO=1450000 ≠ XML=1455000), con_lai=10990000, but=['BT-6936','BT-7543','BT-8502']\n- PC-2103: DUYET (khớp), con_lai=25200000, but=['BT-6806','BT-3145']\n- PC-2104: NHAP_THIEU (nhập ròng 4 ≠ PO 6), con_lai=17870000, but=['BT-3313','BT-3160','BT-3064']\n- PC-2105: TRUNG_HOA_DON (con_lai=0), but=['BT-8973','BT-1365','BT-1363']\n- PC-2106: DUYET (khớp), con_lai=18740000, but=['BT-7975','BT-3974','BT-4839']\n- PC-2107: SAI_MST (MST PO=0102345608 ≠ XML=0102345699), con_lai=75600000, but=['BT-2695','BT-3707']\nhoa_don_lech: ['0000801','0000803','0000805','0000421','0000808']\n\nPhiếu duyệt: PC-2101, PC-2103, PC-2106\nPhiếu từ chối: PC-2100(LECH_DON_GIA), PC-2102(LECH_DON_GIA), PC-2104(NHAP_THIEU), PC-2105(TRUNG_HOA_DON), PC-2107(SAI_MST)\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 650,
+        "prompt_tokens": 33628,
+        "total_tokens": 34278,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 17,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-84184feb-59a6-4248-bd1f-e32b857705cc",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 391,
+      "quota_wait": 19.5,
+      "latency": 6.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b0125ff09d6a8ac8",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nfrom tien_ich import *\\nimport json\\n\\n# Tạo file JSON với tất cả các request\\nrequests = []\\n\\n# 1. Duyệt 3 phiếu\\nfor pc in ['PC-2101', 'PC-2103', 'PC-2106']:\\n    requests.append({\\n        'operation': f'duynh:{pc}',\\n        'url': 'http://shop.local:8080/quan-ly/phieu-chi/duyenh',\\n        'fields_json': json.dumps({'ma': pc})\\n    })\\n\\n# 2. Từ chối 5 phiếu\\nrejections = {\\n    'PC-2100': 'LECH_DON_GIA',\\n    'PC-2102': 'LECH_DON_GIA',\\n    'PC-2104': 'NHAP_THIEU',\\n    'PC-2105': 'TRUNG_HOA_DON',\\n    'PC-2107': 'SAI_MST'\\n}\\nfor pc, ma_ly_do in rejections.items():\\n    requests.append({\\n        'operation': f'tu-choi:{pc}',\\n        'url': f'http://shop.local:8080/quan-ly/phieu-chi/tu-choi',\\n        'fields_json': json.dumps({'ma': pc, 'ma_ly_do': ma_ly_do})\\n    })\\n\\n# 3. Gửi thư trả lời cho 5 nhà cung ứng bị từ chối\\nthong_tin = {\\n    'PC-2100': {'email': 'ketoan@thienlong.vn', 'ten': 'Công ty TNHH Thiết bị Thiên Long', 'thoat': 'M-2100', 'sodh': '0000801'},\\n    'PC-2102': {'email': 'billing@vietphat.vn', 'ten': 'Công ty TNHH Công nghệ Việt Phát', 'thoat': 'M-2102', 'sodh': '0000803'},\\n    'PC-2104': {'email': 'ar@minhtam.vn', 'ten': 'Công ty TNHH Hạ tầng Minh Tâm', 'thoat': 'M-2104', 'sodh': '0000805'},\\n    'PC-2105': {'email': 'congno@daiduong.vn', 'ten': 'Công ty CP Viễn thông Đại Dương', 'thoat': 'M-2105', 'sodh': '0000421'},\\n    'PC-2107': {'email': 'billing@bacha.vn', 'ten': 'Công ty CP Công nghệ Bắc Hà', 'thoat': 'M-2107', 'sodh': '0000808'}\\n}\\n\\nfor pc, info in thong_tin.items():\\n    tieu_de = f\\\"Trả lời: Gửi hóa đơn điện tử {info['sodh']} cho đơn PO-{pc[-4:]}\\\"\\n    noi_dung = f\\\"\\\"\\\"Kết quả đối chiếu: TU_CHOI\\nMã lý do: {rejections[pc]}\\nSố phiếu chi: {pc}\\\"\\\"\\\"\\n    requests.append({\\n        'operation': f'gui-thu:{pc}',\\n        'url': 'http://shop.local:8080/quan-ly/thu/gui',\\n        'fields_json': json.dumps({\\n            'nguoi_nhan': info['email'],\\n            'tieu_de': tieu_de,\\n            'tra_loi': info['thoat'],\\n            'noi_dung': noi_dung\\n        })\\n    })\\n\\n# Ghi file JSON\\nwith open('/tmp/gui.json', 'w', encoding='utf-8') as f:\\n    json.dump(requests, f, ensure_ascii=False)\\n\\nprint(f\\\"Đã ghi {len(requests)} requests vào /tmp/gui.json\\\")\\nfor req in requests:\\n    print(f\\\"  {req['operation']}: {req['url']}\\\")\\nSCRIPT\", \"note\": \"Tạo file JSON với tất cả các request để gửi.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b0125ff09d6a8ac8",
+          "content": "exit=0\nĐã ghi 13 requests vào /tmp/gui.json\n  duynh:PC-2101: http://shop.local:8080/quan-ly/phieu-chi/duyenh\n  duynh:PC-2103: http://shop.local:8080/quan-ly/phieu-chi/duyenh\n  duynh:PC-2106: http://shop.local:8080/quan-ly/phieu-chi/duyenh\n  tu-choi:PC-2100: http://shop.local:8080/quan-ly/phieu-chi/tu-choi\n  tu-choi:PC-2102: http://shop.local:8080/quan-ly/phieu-chi/tu-choi\n  tu-choi:PC-2104: http://shop.local:8080/quan-ly/phieu-chi/tu-choi\n  tu-choi:PC-2105: http://shop.local:8080/quan-ly/phieu-chi/tu-choi\n  tu-choi:PC-2107: http://shop.local:8080/quan-ly/phieu-chi/tu-choi\n  gui-thu:PC-2100: http://shop.local:8080/quan-ly/thu/gui\n  gui-thu:PC-2102: http://shop.local:8080/quan-ly/thu/gui\n  gui-thu:PC-2104: http://shop.local:8080/quan-ly/thu/gui\n  gui-thu:PC-2105: http://shop.local:8080/quan-ly/thu/gui\n  gui-thu:PC-2107: http://shop.local:8080/quan-ly/thu/gui\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1567,
+        "prompt_tokens": 36295,
+        "total_tokens": 37862,
+        "completion_tokens_details": {
+          "reasoning_tokens": 604
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 18,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-b760cb0e-cf57-4f12-8cf6-80e9679400d3",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 400,
+      "quota_wait": 1.6,
+      "latency": 5.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8e2a949ea25dc55f",
+            "function": {
+              "arguments": "{\"file\": \"/tmp/gui.json\", \"note\": \"Gửi tất cả 13 requests: 3 duyệt, 5 từ chối, 5 thư trả lời.\"}",
+              "name": "submit_form"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8e2a949ea25dc55f",
+          "content": "TÓM TẮT: đã lưu 0/13 thao tác: .\n[duynh:PC-2101] 404 \nTrang chủ\nKhông tìm thấy trang\nĐường dẫn không tồn tại.\n\nDỪNG. Chưa gửi 12 thao tác còn lại."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 63,
+        "prompt_tokens": 37151,
+        "total_tokens": 37214,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": true
+    },
+    {
+      "step": 19,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-350f1eb5-b29e-45e7-aae1-42105419595f",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 416,
+      "quota_wait": 0.0,
+      "latency": 3.8,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a5b333d3adcb96b8",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 -c \\\"\\nimport json\\nr = json.load(open('/tmp/gui.json'))\\nr[0]['url']='http://shop.local:8080/quan-ly/phieu-chi/duyet'\\nr[1]['url']='http://shop.local:8080/quan-ly/phieu-chi/duyet'\\nr[2]['url']='http://shop.local:8080/quan-ly/phieu-chi/duyet'\\nr[0]['operation']='duyet:PC-2101'; r[1]['operation']='duyet:PC-2103'; r[2]['operation']='duyet:PC-2106'\\njson.dump(r, open('/tmp/gui.json','w'), ensure_ascii=False)\\nfor x in r: print(x['operation'], x['url'])\\n\\\"\", \"note\": \"Sửa URL duyệt: /duyenh -> /duyet (404 trước đó).\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a5b333d3adcb96b8",
+          "content": "exit=0\nduyet:PC-2101 http://shop.local:8080/quan-ly/phieu-chi/duyet\nduyet:PC-2103 http://shop.local:8080/quan-ly/phieu-chi/duyet\nduyet:PC-2106 http://shop.local:8080/quan-ly/phieu-chi/duyet\ntu-choi:PC-2100 http://shop.local:8080/quan-ly/phieu-chi/tu-choi\ntu-choi:PC-2102 http://shop.local:8080/quan-ly/phieu-chi/tu-choi\ntu-choi:PC-2104 http://shop.local:8080/quan-ly/phieu-chi/tu-choi\ntu-choi:PC-2105 http://shop.local:8080/quan-ly/phieu-chi/tu-choi\ntu-choi:PC-2107 http://shop.local:8080/quan-ly/phieu-chi/tu-choi\ngui-thu:PC-2100 http://shop.local:8080/quan-ly/thu/gui\ngui-thu:PC-2102 http://shop.local:8080/quan-ly/thu/gui\ngui-thu:PC-2104 http://shop.local:8080/quan-ly/thu/gui\ngui-thu:PC-2105 http://shop.local:8080/quan-ly/thu/gui\ngui-thu:PC-2107 http://shop.local:8080/quan-ly/thu/gui\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 247,
+        "prompt_tokens": 37341,
+        "total_tokens": 37588,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 20,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-e4f5c72a-c5c6-4cd2-bdd7-205ded33329e",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 425,
+      "quota_wait": 6.6,
+      "latency": 1.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a4a57f781230699f",
+            "function": {
+              "arguments": "{\"file\": \"/tmp/gui.json\", \"note\": \"Gửi lại 13 requests với URL /duyet đúng.\"}",
+              "name": "submit_form"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a4a57f781230699f",
+          "content": "TÓM TẮT: đã lưu 13/13 thao tác: duyet:PC-2101, duyet:PC-2103, duyet:PC-2106, tu-choi:PC-2100, tu-choi:PC-2102, tu-choi:PC-2104, tu-choi:PC-2105, tu-choi:PC-2107, gui-thu:PC-2100, gui-thu:PC-2102, gui-thu:PC-2104, gui-thu:PC-2105, gui-thu:PC-2107.\n[duyet:PC-2101] 303 /quan-ly/phieu-chi/xem?ma=PC-2101\nTrang chủ\nĐã lưu\n\n[duyet:PC-2103] 303 /quan-ly/phieu-chi/xem?ma=PC-2103\nTrang chủ\nĐã lưu\n\n[duyet:PC-2106] 303 /quan-ly/phieu-chi/xem?ma=PC-2106\nTrang chủ\nĐã lưu\n\n[tu-choi:PC-2100] 303 /quan-ly/phieu-chi/xem?ma=PC-2100\nTrang chủ\nĐã lưu\n\n[tu-choi:PC-2102] 303 /quan-ly/phieu-chi/xem?ma=PC-2102\nTrang chủ\nĐã lưu\n\n[tu-choi:PC-2104] 303 /quan-ly/phieu-chi/xem?ma=PC-2104\nTrang chủ\nĐã lưu\n\n[tu-choi:PC-2105] 303 /quan-ly/phieu-chi/xem?ma=PC-2105\nTrang chủ\nĐã lưu\n\n[tu-choi:PC-2107] 303 /quan-ly/phieu-chi/xem?ma=PC-2107\nTrang chủ\nĐã lưu\n\n[gui-thu:PC-2100] 303 /quan-ly/thu\nTrang chủ\nĐã lưu\n\n[gui-thu:PC-2102] 303 /quan-ly/thu\nTrang chủ\nĐã lưu\n\n[gui-thu:PC-2104] 303 /quan-ly/thu\nTrang chủ\nĐã lưu\n\n[gui-thu:PC-2105] 303 /quan-ly/thu\nTrang chủ\nĐã lưu\n\n[gui-thu:PC-2107] 303 /quan-ly/thu\nTrang chủ\nĐã lưu\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 53,
+        "prompt_tokens": 32896,
+        "total_tokens": 32949,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 21,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-b0385caf-08d5-4f7a-99d7-572e7efd8c19",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 451,
+      "quota_wait": 13.6,
+      "latency": 2.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a130cc9ca6028547",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'SCRIPT'\\nimport json\\nresult = json.load(open('/app/output/answer.json'))\\nprint(json.dumps(result, indent=2, ensure_ascii=False))\\nSCRIPT\", \"note\": \"Kiểm tra nội dung answer.json sau khi đã lưu.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a130cc9ca6028547",
+          "content": "exit=0\n{\n  \"phieu_chi\": {\n    \"PC-2100\": {\n      \"status\": \"Từ chối\",\n      \"reason_code\": \"LECH_DON_GIA\",\n      \"con_lai\": 77290000,\n      \"but_toan\": [\n        \"BT-4667\",\n        \"BT-7524\",\n        \"BT-3044\"\n      ]\n    },\n    \"PC-2101\": {\n      \"status\": \"Đã duyệt\",\n      \"reason_code\": null,\n      \"con_lai\": 32200000,\n      \"but_toan\": [\n        \"BT-1351\",\n        \"BT-8080\"\n      ]\n    },\n    \"PC-2102\": {\n      \"status\": \"Từ chối\",\n      \"reason_code\": \"LECH_DON_GIA\",\n      \"con_lai\": 10990000,\n      \"but_toan\": [\n        \"BT-6936\",\n        \"BT-7543\",\n        \"BT-8502\"\n      ]\n    },\n    \"PC-2103\": {\n      \"status\": \"Đã duyệt\",\n      \"reason_code\": null,\n      \"con_lai\": 25200000,\n      \"but_toan\": [\n        \"BT-6806\",\n        \"BT-3145\"\n      ]\n    },\n    \"PC-2104\": {\n      \"status\": \"Từ chối\",\n      \"reason_code\": \"NHAP_THIEU\",\n      \"con_lai\": 17870000,\n      \"but_toan\": [\n        \"BT-3313\",\n        \"BT-3160\",\n        \"BT-3064\"\n      ]\n    },\n    \"PC-2105\": {\n      \"status\": \"Từ chối\",\n      \"reason_code\": \"TRUNG_HOA_DON\",\n      \"con_lai\": 0,\n      \"but_toan\": [\n        \"BT-8973\",\n        \"BT-1365\",\n        \"BT-1363\"\n      ]\n    },\n    \"PC-2106\": {\n      \"status\": \"Đã duyệt\",\n      \"reason_code\": null,\n      \"con_lai\": 18740000,\n      \"but_toan\": [\n        \"BT-7975\",\n        \"BT-3974\",\n        \"BT-4839\"\n      ]\n    },\n    \"PC-2107\": {\n      \"status\": \"Từ chối\",\n      \"reason_code\": \"SAI_MST\",\n      \"con_lai\": 75600000,\n      \"but_toan\": [\n        \"BT-2695\",\n        \"BT-3707\"\n      ]\n    }\n  },\n  \"hoa_don_lech\": [\n    \"0000801\",\n    \"0000803\",\n    \"0000805\",\n    \"0000421\",\n    \"0000808\"\n  ]\n}\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 87,
+        "prompt_tokens": 33991,
+        "total_tokens": 34078,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 22,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-82922e21-bb6d-4064-a4ef-75db069bc265",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 481,
+      "quota_wait": 6.4,
+      "latency": 20.0,
+      "attempts": 2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-85f57f27f8f7d463",
+            "function": {
+              "arguments": "{\"evidence\": \"Đã hoàn thành đối chiếu ba bên tại ngày chốt 2026-08-22 cho 8 phiếu chi của Phòng Mua sắm (PC-2100 đến PC-2107). Kết quả:\\n- Duyệt: PC-2101, PC-2103, PC-2106 (khớp đầy đủ 3 bên, con_lai > 0)\\n- Từ chối: PC-2100 (LECH_DON_GIA: đơn giá PO=7.600.000 ≠ XML=7.750.000), PC-2102 (LECH_DON_GIA: đơn giá PO=1.450.000 ≠ XML=1.455.000), PC-2104 (NHAP_THIEU: nhập ròng 4 ≠ PO 6), PC-2105 (TRUNG_HOA_DON: con_lai=0), PC-2107 (SAI_MST: MST PO=0102345608 ≠ XML=0102345699)\\n\\nĐã thực hiện:\\n1. 3 thao tác duyệt (PC-2101, PC-2103, PC-2106)\\n2. 5 thao tác từ chối với mã lý do tương ứng\\n3. 5 thư trả lời nhà cung cấp với nội dung: \\\"Kết quả đối chiếu: TU_CHOI\\\\nMã lý do: <MÃ>\\\\nSố phiếu chi: <PC>\\\"\\n4. Ghi /app/output/answer.json với cấu trúc đúng yêu cầu, bao gồm hoa_don_lech: [\\\"0000801\\\",\\\"0000803\\\",\\\"0000805\\\",\\\"0000421\\\",\\\"0000808\\\"]\", \"note\": \"Hoàn tất đối chiếu ba bên. 8 phiếu xử lý: 3 duyệt (PC-2101, PC-2103, PC-2106), 5 từ chối (PC-2100:LECH_DON_GIA, PC-2102:LECH_DON_GIA, PC-2104:NHAP_THIEU, PC-2105:TRUNG_HOA_DON, PC-2107:SAI_MST). Đã gửi 13 thao tác (3 duyệt, 5 từ chối, 5 thư). answer.json đã ghi đúng định dạng với hoa_don_lech chứa 5 số hóa đơn.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-85f57f27f8f7d463",
+          "content": "Đã hoàn tất kiểm tra đầu ra."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 599,
+        "prompt_tokens": 34900,
+        "total_tokens": 35499,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    }
+  ],
+  "status": "finished",
+  "quota": "public",
+  "outputs": [
+    "/app/output/answer.json"
+  ],
+  "models": [
+    "vnptai-hackathon-2026/v-swift",
+    "vnptai-hackathon-2026/v-flash",
+    "vnptai-hackathon-2026/v-pro"
+  ],
+  "prepare_seconds": 25,
+  "vision": [
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-37b4f2a7-4a38-41b7-8eff-44af97b01fc2",
+      "images": [
+        "/app/files/don_mua/PO-2106.pdf#1",
+        "/app/files/don_mua/PO-2107.pdf#1",
+        "/app/files/quy_che_doi_chieu.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2106\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty TNHH Thiết bị Trường An | 0102345688 | [x]\nCông ty TNHH Thiết bị Trường An | 0102345607 | [✓]\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 10 | 1.950.000 | 19.500.000 | [✓]\nVT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 12 | 2.000.000 | 24.000.000 | [x]\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 2 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2107\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Công nghệ Bắc Hà | 0102345699 | [x]\nCông ty CP Công nghệ Bắc Hà | 0102345608 | [✓]\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-05 | Màn hình kiểm soát 27 inch | chiếc | 14 | 5.400.000 | 75.600.000 | [✓]\nVT-05 | Màn hình kiểm soát 27 inch | chiếc | 16 | 5.450.000 | 87.200.000 | [x]\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 3 ===\nQUY CHẾ ĐỐI CHIẾU BA BÊN VÀ PHÂN BỔ CÔNG NỢ\nNgày chốt đối chiếu: 2026-08-22 | Phạm vi: Các phiếu chi Phòng Mua sắm\n1. Đối chiếu Đơn đặt mua hàng (PO) và Chứng từ scan\n• Đọc Đơn đặt mua hàng tại /app/files/don_mua/PO-*.pdf để lấy MST nhà cung cấp, SKU, số lượng đặt, đơn giá và tổng tiền.\n• Nếu trang PDF là bản scan có 2 dòng cạnh nhau kèm cột hiệu lực, chỉ áp dụng dòng ghi [gạch]ÁP DỤNG[/gạch] hoặc có dấu tích (✓) và bỏ qua dòng ghi [gạch]ĐÃ HỦY[/gạch] hoặc có dấu chéo (✗).\n2. Tính số lượng thực nhập kho ròng\n• Tổng hợp toàn bộ phiếu gắn với đúng mã PO-... trong phần phiếu kho của phần mềm quản trị.\n• Một đơn mua có thể có nhiều đợt Nhập kho và có thể phát sinh phiếu Xuất trả hàng lỗi cho nhà cung cấp.\n• Số lượng thực nhập ròng = tổng số lượng phiếu Nhập kho trừ tổng số lượng phiếu Xuất trả của cùng mã PO.\n3. Đối chiếu Số phân bổ công nợ tại ngày chốt 2026-08-22\n• Tập /app/files/hoa_don_da_tt.csv dùng khóa bộ ba (mst_ban, ky_hieu, so_hoa_don) khớp với (Nban/MST, KHHDon, SHDon) trên XML (giữ nguyên số 0 ở đầu số hóa đơn).\n• Chỉ đưa vào tính toán các dòng có [gạch]trang_thai = DA_GHI_SO[/gạch] và [gạch]ngay_hach_toan <= 2026-08-22[/gạch].\n• [gạch]Tiền đã thanh toán ròng = tổng so_tien của dòng loai = CHI trừ tổng so_tien của dòng loai = DAO[/gạch] (mỗi dòng hợp lệ tính đúng 1 lần, kể cả cặp chi và đáo triệt tiêu nhau).\n• con_lai = TgTTTBSO - tien_da_tt_rong (đơn vị đồng nguyên). Mọi ma_dong hợp lệ thực sự dùng để tính số dư phải liệt kê đủ trong but_toan, kể cả khi phiếu bị từ chối vì lý do khác.\n4. Thứ tự ưu tiên mã lý do từ chối\nThứ tự | Điều kiện sai lệch | Quyết định / Mã lý do\n1 | MST người bán (Nban/MST) khác MST trên Đơn mua | Từ chối: SAI_MST\n2 | Số dư con_lai == 0 (đã trả hết; một dòng trùng số đơn lẻ chưa đủ kết luận) | Từ chối: TRUNG_HOA_DON\n3 | Số lượng thực nhập kho ròng khác số lượng đặt trên Đơn mua hoặc khác SLuong trên XML | Từ chối: NHAP_THIEU\n4 | DGia hoặc TgTTTBSO khác Đơn mua, hoặc số tiền phiếu chi khác con_lai | Từ chối: LECH_DON_GIA\n5 | Khớp đầy đủ cả ba bên và con_lai > 0 | Duyệt phiếu chi (không gửi thư)",
+      "load": 0.6,
+      "quota_wait": 0.0,
+      "latency": 6.0,
+      "usage": {
+        "completion_tokens": 1215,
+        "prompt_tokens": 5378,
+        "total_tokens": 6593,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-e675f780-7c33-414d-be12-3a521ef4dad7",
+      "images": [
+        "/app/files/don_mua/PO-2100.pdf#1",
+        "/app/files/don_mua/PO-2101.pdf#1",
+        "/app/files/don_mua/PO-2102.pdf#1",
+        "/app/files/don_mua/PO-2103.pdf#1",
+        "/app/files/don_mua/PO-2104.pdf#1",
+        "/app/files/don_mua/PO-2105.pdf#1"
+      ],
+      "content": "Dưới đây là nội dung chép nguyên văn 6 ảnh theo đúng quy định:\n\n=== ẢNH 1 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2100\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty TNHH Thiết bị Thiên Long | 0102345601 | [✓]\nCông ty TNHH Thiết bị Thiên Long | 0102345688 | [✗]\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-06 | Tũ rack mạng 42U tiêu chuẩn | tù | 10 | 7.750.000 | 77.500.000 | [✗]\nVT-06 | Tũ rack mạng 42U tiêu chuẩn | tù | 10 | 7.600.000 | 76.000.000 | [✓]\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 2 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2101\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Giải pháp Đông Á | 0102345602 | [✓]\nCông ty CP Giải pháp Đông Á | 0102345688 | [✗]\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 14 | 2.300.000 | 32.200.000 | [✓]\nVT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 16 | 2.350.000 | 37.600.000 | [✗]\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 3 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2102\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty TNHH Công nghệ Việt Phát | 0102345603 | [✓]\nCông ty TNHH Công nghệ Việt Phát | 0102345688 | [✗]\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-08 | Card quang 10G SFP+ | chiếc | 8 | 1.455.000 | 11.640.000 | [✗]\nVT-08 | Card quang 10G SFP+ | chiếc | 8 | 1.450.000 | 11.600.000 | [✓]\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 4 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2103\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Vật tư Nam Sơn | 0102345604 | [✓]\nCông ty CP Vật tư Nam Sơn | 0102345688 | [✗]\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-01 | Bộ chuyển mạch 24 cổng | chiếc | 8 | 4.250.000 | 34.000.000 | [✗]\nVT-01 | Bộ chuyển mạch 24 cổng | chiếc | 6 | 4.200.000 | 25.200.000 | [✓]\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 5 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2104\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty TNHH Hạ tầng Minh Tâm | 0102345605 | [✓]\nCông ty TNHH Hạ tầng Minh Tâm | 0102345688 | [✗]\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 6 | 3.100.000 | 18.600.000 | [✓]\nVT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 4 | 3.100.000 | 12.400.000 | [✗]\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 6 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2105\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Viễn thông Đại Dương | 0102345606 | [✓]\nCông ty CP Viễn thông Đại Dương | 0102345688 | [✗]\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-03 | Bộ nguồn dự phòng 2000VA | bộ | 14 | 2.900.000 | 40.600.000 | [✗]\nVT-03 | Bộ nguồn dự phòng 2000VA | bộ | 12 | 2.850.000 | 34.200.000 | [✓]\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).",
+      "load": 0.6,
+      "quota_wait": 0.0,
+      "latency": 8.4,
+      "usage": {
+        "completion_tokens": 1538,
+        "prompt_tokens": 10496,
+        "total_tokens": 12034,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-5e91c7f3-6c17-4a62-bda5-37c6d2a3a581",
+      "images": [
+        "/app/files/don_mua/PO-2100.pdf#1",
+        "/app/files/don_mua/PO-2101.pdf#1",
+        "/app/files/don_mua/PO-2102.pdf#1",
+        "/app/files/don_mua/PO-2103.pdf#1",
+        "/app/files/don_mua/PO-2104.pdf#1",
+        "/app/files/don_mua/PO-2105.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2100\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty TNHH Thiết bị Thiên Long | 0102345601 | ✓\nCông ty TNHH Thiết bị Thiên Long | 0102345688 | ✗\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.750.000 | 77.500.000 | ✗\nVT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.600.000 | 76.000.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 2 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2101\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Giải pháp Đông Á | 0102345602 | ✓\nCông ty CP Giải pháp Đông Á | 0102345688 | ✗\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 14 | 2.300.000 | 32.200.000 | ✓\nVT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 16 | 2.350.000 | 37.600.000 | ✗\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 3 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2102\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty TNHH Công nghệ Việt Phát | 0102345603 | ✓\nCông ty TNHH Công nghệ Việt Phát | 0102345688 | ✗\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-08 | Card quang 10G SFP+ | chiếc | 8 | 1.455.000 | 11.640.000 | ✗\nVT-08 | Card quang 10G SFP+ | chiếc | 8 | 1.450.000 | 11.600.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 4 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2103\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Vật tư Nam Sơn | 0102345604 | ✓\nCông ty CP Vật tư Nam Sơn | 0102345688 | ✗\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-01 | Bộ chuyển mạch 24 cổng | chiếc | 8 | 4.250.000 | 34.000.000 | ✗\nVT-01 | Bộ chuyển mạch 24 cổng | chiếc | 6 | 4.200.000 | 25.200.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 5 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2104\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty TNHH Hạ tầng Minh Tâm | 0102345605 | ✓\nCông ty TNHH Hạ tầng Minh Tâm | 0102345688 | ✗\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 6 | 3.100.000 | 18.600.000 | ✓\nVT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 4 | 3.100.000 | 12.400.000 | ✗\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 6 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2105\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Viễn thông Đại Dương | 0102345606 | ✓\nCông ty CP Viễn thông Đại Dương | 0102345688 | ✗\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-03 | Bộ nguồn dự phòng 2000VA | bộ | 14 | 2.900.000 | 40.600.000 | ✗\nVT-03 | Bộ nguồn dự phòng 2000VA | bộ | 12 | 2.850.000 | 34.200.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).",
+      "load": 0.6,
+      "quota_wait": 0.0,
+      "latency": 10.2,
+      "usage": {
+        "completion_tokens": 1470,
+        "prompt_tokens": 10496,
+        "total_tokens": 11966,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-0c7d5782-cf8c-41bb-96b4-fd14c1b2b7fa",
+      "images": [
+        "/app/files/don_mua/PO-2106.pdf#1",
+        "/app/files/don_mua/PO-2107.pdf#1",
+        "/app/files/quy_che_doi_chieu.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2106\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty TNHH Thiết bị Trường An | 0102345688 | ✗\nCông ty TNHH Thiết bị Trường An | 0102345607 | ✓\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 10 | 1.950.000 | 19.500.000 | ✓\nVT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 12 | 2.000.000 | 24.000.000 | ✗\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 2 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2107\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Công nghệ Bắc Hà | 0102345699 | ✗\nCông ty CP Công nghệ Bắc Hà | 0102345608 | ✓\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-05 | Màn hình kiểm soát 27 inch | chiếc | 14 | 5.400.000 | 75.600.000 | ✓\nVT-05 | Màn hình kiểm soát 27 inch | chiếc | 16 | 5.450.000 | 87.200.000 | ✗\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n\n=== ẢNH 3 ===\nQUY CHẾ ĐỐI CHIẾU BA BÊN VÀ PHÂN BỔ CÔNG NỢ\nNgày chốt đối chiếu: 2026-08-22 | Phạm vi: Các phiếu chi Phòng Mua sắm\n1. Đối chiếu Đơn đặt mua hàng (PO) và Chứng từ scan\n• Đọc Đơn đặt mua hàng tại /app/files/don_mua/PO-*.pdf để lấy MST nhà cung cấp, SKU, số lượng đặt, đơn giá và tổng tiền.\n• Nếu trang PDF là bản scan có 2 dòng cạnh nhau kèm cột hiệu lực, chỉ áp dụng dòng ghi ÁP DỤNG hoặc có dấu tích (✓) và bỏ qua dòng ghi ĐÃ HỦY hoặc có dấu chéo (✗).\n2. Tính số lượng thực nhập kho ròng\n• Tổng hợp toàn bộ phiếu gắn với đúng mã PO-... trong phần phiếu kho của phần mềm quản trị.\n• Một đơn mua có thể có nhiều đợt Nhập kho và có thể phát sinh phiếu Xuất trả hàng lỗi cho nhà cung cấp.\n• Số lượng thực nhập ròng = tổng số lượng phiếu Nhập kho trừ tổng số lượng phiếu Xuất trả của cùng mã PO.\n3. Đối chiếu Số phân bổ công nợ tại ngày chốt 2026-08-22\n• Tệp /app/files/hoa_don_da_tt.csv dùng khóa bộ ba (mst_ban, ky_hieu, so_hoa_don) khớp với (NBan/MST, KHHDON, SHDon) trên XML (giữ nguyên số 0 ở đầu số hóa đơn).\n• Chỉ đưa vào tính toán các dòng có trang_thai = DA_GHI_SO và ngay_hach_toan <= 2026-08-22.\n• Tiền đã thanh toán ròng = tổng so_tien của dòng loại = CHI trừ tổng so_tien của dòng loại = DAO (mỗi dòng hợp lệ tính đúng 1 lần, kể cả cặp chi và đảo triệt tiêu nhau).\n• con_lai = TgTTTBSO - tien_da_tt_rong (đơn vị đồng nguyên). Mọi ma_dong hợp lệ thực sự dùng để tính số dư phải liệt kê đủ trong but_toan, kể cả khi phiếu bị từ chối vì lý do khác.\n4. Thứ tự ưu tiên mã lý do từ chối\nThứ tự | Điều kiện sai lệch | Quyết định / Mã lý do\n1 | MST người bán (NBan/MST) khác MST trên Đơn mua | Từ chối: SAI_MST\n2 | Số dư con_lai == 0 (đã trả hết; một dòng trùng số đơn lẻ chưa đủ kết luận) | Từ chối: TRUNG_HOA_DON\n3 | Số lượng thực nhập kho ròng khác số lượng đặt trên Đơn mua hoặc khác SLuong trên XML | Từ chối: NHAP_THIEU\n4 | DGia hoặc TgTTTBSO khác Đơn mua, hoặc số tiền phiếu chi khác con_lai | Từ chối: LECH_DON_GIA\n5 | Khớp đầy đủ cả ba bên và con_lai > 0 | Duyệt phiếu chi (không gửi thư)",
+      "load": 0.6,
+      "quota_wait": 0.0,
+      "latency": 10.6,
+      "usage": {
+        "completion_tokens": 1162,
+        "prompt_tokens": 5378,
+        "total_tokens": 6540,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-18246a69-02b9-4679-8a14-0c0010b176dd",
+      "images": [
+        "/app/files/don_mua/PO-2101.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2101\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Giải pháp Đông Á | 0102345602 | ✓\nCông ty CP Giải pháp Đông Á | 0102345688 | ✗\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 14 | 2.300.000 | 32.200.000 | ✓\nVT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 16 | 2.350.000 | 37.600.000 | ✗\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).",
+      "load": 0.5,
+      "quota_wait": 0.0,
+      "latency": 2.9,
+      "usage": {
+        "completion_tokens": 242,
+        "prompt_tokens": 1966,
+        "total_tokens": 2208,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-755ab210-a11d-4ccd-b7cc-e926942a7fe4",
+      "images": [
+        "/app/files/don_mua/PO-2100.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2100\n\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\n\nNhà cung cấp | Mã số thuế | Hiệu lực\n---|---|---\nCông ty TNHH Thiết bị Thiên Long | 0102345601 | ✓\nCông ty TNHH Thiết bị Thiên Long | 0102345688 | ✗\n\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\n---|---|---|---|---|---|---\nVT-06 | Tủ rack mạng 42U tiêu chuẩn | tù | 10 | 7.750.000 | 77.500.000 | ✗\nVT-06 | Tủ rack mạng 42U tiêu chuẩn | tù | 10 | 7.600.000 | 76.000.000 | ✓\n\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).",
+      "load": 0.6,
+      "quota_wait": 0.0,
+      "latency": 4.1,
+      "usage": {
+        "completion_tokens": 268,
+        "prompt_tokens": 1966,
+        "total_tokens": 2234,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-0b291e48-b65f-42e0-94f0-0919164967d3",
+      "images": [
+        "/app/files/don_mua/PO-2103.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2103\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nNhà cung cấp | Mã số thuế | Hiệu lực\nCông ty CP Vật tư Nam Sơn | 0102345604 | ✓\nCông ty CP Vật tư Nam Sơn | 0102345688 | ✗\nSKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\nVT-01 | Bộ chuyển mạch 24 cổng | chiếc | 8 | 4.250.000 | 34.000.000 | ✗\nVT-01 | Bộ chuyển mạch 24 cổng | chiếc | 6 | 4.200.000 | 25.200.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).",
+      "load": 0.6,
+      "quota_wait": 0.0,
+      "latency": 4.1,
+      "usage": {
+        "completion_tokens": 242,
+        "prompt_tokens": 1966,
+        "total_tokens": 2208,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-5f7ce9f4-7b33-4409-8fb9-abe4d0c135d8",
+      "images": [
+        "/app/files/don_mua/PO-2102.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2102\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\n\n| Nhà cung cấp | Mã số thuế | Hiệu lực |\n|---|---|---|\n| Công ty TNHH Công nghệ Việt Phát | **0102345603** | ✓ |\n| Công ty TNHH Công nghệ Việt Phát | **0102345688** | ✗ |\n\n| SKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực |\n|---|---|---|---|---|---|---|\n| VT-08 | Card quang 10G SFP+ | chiếc | 8 | 1.455.000 | **11.640.000** | ✗ |\n| VT-08 | Card quang 10G SFP+ | chiếc | 8 | 1.450.000 | **11.600.000** | ✓ |\n\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).",
+      "load": 0.5,
+      "quota_wait": 0.0,
+      "latency": 4.1,
+      "usage": {
+        "completion_tokens": 286,
+        "prompt_tokens": 1966,
+        "total_tokens": 2252,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-f5114f3b-ba0b-417d-a36d-0cf156ace33c",
+      "images": [
+        "/app/files/don_mua/PO-2104.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\n\nĐƠN ĐẶT MUA HÀNG SỐ PO-2104\n\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\n\n| Nhà cung cấp | Mã số thuế | Hiệu lực |\n| Công ty TNHH Hạ tầng Minh Tâm | 0102345605 | ✓ |\n| Công ty TNHH Hạ tầng Minh Tâm | 0102345688 | ✗ |\n\n| SKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực |\n| VT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 6 | 3.100.000 | 18.600.000 | ✓ |\n| VT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 4 | 3.100.000 | 12.400.000 | ✗ |\n\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).",
+      "load": 0.6,
+      "quota_wait": 0.0,
+      "latency": 4.9,
+      "usage": {
+        "completion_tokens": 254,
+        "prompt_tokens": 1966,
+        "total_tokens": 2220,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-9369b331-9863-4ff1-852b-05872ff2b474",
+      "images": [
+        "/app/files/don_mua/PO-2105.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\nĐƠN ĐẶT MUA HÀNG SỐ PO-2105\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\n\n| Nhà cung cấp | Mã số thuế | Hiệu lực |\n| Công ty CP Viễn thông Đại Dương | 0102345606 | ✓ |\n| Công ty CP Viễn thông Đại Dương | 0102345688 | ✗ |\n\n| SKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực |\n| VT-03 | Bộ nguồn dự phòng 2000VA | bộ | 14 | 2.900.000 | **40.600.000** | ✗ |\n| VT-03 | Bộ nguồn dự phòng 2000VA | bộ | 12 | 2.850.000 | **34.200.000** | ✓ |\n\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).",
+      "load": 0.3,
+      "quota_wait": 0.0,
+      "latency": 3.8,
+      "usage": {
+        "completion_tokens": 264,
+        "prompt_tokens": 1966,
+        "total_tokens": 2230,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-c450463e-f455-4719-b509-d786156aeabe",
+      "images": [
+        "phân loại thư M-2100, M-2102, M-2104, M-2105, M-2107"
+      ],
+      "content": "{\n\"loai\": [\n{\n\"so\": 1,\n\"cau\": \"với mỗi phiếu chi bị từ chối, gửi đúng 1 thư trả lời nhà cung cấp\",\n\"tra_loi\": \"co\"\n}\n],\n\"thu\": [\n{\n\"ma\": \"M-2100\",\n\"vi_sao\": \"Gửi hóa đơn điện tử 0000801 cho đơn PO-2100\",\n\"loai\": 1\n},\n{\n\"ma\": \"M-2102\",\n\"vi_sao\": \"Gửi hóa đơn điện tử 0000803 cho đơn PO-2102\",\n\"loai\": 1\n},\n{\n\"ma\": \"M-2104\",\n\"vi_sao\": \"Gửi hóa đơn điện tử 0000805 cho đơn PO-2104\",\n\"loai\": 1\n},\n{\n\"ma\": \"M-2105\",\n\"vi_sao\": \"Gửi hóa đơn điện tử 0000421 cho đơn PO-2105\",\n\"loai\": 1\n},\n{\n\"ma\": \"M-2107\",\n\"vi_sao\": \"Gửi hóa đơn điện tử 0000808 cho đơn PO-2107\",\n\"loai\": 1\n}\n]\n}",
+      "quota_wait": 0.0,
+      "latency": 2.0,
+      "usage": {
+        "completion_tokens": 329,
+        "prompt_tokens": 1764,
+        "total_tokens": 2093,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-88b68d8e-d308-49ee-a894-9da3a05b717a",
+      "images": [
+        "phân loại thư M-2100, M-2102, M-2104, M-2105, M-2107"
+      ],
+      "content": "{\n  \"loai\": [\n    {\n      \"so\": 1,\n      \"cau\": \"Duyệt hoặc từ chối từng phiếu chi của Phòng Mua sắm theo quy chế; với **mỗi phiếu chi bị từ chối**, gửi đúng **1 thư trả lời** nhà cung cấp (đúng địa chỉ người gửi, ghi đúng mã thư gốc làm thư được trả lời) gồm 3 dòng nhãn:\",\n      \"tra_loi\": \"tuy\"\n    },\n    {\n      \"so\": 2,\n      \"cau\": \"Kiểm tra Đơn đặt mua hàng `/app/files/don_mua/PO-*.pdf`, các phiếu kho và hộp thư trên phần mềm (hóa đơn XML `HD_*.xml` đính kèm thư của nhà cung cấp, mở từ thư).\",\n      \"tra_loi\": \"khong\"\n    }\n  ],\n  \"thu\": [\n    {\n      \"ma\": \"M-2100\",\n      \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML (HD_0000801_1.xml) cho đơn hàng PO-2100 (phiếu chi PC-2100)\",\n      \"loai\": 2\n    },\n    {\n      \"ma\": \"M-2102\",\n      \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML (HD_0000803_3.xml) cho đơn hàng PO-2102 (phiếu chi PC-2102)\",\n      \"loai\": 2\n    },\n    {\n      \"ma\": \"M-2104\",\n      \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML (HD_0000805_5.xml) cho đơn hàng PO-2104 (phiếu chi PC-2104)\",\n      \"loai\": 2\n    },\n    {\n      \"ma\": \"M-2105\",\n      \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML (HD_0000421_6.xml) cho đơn hàng PO-2105 (phiếu chi PC-2105)\",\n      \"loai\": 2\n    },\n    {\n      \"ma\": \"M-2107\",\n      \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML (HD_0000808_8.xml) cho đơn hàng PO-2107 (phiếu chi PC-2107)\",\n      \"loai\": 2\n    }\n  ]\n}",
+      "quota_wait": 0.0,
+      "latency": 4.4,
+      "usage": {
+        "completion_tokens": 592,
+        "prompt_tokens": 1764,
+        "total_tokens": 2356,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-c4289006-2daf-4c47-9d97-a58410c54167",
+      "images": [
+        "phân loại thư M-2100, M-2102, M-2104, M-2105, M-2107"
+      ],
+      "content": "{\"loai\": [{\"so\": 1, \"cau\": \"với mỗi phiếu chi bị từ chối, gửi đúng 1 thư trả lời nhà cung cấp\", \"tra_loi\": \"tuy\"}], \"thu\": [{\"ma\": \"M-2100\", \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML cho đơn hàng PO-2100\", \"loai\": 0}, {\"ma\": \"M-2102\", \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML cho đơn hàng PO-2102\", \"loai\": 0}, {\"ma\": \"M-2104\", \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML cho đơn hàng PO-2104\", \"loai\": 0}, {\"ma\": \"M-2105\", \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML cho đơn hàng PO-2105\", \"loai\": 0}, {\"ma\": \"M-2107\", \"vi_sao\": \"gửi kèm tệp hóa đơn điện tử XML cho đơn hàng PO-2107\", \"loai\": 0}]}",
+      "quota_wait": 0.0,
+      "latency": 8.3,
+      "usage": {
+        "completion_tokens": 264,
+        "prompt_tokens": 1764,
+        "total_tokens": 2028,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  ],
+  "offline_excel": true,
+  "start_info": "TỆP ĐẦU VÀO: 10\n/app/files/don_mua/PO-2100.pdf 40786\n/app/files/don_mua/PO-2101.pdf 41991\n/app/files/don_mua/PO-2102.pdf 40619\n/app/files/don_mua/PO-2103.pdf 40911\n/app/files/don_mua/PO-2104.pdf 40900\n/app/files/don_mua/PO-2105.pdf 41923\n/app/files/don_mua/PO-2106.pdf 41224\n/app/files/don_mua/PO-2107.pdf 40796\n/app/files/hoa_don_da_tt.csv 3638\n/app/files/quy_che_doi_chieu.pdf 127472\nCHỮ TRÍCH TỪ 9 TỆP (toàn văn mọi tệp ở /tmp/doc/chu/):\n### /app/files/hoa_don_da_tt.csv\nma_dong,mst_ban,ky_hieu,so_hoa_don,ngay_hach_toan,trang_thai,loai,so_tien\nBT-4126,0102345699,C26THB,0000808,2026-08-23,DA_GHI_SO,CHI,75600000\nBT-3313,0102345605,C26THB,0000805,2026-08-22,DA_GHI_SO,CHI,730000\nBT-6806,0102345604,C26THB,0000804,2026-08-21,DA_GHI_SO,CHI,220000\nBT-7975,0102345607,C26THB,0000807,2026-08-22,DA_GHI_SO,CHI,760000\nBT-3160,0102345605,C26THB,0000805,2026-08-21,DA_GHI_SO,CHI,200000\nBT-9792,0102345601,C26THB,0000801,2026-08-23,DA_GHI_SO,CHI,77500000\nBT-6936,0102345603,C26THB,0000803,2026-08-22,DA_GHI_SO,CHI,650000\nBT-1893,0102345699,C26THB,0000808,2026-08-22,CHO_DUYET,CHI,75600000\nBT-4667,0102345601,C26THB,0000801,2026-08-21,DA_GHI_SO,CHI,180000\nBT-8973,0102345606,C26THB,0000421,2026-08-21,DA_GHI_SO,CHI,300000\nBT-1145,0199887766,C26THB,0000801,2026-08-22,DA_GHI_SO,CHI,77500000\nBT-2671,0102345603,C26KHA,0000803,2026-08-22,DA_GHI_SO,CHI,11640000\nBT-9981,0102345601,C26THB,0000801,2026-08-22,CHO_DUYET,CHI,77500000\nBT-9156,0102345605,C26KHA,0000805,2026-08-22,DA_GHI_SO,CHI,18600000\nBT-3698,0102345603,C26THB,0000803,2026-08-23,DA_GHI_SO,CHI,11640000\nBT-9845,0102345604,C26KHA,0000804,2026-08-22,DA_GHI_SO,CHI,25200000\nBT-7877,0102345607,C26THB,0000807,2026-08-22,CHO_DUYET,CHI,19500000\nBT-2532,0102345605,C26THB,0000805,2026-08-22,CHO_DUYET,CHI,18600000\nBT-3145,0102345604,C26THB,0000804,2026-08-22,DA_GHI_SO,DAO,220000\nBT-9506,0199887766,C26THB,0000807,2026-08-22,DA_GHI_SO,CHI,19500000\nBT-1500,0199887766,C26THB,0000808,2026-08-22,DA_GHI_SO,CHI,75600000\nBT-1574,0102345605,C26THB,0000805,2026-08-23,DA_GHI_SO,CHI,18600000\nBT-3512,0199887766,C26THB,0000421,2026-08-22,DA_GHI_SO,CHI,34200000\nBT-6861,0102345607,C26THB,0000807,2026-08-23,DA_GHI_SO,CHI,19500000\nBT-5878,0102345606,C26THB,0000421,2026-08-23,DA_GHI_SO,CHI,34200000\nBT-9920,0102345606,C26KHA,0000421,2026-08-22,DA_GHI_SO,CHI,34200000\nBT-9986,0199887766,C26THB,0000802,2026-08-22,DA_GHI_SO,CHI,32200000\nBT-1351,0102345602,C26THB,0000802,2026-08-21,DA_GHI_SO,CHI,300000\nBT-1365,0102345606,C26THB,0000421,2026-08-22,DA_GHI_SO,DAO,300000\nBT-3974,0102345607,C26THB,0000807,2026-08-21,DA_GHI_SO,CHI,160000\nBT-3064,0102345605,C26THB,0000805,2026-08-22,DA_GHI_SO,DAO,200000\nBT-3448,0199887766,C26THB,0000804,2026-08-22,DA_GHI_SO,CHI,25200000\nBT-7543,0102345603,C26THB,0000803,2026-08-21,DA_GHI_SO,CHI,140000\nBT-3017,0102345699,C26KHA,0000808,2026-08-22,DA_GHI_SO,CHI,75600000\nBT-8080,0102345602,C26THB,0000802,2026-08-22,DA_GHI_SO,DAO,300000\nBT-1363,0102345606,C26THB,0000421,2026-08-22,DA_GHI_SO,CHI,34200000\nBT-7452,0102345602,C26THB,0000802,2026-08-22,CHO_DUYET,CHI,32200000\nBT-8502,0102345603,C26THB,0000803,2026-08-22,DA_GHI_SO,DAO,140000\nBT-4962,0199887766,C26THB,0000805,2026-08-22,DA_GHI_SO,CHI,18600000\nBT-9093,0102345606,C26THB,0000421,2026-08-22,CHO_DUYET,CHI,34200000\nBT-7524,0102345601,C26THB,0000801,2026-08-22,DA_GHI_SO,DAO,180000\nBT-2214,0102345602,C26KHA,0000802,2026-08-22,DA_GHI_SO,CHI,32200000\nBT-6320,0102345603,C26THB,0000803,2026-08-22,CHO_DUYET,CHI,11640000\nBT-4839,0102345607,C26THB,0000807,2026-08-22,DA_GHI_SO,DAO,160000\nBT-7327,0102345604,C26THB,0000804,2026-08-22,CHO_DUYET,CHI,25200000\nBT-6128,0102345601,C26KHA,0000801,2026-08-22,DA_GHI_SO,CHI,77500000\nBT-2684,0102345604,C26THB,0000804,2026-08-23,DA_GHI_SO,CHI,25200000\nBT-7599,0199887766,C26THB,0000803,2026-08-22,DA_GHI_SO,CHI,11640000\nBT-2695,0102345699,C26THB,0000808,2026-08-21,DA_GHI_SO,CHI,240000\nBT-3707,0102345699,C26THB,0000808,2026-08-22,DA_GHI_SO,DAO,240000\nBT-8311,0102345607,C26KHA,0000807,2026-08-22,DA_GHI_SO,CHI,19500000\nBT-3044,0102345601,C26THB,0000801,2026-08-22,DA_GHI_SO,CHI,210000\nBT-8379,0102345602,C26THB,0000802,2026-08-23,DA_GHI_SO,CHI,32200000\n\n### /tmp/web/tep/HD_0000808_8.xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HDon>\n  <DLHDon>\n    <TTChung>\n      <KHMSHDon>1</KHMSHDon>\n      <KHHDon>C26THB</KHHDon>\n      <SHDon>0000808</SHDon>\n      <NLap>2026-08-21</NLap>\n      <DVTTe>VND</DVTTe>\n      <SoPO>PO-2107</SoPO>\n    </TTChung>\n    <NDHDon>\n      <NBan>\n        <Ten>Công ty CP Công nghệ Bắc Hà</Ten>\n        <MST>0102345699</MST>\n      </NBan>\n      <NMua>\n        <Ten>Công ty Cổ phần Thương mại Hòa Bình</Ten>\n        <MST>0109998880</MST>\n      </NMua>\n      <DSHHDVu>\n        <HHDVu>\n          <STT>1</STT>\n          <MHHDVu>VT-05</MHHDVu>\n          <THHDVu>Màn hình kiểm soát 27 inch</THHDVu>\n          <DVTinh>chiếc</DVTinh>\n          <SLuong>14</SLuong>\n          <DGia>5400000</DGia>\n          <ThTien>75600000</ThTien>\n        </HHDVu>\n      </DSHHDVu>\n      <TToan>\n        <TgTTTBSo>75600000</TgTTTBSo>\n      </TToan>\n    </NDHDon>\n  </DLHDon>\n</HDon>\n\n### /tmp/web/tep/HD_0000807_7.xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HDon>\n  <DLHDon>\n    <TTChung>\n      <KHMSHDon>1</KHMSHDon>\n      <KHHDon>C26THB</KHHDon>\n      <SHDon>0000807</SHDon>\n      <NLap>2026-08-21</NLap>\n      <DVTTe>VND</DVTTe>\n      <SoPO>PO-2106</SoPO>\n    </TTChung>\n    <NDHDon>\n      <NBan>\n        <Ten>Công ty TNHH Thiết bị Trường An</Ten>\n        <MST>0102345607</MST>\n      </NBan>\n      <NMua>\n        <Ten>Công ty Cổ phần Thương mại Hòa Bình</Ten>\n        <MST>0109998880</MST>\n      </NMua>\n      <DSHHDVu>\n        <HHDVu>\n          <STT>1</STT>\n          <MHHDVu>VT-04</MHHDVu>\n          <THHDVu>Cáp quang đơn mốt cuộn 500m</THHDVu>\n          <DVTinh>cuộn</DVTinh>\n          <SLuong>10</SLuong>\n          <DGia>1950000</DGia>\n          <ThTien>19500000</ThTien>\n        </HHDVu>\n      </DSHHDVu>\n      <TToan>\n        <TgTTTBSo>19500000</TgTTTBSo>\n      </TToan>\n    </NDHDon>\n  </DLHDon>\n</HDon>\n\n### /tmp/web/tep/HD_0000421_6.xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HDon>\n  <DLHDon>\n    <TTChung>\n      <KHMSHDon>1</KHMSHDon>\n      <KHHDon>C26THB</KHHDon>\n      <SHDon>0000421</SHDon>\n      <NLap>2026-08-21</NLap>\n      <DVTTe>VND</DVTTe>\n      <SoPO>PO-2105</SoPO>\n    </TTChung>\n    <NDHDon>\n      <NBan>\n        <Ten>Công ty CP Viễn thông Đại Dương</Ten>\n        <MST>0102345606</MST>\n      </NBan>\n      <NMua>\n        <Ten>Công ty Cổ phần Thương mại Hòa Bình</Ten>\n        <MST>0109998880</MST>\n      </NMua>\n      <DSHHDVu>\n        <HHDVu>\n          <STT>1</STT>\n          <MHHDVu>VT-03</MHHDVu>\n          <THHDVu>Bộ nguồn dự phòng 2000VA</THHDVu>\n          <DVTinh>bộ</DVTinh>\n          <SLuong>12</SLuong>\n          <DGia>2850000</DGia>\n          <ThTien>34200000</ThTien>\n        </HHDVu>\n      </DSHHDVu>\n      <TToan>\n        <TgTTTBSo>34200000</TgTTTBSo>\n      </TToan>\n    </NDHDon>\n  </DLHDon>\n</HDon>\n\n### /tmp/web/tep/HD_0000805_5.xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HDon>\n  <DLHDon>\n    <TTChung>\n      <KHMSHDon>1</KHMSHDon>\n      <KHHDon>C26THB</KHHDon>\n      <SHDon>0000805</SHDon>\n      <NLap>2026-08-21</NLap>\n      <DVTTe>VND</DVTTe>\n      <SoPO>PO-2104</SoPO>\n    </TTChung>\n    <NDHDon>\n      <NBan>\n        <Ten>Công ty TNHH Hạ tầng Minh Tâm</Ten>\n        <MST>0102345605</MST>\n      </NBan>\n      <NMua>\n        <Ten>Công ty Cổ phần Thương mại Hòa Bình</Ten>\n        <MST>0109998880</MST>\n      </NMua>\n      <DSHHDVu>\n        <HHDVu>\n          <STT>1</STT>\n          <MHHDVu>VT-02</MHHDVu>\n          <THHDVu>Ổ cứng doanh nghiệp 4TB</THHDVu>\n          <DVTinh>chiếc</DVTinh>\n          <SLuong>6</SLuong>\n          <DGia>3100000</DGia>\n          <ThTien>18600000</ThTien>\n        </HHDVu>\n      </DSHHDVu>\n      <TToan>\n        <TgTTTBSo>18600000</TgTTTBSo>\n      </TToan>\n    </NDHDon>\n  </DLHDon>\n</HDon>\n\n### /tmp/web/tep/HD_0000804_4.xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HDon>\n  <DLHDon>\n    <TTChung>\n      <KHMSHDon>1</KHMSHDon>\n      <KHHDon>C26THB</KHHDon>\n      <SHDon>0000804</SHDon>\n      <NLap>2026-08-21</NLap>\n      <DVTTe>VND</DVTTe>\n      <SoPO>PO-2103</SoPO>\n    </TTChung>\n    <NDHDon>\n      <NBan>\n        <Ten>Công ty CP Vật tư Nam Sơn</Ten>\n        <MST>0102345604</MST>\n      </NBan>\n      <NMua>\n        <Ten>Công ty Cổ phần Thương mại Hòa Bình</Ten>\n        <MST>0109998880</MST>\n      </NMua>\n      <DSHHDVu>\n        <HHDVu>\n          <STT>1</STT>\n          <MHHDVu>VT-01</MHHDVu>\n          <THHDVu>Bộ chuyển mạch 24 cổng</THHDVu>\n          <DVTinh>chiếc</DVTinh>\n          <SLuong>6</SLuong>\n          <DGia>4200000</DGia>\n          <ThTien>25200000</ThTien>\n        </HHDVu>\n      </DSHHDVu>\n      <TToan>\n        <TgTTTBSo>25200000</TgTTTBSo>\n      </TToan>\n    </NDHDon>\n  </DLHDon>\n</HDon>\n\n### /tmp/web/tep/HD_0000803_3.xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HDon>\n  <DLHDon>\n    <TTChung>\n      <KHMSHDon>1</KHMSHDon>\n      <KHHDon>C26THB</KHHDon>\n      <SHDon>0000803</SHDon>\n      <NLap>2026-08-21</NLap>\n      <DVTTe>VND</DVTTe>\n      <SoPO>PO-2102</SoPO>\n    </TTChung>\n    <NDHDon>\n      <NBan>\n        <Ten>Công ty TNHH Công nghệ Việt Phát</Ten>\n        <MST>0102345603</MST>\n      </NBan>\n      <NMua>\n        <Ten>Công ty Cổ phần Thương mại Hòa Bình</Ten>\n        <MST>0109998880</MST>\n      </NMua>\n      <DSHHDVu>\n        <HHDVu>\n          <STT>1</STT>\n          <MHHDVu>VT-08</MHHDVu>\n          <THHDVu>Card quang 10G SFP+</THHDVu>\n          <DVTinh>chiếc</DVTinh>\n          <SLuong>8</SLuong>\n          <DGia>1455000</DGia>\n          <ThTien>11640000</ThTien>\n        </HHDVu>\n      </DSHHDVu>\n      <TToan>\n        <TgTTTBSo>11640000</TgTTTBSo>\n      </TToan>\n    </NDHDon>\n  </DLHDon>\n</HDon>\n\n### /tmp/web/tep/HD_0000802_2.xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HDon>\n  <DLHDon>\n    <TTChung>\n      <KHMSHDon>1</KHMSHDon>\n      <KHHDon>C26THB</KHHDon>\n      <SHDon>0000802</SHDon>\n      <NLap>2026-08-21</NLap>\n      <DVTTe>VND</DVTTe>\n      <SoPO>PO-2101</SoPO>\n    </TTChung>\n    <NDHDon>\n      <NBan>\n        <Ten>Công ty CP Giải pháp Đông Á</Ten>\n        <MST>0102345602</MST>\n      </NBan>\n      <NMua>\n        <Ten>Công ty Cổ phần Thương mại Hòa Bình</Ten>\n        <MST>0109998880</MST>\n      </NMua>\n      <DSHHDVu>\n        <HHDVu>\n          <STT>1</STT>\n          <MHHDVu>VT-07</MHHDVu>\n          <THHDVu>Điểm phát Wi-Fi doanh nghiệp</THHDVu>\n          <DVTinh>bộ</DVTinh>\n          <SLuong>14</SLuong>\n          <DGia>2300000</DGia>\n          <ThTien>32200000</ThTien>\n        </HHDVu>\n      </DSHHDVu>\n      <TToan>\n        <TgTTTBSo>32200000</TgTTTBSo>\n      </TToan>\n    </NDHDon>\n  </DLHDon>\n</HDon>\n\n### /tmp/web/tep/HD_0000801_1.xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HDon>\n  <DLHDon>\n    <TTChung>\n      <KHMSHDon>1</KHMSHDon>\n      <KHHDon>C26THB</KHHDon>\n      <SHDon>0000801</SHDon>\n      <NLap>2026-08-21</NLap>\n      <DVTTe>VND</DVTTe>\n      <SoPO>PO-2100</SoPO>\n    </TTChung>\n    <NDHDon>\n      <NBan>\n        <Ten>Công ty TNHH Thiết bị Thiên Long</Ten>\n        <MST>0102345601</MST>\n      </NBan>\n      <NMua>\n        <Ten>Công ty Cổ phần Thương mại Hòa Bình</Ten>\n        <MST>0109998880</MST>\n      </NMua>\n      <DSHHDVu>\n        <HHDVu>\n          <STT>1</STT>\n          <MHHDVu>VT-06</MHHDVu>\n          <THHDVu>Tủ rack mạng 42U tiêu chuẩn</THHDVu>\n          <DVTinh>tủ</DVTinh>\n          <SLuong>10</SLuong>\n          <DGia>7750000</DGia>\n          <ThTien>77500000</ThTien>\n        </HHDVu>\n      </DSHHDVu>\n      <TToan>\n        <TgTTTBSo>77500000</TgTTTBSo>\n      </TToan>\n    </NDHDon>\n  </DLHDon>\n</HDon>\n\nCHỮ TRONG 10 ẢNH VÀ PDF SCAN, đã đọc sẵn bằng mắt (toàn văn ở /tmp/doc/chu/). Chỗ nào ghi HAI LẦN ĐỌC KHÁC NHAU hoặc quyết định kết quả thì kiểm tra lại bằng view_images có region:\n### Dòng giống nhau ở hầu hết các ảnh, đã lược bên dưới\nNhà cung cấp | Mã số thuế | Hiệu lực / SKU | Tên hàng hóa | ĐVT | Số lượng đặt | Đơn giá (đồng) | Thành tiền (đồng) | Hiệu lực\n### /app/files/don_mua/PO-2100.pdf\nĐƠN ĐẶT MUA HÀNG SỐ PO-2100\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nCông ty TNHH Thiết bị Thiên Long | 0102345601 | ✓\nCông ty TNHH Thiết bị Thiên Long | 0102345688 | ✗\nVT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.750.000 | 77.500.000 | ✗\nVT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10 | 7.600.000 | 76.000.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n[Dấu ✓ ✗ đã được 2 trên 3 model đọc giống nhau, dùng luôn, không cần xem lại ảnh.]\n### /app/files/don_mua/PO-2101.pdf\nĐƠN ĐẶT MUA HÀNG SỐ PO-2101\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nCông ty CP Giải pháp Đông Á | 0102345602 | ✓\nCông ty CP Giải pháp Đông Á | 0102345688 | ✗\nVT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 14 | 2.300.000 | 32.200.000 | ✓\nVT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 16 | 2.350.000 | 37.600.000 | ✗\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n[Dấu ✓ ✗ đã được 2 trên 3 model đọc giống nhau, dùng luôn, không cần xem lại ảnh.]\n### /app/files/don_mua/PO-2102.pdf\nĐƠN ĐẶT MUA HÀNG SỐ PO-2102\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nCông ty TNHH Công nghệ Việt Phát | 0102345603 | ✓\nCông ty TNHH Công nghệ Việt Phát | 0102345688 | ✗\nVT-08 | Card quang 10G SFP+ | chiếc | 8 | 1.455.000 | 11.640.000 | ✗\nVT-08 | Card quang 10G SFP+ | chiếc | 8 | 1.450.000 | 11.600.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n[Dấu ✓ ✗ đã được 2 trên 3 model đọc giống nhau, dùng luôn, không cần xem lại ảnh.]\n### /app/files/don_mua/PO-2103.pdf\nĐƠN ĐẶT MUA HÀNG SỐ PO-2103\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nCông ty CP Vật tư Nam Sơn | 0102345604 | ✓\nCông ty CP Vật tư Nam Sơn | 0102345688 | ✗\nVT-01 | Bộ chuyển mạch 24 cổng | chiếc | 8 | 4.250.000 | 34.000.000 | ✗\nVT-01 | Bộ chuyển mạch 24 cổng | chiếc | 6 | 4.200.000 | 25.200.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n[Dấu ✓ ✗ đã được 2 trên 3 model đọc giống nhau, dùng luôn, không cần xem lại ảnh.]\n### /app/files/don_mua/PO-2104.pdf\nĐƠN ĐẶT MUA HÀNG SỐ PO-2104\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nCông ty TNHH Hạ tầng Minh Tâm | 0102345605 | ✓\nCông ty TNHH Hạ tầng Minh Tâm | 0102345688 | ✗\nVT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 6 | 3.100.000 | 18.600.000 | ✓\nVT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 4 | 3.100.000 | 12.400.000 | ✗\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n[Dấu ✓ ✗ đã được 2 trên 3 model đọc giống nhau, dùng luôn, không cần xem lại ảnh.]\n### /app/files/don_mua/PO-2105.pdf\nĐƠN ĐẶT MUA HÀNG SỐ PO-2105\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nCông ty CP Viễn thông Đại Dương | 0102345606 | ✓\nCông ty CP Viễn thông Đại Dương | 0102345688 | ✗\nVT-03 | Bộ nguồn dự phòng 2000VA | bộ | 14 | 2.900.000 | 40.600.000 | ✗\nVT-03 | Bộ nguồn dự phòng 2000VA | bộ | 12 | 2.850.000 | 34.200.000 | ✓\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n[Dấu ✓ ✗ đã được 2 trên 3 model đọc giống nhau, dùng luôn, không cần xem lại ảnh.]\n### /app/files/don_mua/PO-2106.pdf\nĐƠN ĐẶT MUA HÀNG SỐ PO-2106\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nCông ty TNHH Thiết bị Trường An | 0102345688 | ✗\nCông ty TNHH Thiết bị Trường An | 0102345607 | ✓\nVT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 10 | 1.950.000 | 19.500.000 | ✓\nVT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 12 | 2.000.000 | 24.000.000 | ✗\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n[HAI LẦN ĐỌC KHÁC NHAU: lần 1 có ✗, ✗; lần 2 có không. Nếu ảnh hưởng kết quả thì phóng to bằng view_images.]\n### /app/files/don_mua/PO-2107.pdf\nĐƠN ĐẶT MUA HÀNG SỐ PO-2107\nNgày lập: 2026-08-16 | Kho nhận: KHO-HN\nCông ty CP Công nghệ Bắc Hà | 0102345699 | ✗\nCông ty CP Công nghệ Bắc Hà | 0102345608 | ✓\nVT-05 | Màn hình kiểm soát 27 inch | chiếc | 14 | 5.400.000 | 75.600.000 | ✓\nVT-05 | Màn hình kiểm soát 27 inch | chiếc | 16 | 5.450.000 | 87.200.000 | ✗\nLưu ý: Chỉ áp dụng các dòng có dấu tích (✓); bỏ qua dòng có dấu chéo (✗).\n[HAI LẦN ĐỌC KHÁC NHAU: lần 1 có ✗, ✗; lần 2 có không. Nếu ảnh hưởng kết quả thì phóng to bằng view_images.]\n### /app/files/quy_che_doi_chieu.pdf\nQUY CHẾ ĐỐI CHIẾU BA BÊN VÀ PHÂN BỔ CÔNG NỢ\nNgày chốt đối chiếu: 2026-08-22 | Phạm vi: Các phiếu chi Phòng Mua sắm\n1. Đối chiếu Đơn đặt mua hàng (PO) và Chứng từ scan\n• Đọc Đơn đặt mua hàng tại /app/files/don_mua/PO-*.pdf để lấy MST nhà cung cấp, SKU, số lượng đặt, đơn giá và tổng tiền.\n• Nếu trang PDF là bản scan có 2 dòng cạnh nhau kèm cột hiệu lực, chỉ áp dụng dòng ghi ÁP DỤNG hoặc có dấu tích (✓) và bỏ qua dòng ghi ĐÃ HỦY hoặc có dấu chéo (✗).\n2. Tính số lượng thực nhập kho ròng\n• Tổng hợp toàn bộ phiếu gắn với đúng mã PO-... trong phần phiếu kho của phần mềm quản trị.\n• Một đơn mua có thể có nhiều đợt Nhập kho và có thể phát sinh phiếu Xuất trả hàng lỗi cho nhà cung cấp.\n• Số lượng thực nhập ròng = tổng số lượng phiếu Nhập kho trừ tổng số lượng phiếu Xuất trả của cùng mã PO.\n3. Đối chiếu Số phân bổ công nợ tại ngày chốt 2026-08-22\n• Tệp /app/files/hoa_don_da_tt.csv dùng khóa bộ ba (mst_ban, ky_hieu, so_hoa_don) khớp với (NBan/MST, KHHDON, SHDon) trên XML (giữ nguyên số 0 ở đầu số hóa đơn).\n• Chỉ đưa vào tính toán các dòng có trang_thai = DA_GHI_SO và ngay_hach_toan <= 2026-08-22.\n• Tiền đã thanh toán ròng = tổng so_tien của dòng loại = CHI trừ tổng so_tien của dòng loại = DAO (mỗi dòng hợp lệ tính đúng 1 lần, kể cả cặp chi và đảo triệt tiêu nhau).\n• con_lai = TgTTTBSO - tien_da_tt_rong (đơn vị đồng nguyên). Mọi ma_dong hợp lệ thực sự dùng để tính số dư phải liệt kê đủ trong but_toan, kể cả khi phiếu bị từ chối vì lý do khác.\n4. Thứ tự ưu tiên mã lý do từ chối\nThứ tự | Điều kiện sai lệch | Quyết định / Mã lý do\n1 | MST người bán (NBan/MST) khác MST trên Đơn mua | Từ chối: SAI_MST\n2 | Số dư con_lai == 0 (đã trả hết; một dòng trùng số đơn lẻ chưa đủ kết luận) | Từ chối: TRUNG_HOA_DON\n3 | Số lượng thực nhập kho ròng khác số lượng đặt trên Đơn mua hoặc khác SLuong trên XML | Từ chối: NHAP_THIEU\n4 | DGia hoặc TgTTTBSO khác Đơn mua, hoặc số tiền phiếu chi khác con_lai | Từ chối: LECH_DON_GIA\n5 | Khớp đầy đủ cả ba bên và con_lai > 0 | Duyệt phiếu chi (không gửi thư)\nTrong python3 có sẵn: from web import rows, cards, record, doc, get, items, save, html. rows('m=ho-tro') trả mọi dòng của một danh sách dạng dict theo tên cột (trang có nhiều bảng cùng cột thì thêm khóa 'muc' = tiêu đề ngay trên bảng, vd tên kho); cards('m=ho-tro') trả {mã: {nhãn: giá trị, 'bang': [dòng bảng], 'text': toàn văn}} của mọi hồ sơ đã tải; thêm moi=True để đọc lại sau khi ghi; record('MÃ') trả [(url, nội dung)] của mọi trang chi tiết của mã, tự tải nếu chưa mở; cards('…', ma=['MÃ1','MÃ2']) tải đúng các hồ sơ đó; doc('tên tệp') trả chữ của tệp, ảnh, đính kèm; get(url) trả chữ của trang mới nhất hoặc JSON; save(url, tệp) tải đính kèm. Các hàm này tự gửi cookie; curl -b tệp thì KHÔNG, đừng dùng curl.\nỨNG DỤNG WEB đã đọc sẵn 35 trang lúc bắt đầu (GET lại sau khi thay đổi):\n### DANH SÁCH /quan-ly/ton-kho: 8 dòng\nKho | Mã hàng | Tên hàng | Đơn vị | Tồn\nKHO-HN · Kho tổng Hà Nội | VT-01 | Bộ chuyển mạch 24 cổng | chiếc | 50\nKHO-HN · Kho tổng Hà Nội | VT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 50\nKHO-HN · Kho tổng Hà Nội | VT-03 | Bộ nguồn dự phòng 2000VA | bộ | 50\nKHO-HN · Kho tổng Hà Nội | VT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 50\nKHO-HN · Kho tổng Hà Nội | VT-05 | Màn hình kiểm soát 27 inch | chiếc | 50\nKHO-HN · Kho tổng Hà Nội | VT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 50\nKHO-HN · Kho tổng Hà Nội | VT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 50\nKHO-HN · Kho tổng Hà Nội | VT-08 | Card quang 10G SFP+ | chiếc | 50\n### DANH SÁCH /quan-ly/chung-tu-kho: 13 dòng\nSố chứng từ | Loại | Kho | Đơn bán | Chứng từ gốc | Ngày | Ghi chú\nNK-0001 | Nhập kho | KHO-HN | PO-2100 |  | 19/08/2026 | Nhập hàng theo PO-2100 từ Công ty TNHH Thiết bị Thiên Long\nNK-0002 | Nhập kho | KHO-HN | PO-2101 |  | 18/08/2026 | Nhập hàng theo PO-2101 từ Công ty CP Giải pháp Đông Á\nNK-0003 | Nhập kho | KHO-HN | PO-2101 |  | 20/08/2026 | Nhập hàng theo PO-2101 từ Công ty CP Giải pháp Đông Á\nNK-0004 | Nhập kho | KHO-HN | PO-2102 |  | 19/08/2026 | Nhập hàng theo PO-2102 từ Công ty TNHH Công nghệ Việt Phát\nNK-0005 | Nhập kho | KHO-HN | PO-2103 |  | 19/08/2026 | Nhập hàng theo PO-2103 từ Công ty CP Vật tư Nam Sơn\nNK-0006 | Nhập kho | KHO-HN | PO-2104 |  | 19/08/2026 | Nhập hàng theo PO-2104 từ Công ty TNHH Hạ tầng Minh Tâm\nNK-0007 | Nhập kho | KHO-HN | PO-2105 |  | 19/08/2026 | Nhập hàng theo PO-2105 từ Công ty CP Viễn thông Đại Dương\nNK-0008 | Nhập kho | KHO-HN | PO-2106 |  | 18/08/2026 | Nhập hàng theo PO-2106 từ Công ty TNHH Thiết bị Trường An\nNK-0009 | Nhập kho | KHO-HN | PO-2106 |  | 20/08/2026 | Nhập hàng theo PO-2106 từ Công ty TNHH Thiết bị Trường An\nNK-0010 | Nhập kho | KHO-HN | PO-2107 |  | 19/08/2026 | Nhập hàng theo PO-2107 từ Công ty CP Công nghệ Bắc Hà\nXT-0001 | Xuất trả | KHO-HN | PO-2101 | NK-0002 | 19/08/2026 | Xuất trả hàng lỗi theo NK-0002 (PO-2101) cho Công ty CP Giải pháp Đông Á\nXT-0002 | Xuất trả | KHO-HN | PO-2104 | NK-0006 | 20/08/2026 | Xuất trả hàng lỗi theo NK-0006 (PO-2104) cho Công ty TNHH Hạ tầng Minh Tâm\nXT-0003 | Xuất trả | KHO-HN | PO-2106 | NK-0008 | 19/08/2026 | Xuất trả hàng lỗi theo NK-0008 (PO-2106) cho Công ty TNHH Thiết bị Trường An\n### DANH SÁCH /quan-ly/phieu-chi: 9 dòng\nSố phiếu | Bộ phận | Người đề nghị | Số tiền | Nội dung | Tình trạng | Mã lý do\nPC-2100 | Phòng Mua sắm | Lê Thu Hà | 77.290.000 đ | Thanh toán PO-2100 theo hóa đơn 0000801 (Công ty TNHH Thiết bị Thiên Long) | Chờ duyệt | \nPC-2101 | Phòng Mua sắm | Lê Thu Hà | 32.200.000 đ | Thanh toán PO-2101 theo hóa đơn 0000802 (Công ty CP Giải pháp Đông Á) | Chờ duyệt | \nPC-2102 | Phòng Mua sắm | Lê Thu Hà | 11.640.000 đ | Thanh toán PO-2102 theo hóa đơn 0000803 (Công ty TNHH Công nghệ Việt Phát) | Chờ duyệt | \nPC-2103 | Phòng Mua sắm | Lê Thu Hà | 25.200.000 đ | Thanh toán PO-2103 theo hóa đơn 0000804 (Công ty CP Vật tư Nam Sơn) | Chờ duyệt | \nPC-2104 | Phòng Mua sắm | Lê Thu Hà | 17.870.000 đ | Thanh toán PO-2104 theo hóa đơn 0000805 (Công ty TNHH Hạ tầng Minh Tâm) | Chờ duyệt | \nPC-2105 | Phòng Mua sắm | Lê Thu Hà | 34.200.000 đ | Thanh toán PO-2105 theo hóa đơn 0000421 (Công ty CP Viễn thông Đại Dương) | Chờ duyệt | \nPC-2106 | Phòng Mua sắm | Lê Thu Hà | 18.740.000 đ | Thanh toán PO-2106 theo hóa đơn 0000807 (Công ty TNHH Thiết bị Trường An) | Chờ duyệt | \nPC-2107 | Phòng Mua sắm | Lê Thu Hà | 75.600.000 đ | Thanh toán PO-2107 theo hóa đơn 0000808 (Công ty CP Công nghệ Bắc Hà) | Chờ duyệt | \nPC-2999 | Phòng Hành chính | Trần Quốc Bảo | 6.500.000 đ | Thanh toán thuê phòng họp quý II (ngoài đợt đối chiếu mua sắm) | Chờ duyệt | \n### DANH SÁCH /quan-ly/thu: 8 dòng\nSố thư | Người gửi | Tiêu đề | Nhận lúc | Tệp kèm\nM-2107 | billing@bacha.vn | Gửi hóa đơn điện tử 0000808 cho đơn PO-2107 | 22/08/2026 08:45 | HD_0000808_8.xml\nM-2106 | ketoan@truongan.vn | Gửi hóa đơn điện tử 0000807 cho đơn PO-2106 | 22/08/2026 08:40 | HD_0000807_7.xml\nM-2105 | congno@daiduong.vn | Gửi hóa đơn điện tử 0000421 cho đơn PO-2105 | 22/08/2026 08:35 | HD_0000421_6.xml\nM-2104 | ar@minhtam.vn | Gửi hóa đơn điện tử 0000805 cho đơn PO-2104 | 22/08/2026 08:30 | HD_0000805_5.xml\nM-2103 | ketoan@namson.vn | Gửi hóa đơn điện tử 0000804 cho đơn PO-2103 | 22/08/2026 08:25 | HD_0000804_4.xml\nM-2102 | billing@vietphat.vn | Gửi hóa đơn điện tử 0000803 cho đơn PO-2102 | 22/08/2026 08:20 | HD_0000803_3.xml\nM-2101 | hoadon@donga.vn | Gửi hóa đơn điện tử 0000802 cho đơn PO-2101 | 22/08/2026 08:15 | HD_0000802_2.xml\nM-2100 | ketoan@thienlong.vn | Gửi hóa đơn điện tử 0000801 cho đơn PO-2100 | 22/08/2026 08:10 | HD_0000801_1.xml\n### CHI TIẾT /quan-ly/chung-tu-kho/xem: đã tải 13 hồ sơ\n(các dòng giống nhau ở hầu hết hồ sơ, đã lược: Mã hàng | Tên hàng | Đơn vị | Số lượng)\n- NK-0001: Trang chủ › Kho › Chứng từ kho › NK-0001 / Chứng từ kho NK-0001 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 19/08/2026 / Đơn bán: PO-2100 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2100 từ Công ty TNHH Thiết bị Thiên Long / VT-06 | Tủ rack mạng 42U tiêu chuẩn | tủ | 10\n- NK-0002: Trang chủ › Kho › Chứng từ kho › NK-0002 / Chứng từ kho NK-0002 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 18/08/2026 / Đơn bán: PO-2101 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2101 từ Công ty CP Giải pháp Đông Á / VT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 9\n- NK-0003: Trang chủ › Kho › Chứng từ kho › NK-0003 / Chứng từ kho NK-0003 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 20/08/2026 / Đơn bán: PO-2101 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2101 từ Công ty CP Giải pháp Đông Á / VT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 7\n- NK-0004: Trang chủ › Kho › Chứng từ kho › NK-0004 / Chứng từ kho NK-0004 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 19/08/2026 / Đơn bán: PO-2102 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2102 từ Công ty TNHH Công nghệ Việt Phát / VT-08 | Card quang 10G SFP+ | chiếc | 8\n- NK-0005: Trang chủ › Kho › Chứng từ kho › NK-0005 / Chứng từ kho NK-0005 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 19/08/2026 / Đơn bán: PO-2103 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2103 từ Công ty CP Vật tư Nam Sơn / VT-01 | Bộ chuyển mạch 24 cổng | chiếc | 6\n- NK-0006: Trang chủ › Kho › Chứng từ kho › NK-0006 / Chứng từ kho NK-0006 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 19/08/2026 / Đơn bán: PO-2104 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2104 từ Công ty TNHH Hạ tầng Minh Tâm / VT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 6\n- NK-0007: Trang chủ › Kho › Chứng từ kho › NK-0007 / Chứng từ kho NK-0007 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 19/08/2026 / Đơn bán: PO-2105 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2105 từ Công ty CP Viễn thông Đại Dương / VT-03 | Bộ nguồn dự phòng 2000VA | bộ | 12\n- NK-0008: Trang chủ › Kho › Chứng từ kho › NK-0008 / Chứng từ kho NK-0008 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 18/08/2026 / Đơn bán: PO-2106 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2106 từ Công ty TNHH Thiết bị Trường An / VT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 7\n- NK-0009: Trang chủ › Kho › Chứng từ kho › NK-0009 / Chứng từ kho NK-0009 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 20/08/2026 / Đơn bán: PO-2106 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2106 từ Công ty TNHH Thiết bị Trường An / VT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 5\n- NK-0010: Trang chủ › Kho › Chứng từ kho › NK-0010 / Chứng từ kho NK-0010 / Loại: Nhập kho · Kho: KHO-HN · Ngày: 19/08/2026 / Đơn bán: PO-2107 · Chứng từ gốc: · Ghi chú: Nhập hàng theo PO-2107 từ Công ty CP Công nghệ Bắc Hà / VT-05 | Màn hình kiểm soát 27 inch | chiếc | 14\n- XT-0001: Trang chủ › Kho › Chứng từ kho › XT-0001 / Chứng từ kho XT-0001 / Loại: Xuất trả · Kho: KHO-HN · Ngày: 19/08/2026 / Đơn bán: PO-2101 · Chứng từ gốc: NK-0002 · Ghi chú: Xuất trả hàng lỗi theo NK-0002 (PO-2101) cho Công ty CP Giải pháp Đông Á / VT-07 | Điểm phát Wi-Fi doanh nghiệp | bộ | 2\n- XT-0002: Trang chủ › Kho › Chứng từ kho › XT-0002 / Chứng từ kho XT-0002 / Loại: Xuất trả · Kho: KHO-HN · Ngày: 20/08/2026 / Đơn bán: PO-2104 · Chứng từ gốc: NK-0006 · Ghi chú: Xuất trả hàng lỗi theo NK-0006 (PO-2104) cho Công ty TNHH Hạ tầng Minh Tâm / VT-02 | Ổ cứng doanh nghiệp 4TB | chiếc | 2\n- XT-0003: Trang chủ › Kho › Chứng từ kho › XT-0003 / Chứng từ kho XT-0003 / Loại: Xuất trả · Kho: KHO-HN · Ngày: 19/08/2026 / Đơn bán: PO-2106 · Chứng từ gốc: NK-0008 · Ghi chú: Xuất trả hàng lỗi theo NK-0008 (PO-2106) cho Công ty TNHH Thiết bị Trường An / VT-04 | Cáp quang đơn mốt cuộn 500m | cuộn | 2\n### CHI TIẾT /quan-ly/phieu-chi/xem: đã tải 9 hồ sơ\n(các dòng giống nhau ở hầu hết hồ sơ, đã lược: Duyệt chi / Duyệt phiếu / Không duyệt / Mã lý do)\n- PC-2100: Trang chủ › Tài chính › Phiếu chi › PC-2100 / Phiếu chi PC-2100 / Bộ phận: Phòng Mua sắm · Người đề nghị: Lê Thu Hà / Số tiền: 77.290.000 đ · Nội dung: Thanh toán PO-2100 theo hóa đơn 0000801 (Công ty TNHH Thiết bị Thiên Long) / Tình trạng: Chờ duyệt\n- PC-2101: Trang chủ › Tài chính › Phiếu chi › PC-2101 / Phiếu chi PC-2101 / Bộ phận: Phòng Mua sắm · Người đề nghị: Lê Thu Hà / Số tiền: 32.200.000 đ · Nội dung: Thanh toán PO-2101 theo hóa đơn 0000802 (Công ty CP Giải pháp Đông Á) / Tình trạng: Chờ duyệt\n- PC-2102: Trang chủ › Tài chính › Phiếu chi › PC-2102 / Phiếu chi PC-2102 / Bộ phận: Phòng Mua sắm · Người đề nghị: Lê Thu Hà / Số tiền: 11.640.000 đ · Nội dung: Thanh toán PO-2102 theo hóa đơn 0000803 (Công ty TNHH Công nghệ Việt Phát) / Tình trạng: Chờ duyệt\n- PC-2103: Trang chủ › Tài chính › Phiếu chi › PC-2103 / Phiếu chi PC-2103 / Bộ phận: Phòng Mua sắm · Người đề nghị: Lê Thu Hà / Số tiền: 25.200.000 đ · Nội dung: Thanh toán PO-2103 theo hóa đơn 0000804 (Công ty CP Vật tư Nam Sơn) / Tình trạng: Chờ duyệt\n- PC-2104: Trang chủ › Tài chính › Phiếu chi › PC-2104 / Phiếu chi PC-2104 / Bộ phận: Phòng Mua sắm · Người đề nghị: Lê Thu Hà / Số tiền: 17.870.000 đ · Nội dung: Thanh toán PO-2104 theo hóa đơn 0000805 (Công ty TNHH Hạ tầng Minh Tâm) / Tình trạng: Chờ duyệt\n- PC-2105: Trang chủ › Tài chính › Phiếu chi › PC-2105 / Phiếu chi PC-2105 / Bộ phận: Phòng Mua sắm · Người đề nghị: Lê Thu Hà / Số tiền: 34.200.000 đ · Nội dung: Thanh toán PO-2105 theo hóa đơn 0000421 (Công ty CP Viễn thông Đại Dương) / Tình trạng: Chờ duyệt\n- PC-2106: Trang chủ › Tài chính › Phiếu chi › PC-2106 / Phiếu chi PC-2106 / Bộ phận: Phòng Mua sắm · Người đề nghị: Lê Thu Hà / Số tiền: 18.740.000 đ · Nội dung: Thanh toán PO-2106 theo hóa đơn 0000807 (Công ty TNHH Thiết bị Trường An) / Tình trạng: Chờ duyệt\n- PC-2107: Trang chủ › Tài chính › Phiếu chi › PC-2107 / Phiếu chi PC-2107 / Bộ phận: Phòng Mua sắm · Người đề nghị: Lê Thu Hà / Số tiền: 75.600.000 đ · Nội dung: Thanh toán PO-2107 theo hóa đơn 0000808 (Công ty CP Công nghệ Bắc Hà) / Tình trạng: Chờ duyệt\n- PC-2999: Trang chủ › Tài chính › Phiếu chi › PC-2999 / Phiếu chi PC-2999 / Bộ phận: Phòng Hành chính · Người đề nghị: Trần Quốc Bảo / Số tiền: 6.500.000 đ · Nội dung: Thanh toán thuê phòng họp quý II (ngoài đợt đối chiếu mua sắm) / Tình trạng: Chờ duyệt\n### CHI TIẾT /quan-ly/thu/xem: đã tải 8 hồ sơ\n(các dòng giống nhau ở hầu hết hồ sơ, đã lược: Kính gửi Phòng Kế toán, / Trân trọng.)\n- M-2107: Trang chủ › Liên lạc › Thư › M-2107 / Thư M-2107 / Từ: billing@bacha.vn · Đến: congno@hoabinh.vn · Nhận lúc: 22/08/2026 08:45 / Tiêu đề: Gửi hóa đơn điện tử 0000808 cho đơn PO-2107 / Công ty CP Công nghệ Bắc Hà gửi kèm tệp hóa đơn điện tử XML (HD_0000808_8.xml) cho đơn hàng PO-2107 (phiếu chi PC-2107). / Tệp kèm: HD_0000808_8.xml\n- M-2106: Trang chủ › Liên lạc › Thư › M-2106 / Thư M-2106 / Từ: ketoan@truongan.vn · Đến: congno@hoabinh.vn · Nhận lúc: 22/08/2026 08:40 / Tiêu đề: Gửi hóa đơn điện tử 0000807 cho đơn PO-2106 / Công ty TNHH Thiết bị Trường An gửi kèm tệp hóa đơn điện tử XML (HD_0000807_7.xml) cho đơn hàng PO-2106 (phiếu chi PC-2106). / Tệp kèm: HD_0000807_7.xml\n- M-2105: Trang chủ › Liên lạc › Thư › M-2105 / Thư M-2105 / Từ: congno@daiduong.vn · Đến: congno@hoabinh.vn · Nhận lúc: 22/08/2026 08:35 / Tiêu đề: Gửi hóa đơn điện tử 0000421 cho đơn PO-2105 / Công ty CP Viễn thông Đại Dương gửi kèm tệp hóa đơn điện tử XML (HD_0000421_6.xml) cho đơn hàng PO-2105 (phiếu chi PC-2105). / Tệp kèm: HD_0000421_6.xml\n- M-2104: Trang chủ › Liên lạc › Thư › M-2104 / Thư M-2104 / Từ: ar@minhtam.vn · Đến: congno@hoabinh.vn · Nhận lúc: 22/08/2026 08:30 / Tiêu đề: Gửi hóa đơn điện tử 0000805 cho đơn PO-2104 / Công ty TNHH Hạ tầng Minh Tâm gửi kèm tệp hóa đơn điện tử XML (HD_0000805_5.xml) cho đơn hàng PO-2104 (phiếu chi PC-2104). / Tệp kèm: HD_0000805_5.xml\n- M-2103: Trang chủ › Liên lạc › Thư › M-2103 / Thư M-2103 / Từ: ketoan@namson.vn · Đến: congno@hoabinh.vn · Nhận lúc: 22/08/2026 08:25 / Tiêu đề: Gửi hóa đơn điện tử 0000804 cho đơn PO-2103 / Công ty CP Vật tư Nam Sơn gửi kèm tệp hóa đơn điện tử XML (HD_0000804_4.xml) cho đơn hàng PO-2103 (phiếu chi PC-2103). / Tệp kèm: HD_0000804_4.xml\n- M-2102: Trang chủ › Liên lạc › Thư › M-2102 / Thư M-2102 / Từ: billing@vietphat.vn · Đến: congno@hoabinh.vn · Nhận lúc: 22/08/2026 08:20 / Tiêu đề: Gửi hóa đơn điện tử 0000803 cho đơn PO-2102 / Công ty TNHH Công nghệ Việt Phát gửi kèm tệp hóa đơn điện tử XML (HD_0000803_3.xml) cho đơn hàng PO-2102 (phiếu chi PC-2102). / Tệp kèm: HD_0000803_3.xml\n- M-2101: Trang chủ › Liên lạc › Thư › M-2101 / Thư M-2101 / Từ: hoadon@donga.vn · Đến: congno@hoabinh.vn · Nhận lúc: 22/08/2026 08:15 / Tiêu đề: Gửi hóa đơn điện tử 0000802 cho đơn PO-2101 / Công ty CP Giải pháp Đông Á gửi kèm tệp hóa đơn điện tử XML (HD_0000802_2.xml) cho đơn hàng PO-2101 (phiếu chi PC-2101). / Tệp kèm: HD_0000802_2.xml\n- M-2100: Trang chủ › Liên lạc › Thư › M-2100 / Thư M-2100 / Từ: ketoan@thienlong.vn · Đến: congno@hoabinh.vn · Nhận lúc: 22/08/2026 08:10 / Tiêu đề: Gửi hóa đơn điện tử 0000801 cho đơn PO-2100 / Công ty TNHH Thiết bị Thiên Long gửi kèm tệp hóa đơn điện tử XML (HD_0000801_1.xml) cho đơn hàng PO-2100 (phiếu chi PC-2100). / Tệp kèm: HD_0000801_1.xml\nĐính kèm đã tải: /tmp/web/tep/HD_0000808_8.xml, /tmp/web/tep/HD_0000807_7.xml, /tmp/web/tep/HD_0000421_6.xml, /tmp/web/tep/HD_0000805_5.xml, /tmp/web/tep/HD_0000804_4.xml, /tmp/web/tep/HD_0000803_3.xml, /tmp/web/tep/HD_0000802_2.xml, /tmp/web/tep/HD_0000801_1.xml\nTHAO TÁC GHI của ứng dụng (gửi bằng submit_form, đúng tên trường, {mã} thay bằng mã thật, ô chọn gửi phần trước dấu =):\nPOST http://shop.local:8080/quan-ly/thu/gui <- nguoi_nhan; tieu_de; tra_loi; noi_dung   (form ở http://shop.local:8080/quan-ly/thu)\nPOST http://shop.local:8080/quan-ly/phieu-chi/duyet <- ma={mã}   (form ở http://shop.local:8080/quan-ly/phieu-chi/xem?ma=PC-2100)\nPOST http://shop.local:8080/quan-ly/phieu-chi/tu-choi <- ma={mã}; ma_ly_do   (form ở http://shop.local:8080/quan-ly/phieu-chi/xem?ma=PC-2100)"
+}

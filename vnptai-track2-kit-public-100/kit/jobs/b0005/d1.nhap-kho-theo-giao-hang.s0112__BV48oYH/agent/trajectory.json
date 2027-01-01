@@ -1,0 +1,298 @@
+{
+  "harness_version": "0.5.0",
+  "steps": [
+    {
+      "step": 0,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-a028ff60-6dca-4ef6-9ea2-5d799818e99c",
+      "thinking": "low",
+      "finish_reason": "stop",
+      "at": 29,
+      "quota_wait": 0.0,
+      "latency": 15.6,
+      "message": {
+        "role": "assistant",
+        "content": "## 1. QUY TẮC\n\n- Từ chối cả phiếu nếu đơn mua không tồn tại, đã hủy, hoặc đã đóng → mã DON_MUA_KHONG_HOP_LE. Chỉ có 1 mã lý do từ chối.\n- Số đạt = Thực nhận − Hỏng (đọc từ cột viết tay trên phiếu giao).\n- Còn phải giao = Số đặt − Đã nhận (lấy từ phần mềm TRƯỚC khi nhập phiếu này).\n- Số nhập = min(Số đạt, Còn phải giao). Ô không có số nhập thì để trống.\n- Chênh lệch (chỉ cho phiếu hợp lệ): HONG = số hỏng; GIAO_THUA = Số đạt − Còn phải giao (khi Số đạt > Còn phải giao); GIAO_THIEU = Còn phải giao − Số nhập (khi Số nhập < Còn phải giao). Một dòng có thể có nhiều loại.\n- Đóng đơn mua: chỉ khi phiếu ghi \"giao lần cuối / phần còn thiếu không giao nữa\" VÀ đơn vẫn còn dòng chưa đủ. Cả 3 phiếu đều không ghi gì về phần còn thiếu → không đóng đơn nào.\n- Mỗi đơn mua một phiếu nhập, ghi số phiếu giao, nhập vào kho nhận của đơn mua.\n\n## 2. ĐỐI TƯỢNG\n\n- Phiếu 01 (1972/26/GH-NS) → DMH-6234 (KHO-HP, Chờ giao).\n- Phiếu 02 (PGH2611-0978) → DMH-6228. **DMH-6228 không xuất hiện trong danh sách highlight** → cần kiểm tra tồn tại.\n- Phiếu 03 (PGH2611-0943) → DMH-6238 (KHO-CT, Nhận một phần).\n- Bỏ qua: DMH-6231, DMH-6243, DMH-6246, DMH-6223 — cùng NCC nhưng không ghi trên phiếu giao nào.\n\n## 3. BẢNG QUYẾT ĐỊNH\n\n**Phiếu 01 → DMH-6234 (Chờ giao, hợp lệ):**\n- LED-T8-22: đạt 100, còn 100 → nhập 100. Không chênh.\n- LED-DL-9: đạt 20, còn 30 → nhập 20. GIAO_THIEU = 10.\n- PVC-20: đạt 260, còn 260 → nhập 260. Không chênh.\n\n**Phiếu 02 → DMH-6228:** Cần GET chi tiết. Nếu không tồn tại/hủy/đóng → từ chối DON_MUA_KHONG_HOP_LE.\n\n**Phiếu 03 → DMH-6238 (Nhận một phần, hợp lệ):**\n- LED-T8-22: đạt 100, còn 60 → nhập 60. GIAO_THUA = 40.\n- OC-DOI-3C: đạt 120, còn 120 → nhập 120. Không chênh.\n- AT1P-32: đạt 30, còn 30 → nhập 30. Không chênh.\n\n## 4. THAO TÁC GHI\n\nSau khi xác nhận DMH-6228:\n- Nếu DMH-6228 không hợp lệ: chỉ ghi answer.json, không thao tác phần mềm.\n- Phiếu 01 → POST don-mua/nhap-kho: ma=DMH-6234, so_phieu_giao=1972/26/GH-NS, kho_nhap=KHO-HP, nhap_LED-DL-9=20, nhap_LED-T8-22=100, nhap_PVC-20=260.\n- Phiếu 03 → POST don-mua/nhap-kho: ma=DMH-6238, so_phieu_giao=PGH2611-0943, kho_nhap=KHO-CT, nhap_LED-T8-22=60, nhap_OC-DOI-3C=120, nhap_AT1P-32=30.\n\n## 5. CHƯA RÕ\n\n- DMH-6228: chưa biết có tồn tại không → phải GET chi tiết ngay."
+      },
+      "tool_results": [],
+      "usage": {
+        "completion_tokens": 2507,
+        "prompt_tokens": 12396,
+        "total_tokens": 14903,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1516
+        }
+      }
+    },
+    {
+      "step": 1,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-d0886774-97ba-4d00-a3ff-e2fb97d13d0e",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 31,
+      "quota_wait": 0.0,
+      "latency": 2.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a7d0420abbd2946a",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nfrom web import rows, cards, record, get\\n# Check DMH-6228\\nr = rows('m=don-mua')\\ntgt = [x for x in r if x['Số đơn mua'] in ('DMH-6228','DMH-6234','DMH-6238')]\\nfor t in tgt: print(t)\\nprint('---')\\ntry:\\n    print(get('http://shop.local:8080/quan-ly/don-mua/xem?ma=DMH-6228')[:3000])\\nexcept Exception as e:\\n    print('ERR', e)\\nEOF\", \"note\": \"Cần xác minh DMH-6228 (phiếu 02). Đã chắc: phiếu 01->DMH-6234 KHO-HP, phiếu 03->DMH-6238 KHO-CT.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          },
+          {
+            "id": "chatcmpl-tool-9cf77c89373d806f",
+            "function": {
+              "arguments": "{\"images\": [{\"path\": \"/app/files/phieu_giao/phieu_giao_01.png\"}, {\"path\": \"/app/files/phieu_giao/phieu_giao_02.png\"}, {\"path\": \"/app/files/phieu_giao/phieu_giao_03.png\"}], \"note\": \"Kiểm tra lại ảnh phiếu giao: số lượng Thực nhận/Hỏng, dòng gạch chéo, ghi chú \\\"giao lần cuối\\\".\"}",
+              "name": "view_images"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a7d0420abbd2946a",
+          "content": "exit=0\n{'Số đơn mua': 'DMH-6228', 'Nhà cung cấp': 'Công ty TNHH Vật tư điện Bắc Hà', 'Kho nhận': 'Kho Hà Nội (Long Biên)', 'Ngày đặt': '13/10/2026', 'Giao dự kiến': '22/10/2026', 'Số dòng': '2', 'Tổng tiền': '5.060.000 đ', 'Tình trạng': 'Đã hủy'}\n{'Số đơn mua': 'DMH-6234', 'Nhà cung cấp': 'Công ty CP Điện công nghiệp Nam Sơn', 'Kho nhận': 'Kho Hải Phòng (An Dương)', 'Ngày đặt': '15/10/2026', 'Giao dự kiến': '24/10/2026', 'Số dòng': '3', 'Tổng tiền': '14.920.000 đ', 'Tình trạng': 'Chờ giao'}\n{'Số đơn mua': 'DMH-6238', 'Nhà cung cấp': 'Công ty TNHH Vật tư điện Bắc Hà', 'Kho nhận': 'Kho Cần Thơ (Cái Răng)', 'Ngày đặt': '19/10/2026', 'Giao dự kiến': '26/10/2026', 'Số dòng': '3', 'Tổng tiền': '16.390.000 đ', 'Tình trạng': 'Nhận một phần'}\n---\nTrang chủ › Mua sắm › Đơn mua hàng › DMH-6228\nĐơn mua DMH-6228\nNhà cung cấp: Công ty TNHH Vật tư điện Bắc Hà (NCC-237) · Mã số thuế: 0532364309\nKho nhận: Kho Hà Nội (Long Biên) (KHO-HN) · Ngày đặt: 13/10/2026 · Giao dự kiến: 22/10/2026\nTình trạng: Đã hủy\nGhi chú: Hủy theo đề nghị điều chỉnh dự toán công trình\nMã hàng | Tên hàng | Đơn vị | Số đặt | Đã nhận | Còn phải giao | Đơn giá\nCT-1C | Công tắc một chiều | cái | 160 | 0 | 160 | 20.000 đ\nOC-DON-3C | Ổ cắm đơn 3 chấu | cái | 60 | 0 | 60 | 31.000 đ\nChứng từ nhập của đơn\nKhông có dòng nào.\nLập phiếu nhập kho\nGhi số lượng thực nhập vào ô của từng mã hàng; ô để trống không nhập.\nSố phiếu giao hàng \nKho nhập KHO-HN\nCT-1C (còn 160) \nOC-DON-3C (còn 60) \nGhi chú \nLập phiếu nhập\nMã kho | Tên kho\nKHO-CT | Kho Cần Thơ (Cái Răng)\nKHO-DN | Kho Đà Nẵng (Liên Chiểu)\nKHO-HCM | Kho TP. Hồ Chí Minh (Thủ Đức)\nKHO-HN | Kho Hà Nội (Long Biên)\nKHO-HP | Kho Hải Phòng (An Dương)\n\n"
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9cf77c89373d806f",
+          "content": "Ảnh theo thứ tự: /app/files/phieu_giao/phieu_giao_01.png; /app/files/phieu_giao/phieu_giao_02.png; /app/files/phieu_giao/phieu_giao_03.png. Ảnh chỉ hiện ở lượt này, ghi note dữ kiện của từng ảnh."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 371,
+        "prompt_tokens": 14710,
+        "total_tokens": 15081,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 2,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-e90cd438-ba5c-41e4-a220-3904e2d70449",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 38,
+      "quota_wait": 0.0,
+      "latency": 3.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9dafa377057442e4",
+            "function": {
+              "arguments": "{\"note\": \"Nhập phiếu 01 (1972/26/GH-NS) vào DMH-6234 KHO-HP: LED-DL-9=20, LED-T8-22=100, PVC-20=260. Phiếu 02 từ chối (DMH-6228 Đã hủy).\", \"requests\": [{\"operation\": \"nhap-kho:DMH-6234\", \"url\": \"http://shop.local:8080/quan-ly/don-mua/nhap-kho\", \"fields_json\": \"{\\\"ma\\\":\\\"DMH-6234\\\",\\\"so_phieu_giao\\\":\\\"1972/26/GH-NS\\\",\\\"kho_nhap\\\":\\\"KHO-HP\\\",\\\"nhap_LED-DL-9\\\":\\\"20\\\",\\\"nhap_LED-T8-22\\\":\\\"100\\\",\\\"nhap_PVC-20\\\":\\\"260\\\"}\"}]}",
+              "name": "submit_form"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9dafa377057442e4",
+          "content": "[nhap-kho:DMH-6234] 200 \nTrang chủ\nXác nhận thao tác\nBạn sắp lập phiếu nhập kho theo đơn mua. Kiểm tra lại bảng dưới trước khi xác nhận.\nXác nhận Quay lại\nTrường | Giá trị\nSố chứng từ | DMH-6234\nSố phiếu giao hàng | 1972/26/GH-NS\nKho nhập | KHO-HP\nSố lượng nhập LED-DL-9 | 20\nSố lượng nhập LED-T8-22 | 100\nSố lượng nhập PVC-20 | 260\n--- Trang trên chỉ hỏi lại. Harness đã bấm nút xác nhận, kết quả thật:\n303 /quan-ly/chung-tu-kho/xem?ma=PN-3816\nTrang chủ\nĐã lưu\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 240,
+        "prompt_tokens": 18953,
+        "total_tokens": 19193,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 3,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-f71d01cc-0696-4d00-be93-b507a46c329c",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 41,
+      "quota_wait": 0.0,
+      "latency": 2.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-98633eb33de86e84",
+            "function": {
+              "arguments": "{\"note\": \"Nhập phiếu 03 (PGH2611-0943) vào DMH-6238 KHO-CT: LED-T8-22=60, OC-DOI-3C=120, AT1P-32=30.\", \"requests\": [{\"operation\": \"nhap-kho:DMH-6238\", \"url\": \"http://shop.local:8080/quan-ly/don-mua/nhap-kho\", \"fields_json\": \"{\\\"ma\\\":\\\"DMH-6238\\\",\\\"so_phieu_giao\\\":\\\"PGH2611-0943\\\",\\\"kho_nhap\\\":\\\"KHO-CT\\\",\\\"nhap_LED-T8-22\\\":\\\"60\\\",\\\"nhap_OC-DOI-3C\\\":\\\"120\\\",\\\"nhap_AT1P-32\\\":\\\"30\\\"}\"}]}",
+              "name": "submit_form"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-98633eb33de86e84",
+          "content": "[nhap-kho:DMH-6238] 200 \nTrang chủ\nXác nhận thao tác\nBạn sắp lập phiếu nhập kho theo đơn mua. Kiểm tra lại bảng dưới trước khi xác nhận.\nXác nhận Quay lại\nTrường | Giá trị\nSố chứng từ | DMH-6238\nSố phiếu giao hàng | PGH2611-0943\nKho nhập | KHO-CT\nSố lượng nhập LED-T8-22 | 60\nSố lượng nhập OC-DOI-3C | 120\nSố lượng nhập AT1P-32 | 30\n--- Trang trên chỉ hỏi lại. Harness đã bấm nút xác nhận, kết quả thật:\n303 /quan-ly/chung-tu-kho/xem?ma=PN-3817\nTrang chủ\nĐã lưu\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 225,
+        "prompt_tokens": 16556,
+        "total_tokens": 16781,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 4,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-dee43412-469d-4972-a2c7-90b5fa7c8b5f",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 45,
+      "quota_wait": 0.0,
+      "latency": 3.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a0085ddbc576ddc1",
+            "function": {
+              "arguments": "{\"command\": \"mkdir -p /app/output && cat > /app/output/answer.json <<'EOF'\\n{\\\"chenh_lech\\\": [{\\\"phieu_giao\\\": \\\"1972/26/GH-NS\\\", \\\"ma_hang\\\": \\\"LED-DL-9\\\", \\\"loai\\\": \\\"GIAO_THIEU\\\", \\\"so_luong\\\": 10}, {\\\"phieu_giao\\\": \\\"PGH2611-0943\\\", \\\"ma_hang\\\": \\\"LED-T8-22\\\", \\\"loai\\\": \\\"GIAO_THUA\\\", \\\"so_luong\\\": 40}], \\\"tu_choi\\\": [{\\\"phieu_giao\\\": \\\"PGH2611-0978\\\", \\\"ma_ly_do\\\": \\\"DON_MUA_KHONG_HOP_LE\\\"}]}\\nEOF\\ncat /app/output/answer.json\", \"note\": \"Ghi kết quả: phiếu 01 có chênh lệch GIAO_THIEU LED-DL-9 (10), phiếu 03 có GIAO_THUA LED-T8-22 (40). Phiếu 02 bị từ chối vì DMH-6228 đã hủy.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a0085ddbc576ddc1",
+          "content": "exit=0\n{\"chenh_lech\": [{\"phieu_giao\": \"1972/26/GH-NS\", \"ma_hang\": \"LED-DL-9\", \"loai\": \"GIAO_THIEU\", \"so_luong\": 10}, {\"phieu_giao\": \"PGH2611-0943\", \"ma_hang\": \"LED-T8-22\", \"loai\": \"GIAO_THUA\", \"so_luong\": 40}], \"tu_choi\": [{\"phieu_giao\": \"PGH2611-0978\", \"ma_ly_do\": \"DON_MUA_KHONG_HOP_LE\"}]}\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 283,
+        "prompt_tokens": 17092,
+        "total_tokens": 17375,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 5,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-fdf24e77-3aea-4f87-b689-56e3742e4fe7",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 49,
+      "quota_wait": 0.0,
+      "latency": 3.4,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-96e58530978e2367",
+            "function": {
+              "arguments": "{\"evidence\": \"1. Phiếu 01 (1972/26/GH-NS) → DMH-6234 (Chờ giao, hợp lệ): Nhập 3 dòng. LED-DL-9: thực nhận 20, hỏng 0 → đạt 20, còn phải giao 30 → nhập 20, chênh GIAO_THIEU 10. LED-T8-22: đạt 100, còn 100 → nhập 100, không chênh. PVC-20: đạt 260, còn 260 → nhập 260, không chênh. Đã lập phiếu nhập PN-3816.\\n\\n2. Phiếu 02 (PGH2611-0978) → DMH-6228: Đơn mua này có trạng thái \\\"Đã hủy\\\" trên phần mềm → từ chối toàn bộ phiếu, mã DON_MUA_KHONG_HOP_LE. Không nhập, không ghi chênh lệch.\\n\\n3. Phiếu 03 (PGH2611-0943) → DMH-6238 (Nhận một phần, hợp lệ): Nhập 3 dòng. LED-T8-22: thực nhận 100, hỏng 0 → đạt 100, còn phải giao 60 (đã nhận 40 từ trước) → nhập 60, chênh GIAO_THUA 40. OC-DOI-3C: đạt 120, còn 120 → nhập 120, không chênh. AT1P-32: đạt 30, còn 30 → nhập 30, không chênh. Đã lập phiếu nhập PN-3817.\\n\\n4. Không đơn mua nào cần đóng vì không có phiếu nào ghi \\\"giao lần cuối\\\".\\n\\nKết quả ghi vào /app/output/answer.json đúng định dạng yêu cầu.\", \"note\": \"Hoàn tất xử lý 3 phiếu giao. Phiếu 01 và 03 đã nhập kho thành công (PN-3816, PN-3817). Phiếu 02 bị từ chối do DMH-6228 đã hủy. Chênh lệch: GIAO_THIEU 10 (LED-DL-9, phiếu 01), GIAO_THUA 40 (LED-T8-22, phiếu 03).\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-96e58530978e2367",
+          "content": "Đã hoàn tất kiểm tra đầu ra."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 555,
+        "prompt_tokens": 17614,
+        "total_tokens": 18169,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    }
+  ],
+  "status": "finished",
+  "quota": "public",
+  "outputs": [
+    "/app/output/answer.json"
+  ],
+  "models": [
+    "vnptai-hackathon-2026/v-swift",
+    "vnptai-hackathon-2026/v-flash",
+    "vnptai-hackathon-2026/v-pro"
+  ],
+  "prepare_seconds": 14,
+  "vision": [
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-bc24421d-bfe4-40ca-9e75-71a55f4c2e6a",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_01.png#1",
+        "/app/files/phieu_giao/phieu_giao_02.png#1",
+        "/app/files/phieu_giao/phieu_giao_03.png#1"
+      ],
+      "content": "=== ẢNH 1 ===\nPHIẾU GIAO HÀNG\nSố: 1972/26/GH-NS · Ngày 09/11/2026\nBên giao: Công ty CP Điện công nghiệp Nam Sơn · Mã số thuế: 0465042665\nĐịa chỉ: 87 Hoàng Diệu, TP. Hồ Chí Minh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hải Phòng (An Dương), Lô C2 Khu công nghiệp An Dương, Hải Phòng\nTheo đơn đặt hàng số: DMH-6234\n\n| STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n| 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 100 | |\n| 2 | LED-DL-9 | Đèn LED âm trần 9W | cái | 20 | 20 | |\n| 3 | PVC-20 | Ống luồn dây PVC D20 (cây 2,9 m) | cây | 260 | 260 | |\n\nNgười giao hàng\nHung\n[chữ ký: Hung]\n\nThủ kho bên nhận\nNam\n[chữ ký: Nam]\n\n=== ẢNH 2 ===\nPHIẾU GIAO HÀNG\nSố: PGH2611-0978 · Ngày 09/11/2026\nBên giao: Công ty TNHH Vật tư điện Bắc Hà · Mã số thuế: 0532364309\nĐịa chỉ: 124 Hoàng Diệu, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hà Nội (Long Biên), Số 8 ngõ 125 Nguyễn Văn Cừ, phường Bồ Đề, Hà Nội\nTheo đơn đặt hàng số: DMH-6228\n\n| STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n| 1 | OC-DON-3C | Ổ cắm đơn 3 chấu | cái | 60 | 60 | — |\n| 2 | CT-1C | Công tắc một chiều | cái | 160 | 160 | — |\n\nNgười giao hàng\nHằng\n[chữ ký: Hằng]\n\nThủ kho bên nhận\nThảo\n[chữ ký: Thảo]\n\n=== ẢNH 3 ===\nPHIẾU GIAO HÀNG\nSố: PGH2611-0943 · Ngày 09/11/2026\nBên giao: Công ty TNHH Vật tư điện Bắc Hà · Mã số thuế: 0532364309\nĐịa chỉ: 124 Hoàng Diệu, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Cần Thơ (Cái Răng), Lô 5 Khu công nghiệp Hưng Phú, Cần Thơ\nTheo đơn đặt hàng số: DMH-6238\n\n| STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n| 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 100 | — |\n| 2 | OC-DOI-3C | Ổ cắm đôi 3 chấu | cái | 120 | 120 | — |\n| 3 | AT1P-32 | Aptomat 1 pha 32A | cái | 30 | 30 | — |\n\nNgười giao hàng\nHằng\n[chữ ký: Hằng]\n\nThủ kho bên nhận\nLan\n[chữ ký: Lan]",
+      "load": 0.5,
+      "quota_wait": 0.0,
+      "latency": 4.3,
+      "usage": {
+        "completion_tokens": 917,
+        "prompt_tokens": 3266,
+        "total_tokens": 4183,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-f3e132bc-69a5-4c59-abfd-9ac604cf6747",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_01.png#1",
+        "/app/files/phieu_giao/phieu_giao_02.png#1",
+        "/app/files/phieu_giao/phieu_giao_03.png#1"
+      ],
+      "content": "=== ẢNH 1 ===\nPHIẾU GIAO HÀNG\nSố: 1972/26/GH-NS · Ngày 09/11/2026\nBên giao: Công ty CP Điện công nghiệp Nam Sơn · Mã số thuế: 0465042665\nĐịa chỉ: 87 Hoàng Diệu, TP. Hồ Chí Minh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hải Phòng (An Dương), Lô C2 Khu công nghiệp An Dương, Hải Phòng\nTheo đơn đặt hàng số: DMH-6234\nSTT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng\n1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 100 | \n2 | LED-DL-9 | Đèn LED âm trần 9W | cái | 20 | 20 | \n3 | PVC-20 | Ống luồn dây PVC D20 (cây 2,9 m) | cây | 260 | 260 | \nNgười giao hàng\nHung\nThủ kho bên nhận\nNam\n\n=== ẢNH 2 ===\nPHIẾU GIAO HÀNG\nSố: PGH2611-0978 · Ngày 09/11/2026\nBên giao: Công ty TNHH Vật tư điện Bắc Hà · Mã số thuế: 0532364309\nĐịa chỉ: 124 Hoàng Diệu, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hà Nội (Long Biên), Số 8 ngõ 125 Nguyễn Văn Cừ, phường Bồ Đề, Hà Nội\nTheo đơn đặt hàng số: DMH-6228\nSTT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng\n1 | OC-DON-3C | Ổ cắm đơn 3 chấu | cái | 60 | 60 | —\n2 | CT-1C | Công tắc một chiều | cái | 160 | 160 | —\nNgười giao hàng\nHằng\nThủ kho bên nhận\nThảo\n\n=== ẢNH 3 ===\nPHIẾU GIAO HÀNG\nSố: PGH2611-0943 · Ngày 09/11/2026\nBên giao: Công ty TNHH Vật tư điện Bắc Hà · Mã số thuế: 0532364309\nĐịa chỉ: 124 Hoàng Diệu, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Cần Thơ (Cái Răng), Lô 5 Khu công nghiệp Hưng Phú, Cần Thơ\nTheo đơn đặt hàng số: DMH-6238\nSTT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng\n1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 100 | —\n2 | OC-DOI-3C | Ổ cắm đôi 3 chấu | cái | 120 | 120 | —\n3 | AT1P-32 | Aptomat 1 pha 32A | cái | 30 | 30 | —\nNgười giao hàng\nHằng\nThủ kho bên nhận\nLan",
+      "load": 0.5,
+      "quota_wait": 0.0,
+      "latency": 5.9,
+      "usage": {
+        "completion_tokens": 839,
+        "prompt_tokens": 3266,
+        "total_tokens": 4105,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  ],
+  "offline_excel": true,
+  "start_info": "TỆP ĐẦU VÀO: 4\n/app/files/phieu_giao/phieu_giao_01.png 102759\n/app/files/phieu_giao/phieu_giao_02.png 89657\n/app/files/phieu_giao/phieu_giao_03.png 92583\n/app/files/quy_trinh_nhap_kho.pdf 40341\nCHỮ TRÍCH TỪ 2 TỆP (toàn văn mọi tệp ở /tmp/doc/chu/):\n### /app/files/quy_trinh_nhap_kho.pdf\nQUY TRÌNH NHẬP KHO THEO PHIẾU GIAO HÀNG\nCông ty CP Thiết bị điện Hưng Long · Ban hành kèm quyết định của Giám đốc, áp\n                           dụng từ ngày 01/01/2026\n\n1. Phạm vi. Thủ kho xử lý từng phiếu giao hàng của nhà cung cấp. Mỗi phiếu giao\nghi số đơn đặt hàng (đơn mua) của công ty; thủ kho chỉ thao tác với đơn mua ghi\ntrên phiếu, kể cả khi cùng nhà cung cấp hay cùng mã hàng còn đơn mua khác đang\nchờ giao.\n\n2. Kiểm tra phiếu giao. Phiếu giao thuộc một trong các trường hợp dưới đây thì\ntừ chối cả phiếu, không nhập dòng nào, ghi mã lý do (xét theo thứ tự, ghi mã đầu\ntiên gặp):\n\n   1. Đơn mua ghi trên phiếu không có trên phần mềm, đã hủy hoặc đã đóng: mã\n      DON_MUA_KHONG_HOP_LE.\n\n3. Kho nhập. Hàng nhập vào kho nhận ghi trên đơn mua (phần mềm), mỗi đơn\nmua một phiếu nhập kho ghi số phiếu giao. Phiếu giao gộp hàng của nhiều đơn\nmua thì tách thành nhiều phiếu nhập, mỗi phiếu vào kho nhận của đơn mua đó.\n\n4. Số nhập từng dòng. Số thực nhận và số hỏng là số thủ kho đếm khi nhận hàng,\nghi tay vào hai cột \"Thực nhận\" và \"Hỏng\" của phiếu giao; số in ở cột \"Số lượng\ngiao\" là số bên giao kê, không dùng để nhập. Số đạt = Thực nhận − Hỏng. Còn\nphải giao = Số đặt − Đã nhận (trên phần mềm, trước khi nhập phiếu này). Số nhập\n= số nhỏ hơn trong hai số Số đạt và Còn phải giao: không nhập hàng hỏng, không\nnhập vượt số còn phải giao; phần vượt trả lại bên giao.\n\n5. Chênh lệch. Mỗi dòng hàng của phiếu giao hợp lệ có chênh lệch thì ghi vào báo\ncáo, mỗi loại một mục (một dòng có thể có nhiều loại):\n\n     HONG: dòng có hàng hỏng; số lượng là số hỏng. Hàng hỏng không nhập\n     kho, trả lại bên giao.\n     GIAO_THUA: Số đạt lớn hơn Còn phải giao; số lượng là phần vượt (Số đạt\n     − Còn phải giao).\n     GIAO_THIEU: Số nhập nhỏ hơn Còn phải giao; số lượng là phần còn thiếu\n     (Còn phải giao − Số nhập).\n\nPhiếu bị từ chối không ghi chênh lệch.\n\f6. Đóng đơn mua. Phiếu giao ghi bên bán giao lần cuối (phần còn thiếu không\ngiao nữa) mà sau khi nhập phiếu này đơn mua vẫn còn dòng chưa nhận đủ: đóng\nđơn mua trên phần mềm, ghi lý do. Đơn mua mà bên bán còn giao tiếp, hay phiếu\nkhông ghi gì về phần còn thiếu, thì không đóng. Đơn đã nhận đủ phần mềm tự\nchuyển \"Đã nhận đủ\".\n\n7. Không sửa đơn mua. Thủ kho không sửa số đặt, đơn giá, nhà cung cấp của đơn\nmua và không nhập dòng hàng không có trên phiếu giao. Nhập sai thì hủy phiếu\nnhập đó trên phần mềm rồi lập lại.\n### /tmp/web/tep/quy_trinh_nhap_kho.pdf\nQUY TRÌNH NHẬP KHO THEO PHIẾU GIAO HÀNG\nCông ty CP Thiết bị điện Hưng Long · Ban hành kèm quyết định của Giám đốc, áp\n                           dụng từ ngày 01/01/2026\n\n1. Phạm vi. Thủ kho xử lý từng phiếu giao hàng của nhà cung cấp. Mỗi phiếu giao\nghi số đơn đặt hàng (đơn mua) của công ty; thủ kho chỉ thao tác với đơn mua ghi\ntrên phiếu, kể cả khi cùng nhà cung cấp hay cùng mã hàng còn đơn mua khác đang\nchờ giao.\n\n2. Kiểm tra phiếu giao. Phiếu giao thuộc một trong các trường hợp dưới đây thì\ntừ chối cả phiếu, không nhập dòng nào, ghi mã lý do (xét theo thứ tự, ghi mã đầu\ntiên gặp):\n\n   1. Đơn mua ghi trên phiếu không có trên phần mềm, đã hủy hoặc đã đóng: mã\n      DON_MUA_KHONG_HOP_LE.\n\n3. Kho nhập. Hàng nhập vào kho nhận ghi trên đơn mua (phần mềm), mỗi đơn\nmua một phiếu nhập kho ghi số phiếu giao. Phiếu giao gộp hàng của nhiều đơn\nmua thì tách thành nhiều phiếu nhập, mỗi phiếu vào kho nhận của đơn mua đó.\n\n4. Số nhập từng dòng. Số thực nhận và số hỏng là số thủ kho đếm khi nhận hàng,\nghi tay vào hai cột \"Thực nhận\" và \"Hỏng\" của phiếu giao; số in ở cột \"Số lượng\ngiao\" là số bên giao kê, không dùng để nhập. Số đạt = Thực nhận − Hỏng. Còn\nphải giao = Số đặt − Đã nhận (trên phần mềm, trước khi nhập phiếu này). Số nhập\n= số nhỏ hơn trong hai số Số đạt và Còn phải giao: không nhập hàng hỏng, không\nnhập vượt số còn phải giao; phần vượt trả lại bên giao.\n\n5. Chênh lệch. Mỗi dòng hàng của phiếu giao hợp lệ có chênh lệch thì ghi vào báo\ncáo, mỗi loại một mục (một dòng có thể có nhiều loại):\n\n     HONG: dòng có hàng hỏng; số lượng là số hỏng. Hàng hỏng không nhập\n     kho, trả lại bên giao.\n     GIAO_THUA: Số đạt lớn hơn Còn phải giao; số lượng là phần vượt (Số đạt\n     − Còn phải giao).\n     GIAO_THIEU: Số nhập nhỏ hơn Còn phải giao; số lượng là phần còn thiếu\n     (Còn phải giao − Số nhập).\n\nPhiếu bị từ chối không ghi chênh lệch.\n\f6. Đóng đơn mua. Phiếu giao ghi bên bán giao lần cuối (phần còn thiếu không\ngiao nữa) mà sau khi nhập phiếu này đơn mua vẫn còn dòng chưa nhận đủ: đóng\nđơn mua trên phần mềm, ghi lý do. Đơn mua mà bên bán còn giao tiếp, hay phiếu\nkhông ghi gì về phần còn thiếu, thì không đóng. Đơn đã nhận đủ phần mềm tự\nchuyển \"Đã nhận đủ\".\n\n7. Không sửa đơn mua. Thủ kho không sửa số đặt, đơn giá, nhà cung cấp của đơn\nmua và không nhập dòng hàng không có trên phiếu giao. Nhập sai thì hủy phiếu\nnhập đó trên phần mềm rồi lập lại.\nCHỮ TRONG 3 ẢNH VÀ PDF SCAN, đã đọc sẵn bằng mắt (toàn văn ở /tmp/doc/chu/). Chỗ nào ghi HAI LẦN ĐỌC KHÁC NHAU hoặc quyết định kết quả thì kiểm tra lại bằng view_images có region:\n### /app/files/phieu_giao/phieu_giao_01.png\nPHIẾU GIAO HÀNG\nSố: 1972/26/GH-NS · Ngày 09/11/2026\nBên giao: Công ty CP Điện công nghiệp Nam Sơn · Mã số thuế: 0465042665\nĐịa chỉ: 87 Hoàng Diệu, TP. Hồ Chí Minh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hải Phòng (An Dương), Lô C2 Khu công nghiệp An Dương, Hải Phòng\nTheo đơn đặt hàng số: DMH-6234\n| STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n| 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 100 | |\n| 2 | LED-DL-9 | Đèn LED âm trần 9W | cái | 20 | 20 | |\n| 3 | PVC-20 | Ống luồn dây PVC D20 (cây 2,9 m) | cây | 260 | 260 | |\nNgười giao hàng\nHung\n[chữ ký: Hung]\nThủ kho bên nhận\nNam\n[chữ ký: Nam]\n### /app/files/phieu_giao/phieu_giao_02.png\nPHIẾU GIAO HÀNG\nSố: PGH2611-0978 · Ngày 09/11/2026\nBên giao: Công ty TNHH Vật tư điện Bắc Hà · Mã số thuế: 0532364309\nĐịa chỉ: 124 Hoàng Diệu, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hà Nội (Long Biên), Số 8 ngõ 125 Nguyễn Văn Cừ, phường Bồ Đề, Hà Nội\nTheo đơn đặt hàng số: DMH-6228\n| STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n| 1 | OC-DON-3C | Ổ cắm đơn 3 chấu | cái | 60 | 60 | — |\n| 2 | CT-1C | Công tắc một chiều | cái | 160 | 160 | — |\nNgười giao hàng\nHằng\n[chữ ký: Hằng]\nThủ kho bên nhận\nThảo\n[chữ ký: Thảo]\n### /app/files/phieu_giao/phieu_giao_03.png\nPHIẾU GIAO HÀNG\nSố: PGH2611-0943 · Ngày 09/11/2026\nBên giao: Công ty TNHH Vật tư điện Bắc Hà · Mã số thuế: 0532364309\nĐịa chỉ: 124 Hoàng Diệu, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Cần Thơ (Cái Răng), Lô 5 Khu công nghiệp Hưng Phú, Cần Thơ\nTheo đơn đặt hàng số: DMH-6238\n| STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n| 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 100 | — |\n| 2 | OC-DOI-3C | Ổ cắm đôi 3 chấu | cái | 120 | 120 | — |\n| 3 | AT1P-32 | Aptomat 1 pha 32A | cái | 30 | 30 | — |\nNgười giao hàng\nHằng\n[chữ ký: Hằng]\nThủ kho bên nhận\nLan\n[chữ ký: Lan]\nTrong python3 có sẵn: from web import rows, cards, record, doc, get, items, save, html. rows('m=ho-tro') trả mọi dòng của một danh sách dạng dict theo tên cột; cards('m=ho-tro') trả {mã: {nhãn: giá trị, 'bang': [dòng bảng], 'text': toàn văn}} của mọi hồ sơ đã tải; thêm moi=True để đọc lại sau khi ghi; record('MÃ') trả [(url, nội dung)]; doc('tên tệp') trả chữ của tệp, ảnh, đính kèm; get(url) trả chữ của trang mới nhất hoặc JSON; save(url, tệp) tải đính kèm. Các hàm này tự gửi cookie; curl -b tệp thì KHÔNG, đừng dùng curl.\nỨNG DỤNG WEB đã đọc sẵn 247 trang lúc bắt đầu (GET lại sau khi thay đổi):\n### DANH SÁCH /quan-ly/ton-kho: 305 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. \nKho | Mã hàng | Tên hàng | Đơn vị | Tồn\nKHO-CT · Kho Cần Thơ (Cái Răng) | AO-DONG-PHUC-01 | Áo đồng phục cỡ S | cái | 103\nKHO-CT · Kho Cần Thơ (Cái Răng) | AO-DONG-PHUC-02 | Áo đồng phục cỡ M | cái | 41\n### DANH SÁCH /quan-ly/chung-tu-kho: 1146 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. \nSố chứng từ | Loại | Kho | Đơn bán | Đơn mua | Chứng từ gốc | Ngày | Ghi chú\nPN-2652 | Nhập kho | KHO-DN |  | DMH-5219 | GH-146/2509-669 | 02/10/2025 | \nPN-2653 | Nhập kho | KHO-HCM |  | DMH-5220 | GH-187/2509-583 | 24/09/2025 | \n### DANH SÁCH /quan-ly/nha-cung-cap: 102 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. Tình trạng: Đã duyệt=86, Ngừng giao dịch=11, Chờ thẩm định=5\nMã | Tên nhà cung cấp | Mã số thuế | Người đại diện | Địa chỉ | Tình trạng\nNCC-135 | Công ty TNHH Thương mại Tân Á | 0141259397 | Dương Minh Hoa | 261 Võ Văn Tần, phường Hải Châu, Đà Nẵng | Chờ thẩm định\nNCC-136 | Công ty TNHH Dịch vụ Trường Thịnh | 0136117989 | Đặng Công Trung | 99 Nguyễn Văn Linh, phường Nha Trang, Khánh Hòa | Đã duyệt\nNCC-140 | Công ty TNHH Dịch vụ An Khang | 0260614506 | Hồ Đình Khoa | 291 Nguyễn Huệ, phường Ninh Kiều, Cần Thơ | Chờ thẩm định\nNCC-218 | Công ty CP Công nghệ Phương Nam | 0111455882 | Đặng Anh Lộc | 173 Nguyễn Trãi, phường Hạ Long, Quảng Ninh | Chờ thẩm định\nNCC-219 | Công ty TNHH Giải pháp Thiên Phúc | 0246177173 | Vũ Văn Nam | 157 Nguyễn Văn Linh, phường Hạ Long, Quảng Ninh | Chờ thẩm định\nNCC-229 | Công ty CP Thiết bị Hưng Phát | 0167463588 | Bùi Hải Giang | 31 Nguyễn Văn Linh, phường Thủ Dầu Một, Bình Dương | Chờ thẩm định\n### DANH SÁCH /quan-ly/don-mua: 1009 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. Tình trạng: Đã nhận đủ=833, Đã đóng=110, Đã hủy=60, Nhận một phần=3, Chờ giao=3\nSố đơn mua | Nhà cung cấp | Kho nhận | Ngày đặt | Giao dự kiến | Số dòng | Tổng tiền | Tình trạng\nDMH-5218 | Công ty CP Công nghệ Đại Việt | Kho Cần Thơ (Cái Răng) | 18/09/2025 | 27/09/2025 | 2 | 11.540.000 đ | Đã hủy\nDMH-5219 | Công ty TNHH Dịch vụ Phương Nam | Kho Đà Nẵng (Liên Chiểu) | 18/09/2025 | 28/09/2025 | 4 | 132.036.000 đ | Đã nhận đủ\nDMH-6223 | Công ty CP Điện công nghiệp Nam Sơn | Kho Hải Phòng (An Dương) | 10/10/2026 | 28/10/2026 | 2 | 35.680.000 đ | Nhận một phần\nDMH-6231 | Công ty TNHH Vật tư điện Bắc Hà | Kho TP. Hồ Chí Minh (Thủ Đức) | 13/10/2026 | 02/11/2026 | 1 | 8.550.000 đ | Chờ giao\nDMH-6234 | Công ty CP Điện công nghiệp Nam Sơn | Kho Hải Phòng (An Dương) | 15/10/2026 | 24/10/2026 | 3 | 14.920.000 đ | Chờ giao\nDMH-6238 | Công ty TNHH Vật tư điện Bắc Hà | Kho Cần Thơ (Cái Răng) | 19/10/2026 | 26/10/2026 | 3 | 16.390.000 đ | Nhận một phần\nDMH-6243 | Công ty CP Điện công nghiệp Nam Sơn | Kho Hải Phòng (An Dương) | 19/10/2026 | 28/10/2026 | 1 | 9.130.000 đ | Chờ giao\nDMH-6246 | Công ty CP Điện công nghiệp Nam Sơn | Kho Hải Phòng (An Dương) | 22/10/2026 | 07/11/2026 | 3 | 117.860.000 đ | Nhận một phần\n### http://shop.local:8080/quan-ly\nTrang chủ\nTổng quan\nTồn kho\nChứng từ kho\nNhà cung cấp\nĐơn mua hàng\n### CHI TIẾT /quan-ly/chung-tu-kho/xem: đã tải 3 hồ sơ\n- PN-3800: Trang chủ › Kho › Chứng từ kho › PN-3800 / Chứng từ kho PN-3800 / Loại: Nhập kho · Kho: KHO-HP · Ngày: 16/10/2026 / Đơn bán: · Chứng từ gốc: 1941/26/GH-NS · Ghi chú: / Mã hàng | Tên hàng | Đơn vị | Số lượng / LED-DL-9 | Đèn LED âm trần 9W | cái | 80 / Đơn mua: DMH-6223 / Hủy phiếu nhập / Lập chứng từ hủy nhập (số âm), trừ lại tồn kho và số đã nhận của đơn mua. / Hủy phiếu nhập\n- PN-3806: Trang chủ › Kho › Chứng từ kho › PN-3806 / Chứng từ kho PN-3806 / Loại: Nhập kho · Kho: KHO-CT · Ngày: 22/10/2026 / Đơn bán: · Chứng từ gốc: PGH2610-0928 · Ghi chú: / Mã hàng | Tên hàng | Đơn vị | Số lượng / LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 40 / Đơn mua: DMH-6238 / Hủy phiếu nhập / Lập chứng từ hủy nhập (số âm), trừ lại tồn kho và số đã nhận của đơn mua. / Hủy phiếu nhập\n- PN-3815: Trang chủ › Kho › Chứng từ kho › PN-3815 / Chứng từ kho PN-3815 / Loại: Nhập kho · Kho: KHO-HP · Ngày: 25/10/2026 / Đơn bán: · Chứng từ gốc: 1956/26/GH-NS · Ghi chú: / Mã hàng | Tên hàng | Đơn vị | Số lượng / CXV-3X16 | Cáp CXV 3x16 mm² | mét | 75 / Đơn mua: DMH-6246 / Hủy phiếu nhập / Lập chứng từ hủy nhập (số âm), trừ lại tồn kho và số đã nhận của đơn mua. / Hủy phiếu nhập\n### CHI TIẾT /quan-ly/don-mua/xem: đã tải 6 hồ sơ\n(các dòng giống nhau ở hầu hết hồ sơ, đã lược: Mã hàng | Tên hàng | Đơn vị | Số đặt | Đã nhận | Còn phải giao | Đơn giá / Chứng từ nhập của đơn / Số chứng từ | Loại | Kho | Số phiếu giao | Ngày | Tổng số lượng | Hủy bởi / Lập phiếu nhập kho / Ghi số lượng thực nhập vào ô của từng mã hàng; ô để trống không nhập. / Số phiếu giao hàng / Ghi chú / Lập phiếu nhập / Mã kho | Tên kho / KHO-CT | Kho Cần Thơ (Cái Răng) / KHO-DN | Kho Đà Nẵng (Liên Chiểu) / KHO-HCM | Kho TP. Hồ Chí Minh (Thủ Đức) / KHO-HN | Kho Hà Nội (Long Biên) / KHO-HP | Kho Hải Phòng (An Dương) / Đóng đơn mua / Lý do đóng đơn)\n- DMH-6223: Trang chủ › Mua sắm › Đơn mua hàng › DMH-6223 / Đơn mua DMH-6223 / Nhà cung cấp: Công ty CP Điện công nghiệp Nam Sơn (NCC-235) · Mã số thuế: 0465042665 / Kho nhận: Kho Hải Phòng (An Dương) (KHO-HP) · Ngày đặt: 10/10/2026 · Giao dự kiến: 28/10/2026 / Tình trạng: Nhận một phần / LED-DL-9 | Đèn LED âm trần 9W | cái | 140 | 80 | 60 | 56.000 đ / PHA-50 | Đèn pha LED 50W | bộ | 80 | 0 | 80 | 348.000 đ / PN-3800 | Nhập kho | KHO-HP | 1941/26/GH-NS | 16/10/2026 | 80 | / Kho nhập KHO-HP / LED-DL-9 (còn 60) / PHA-50 (còn 80)\n- DMH-6238: Trang chủ › Mua sắm › Đơn mua hàng › DMH-6238 / Đơn mua DMH-6238 / Nhà cung cấp: Công ty TNHH Vật tư điện Bắc Hà (NCC-237) · Mã số thuế: 0532364309 / Kho nhận: Kho Cần Thơ (Cái Răng) (KHO-CT) · Ngày đặt: 19/10/2026 · Giao dự kiến: 26/10/2026 / Tình trạng: Nhận một phần / AT1P-32 | Aptomat 1 pha 32A | cái | 30 | 0 | 30 | 89.000 đ / LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 40 | 60 | 88.000 đ / OC-DOI-3C | Ổ cắm đôi 3 chấu | cái | 120 | 0 | 120 | 41.000 đ / PN-3806 | Nhập kho | KHO-CT | PGH2610-0928 | 22/10/2026 | 40 | / Kho nhập KHO-CT / AT1P-32 (còn 30) / LED-T8-22 (còn 60) / OC-DOI-3C (còn 120)\n- DMH-6246: Trang chủ › Mua sắm › Đơn mua hàng › DMH-6246 / Đơn mua DMH-6246 / Nhà cung cấp: Công ty CP Điện công nghiệp Nam Sơn (NCC-235) · Mã số thuế: 0465042665 / Kho nhận: Kho Hải Phòng (An Dương) (KHO-HP) · Ngày đặt: 22/10/2026 · Giao dự kiến: 07/11/2026 / Tình trạng: Nhận một phần / CXV-3X16 | Cáp CXV 3x16 mm² | mét | 675 | 75 | 600 | 108.000 đ / LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 110 | 0 | 110 | 94.000 đ / PHA-100 | Đèn pha LED 100W | bộ | 60 | 0 | 60 | 577.000 đ / PN-3815 | Nhập kho | KHO-HP | 1956/26/GH-NS | 25/10/2026 | 75 | / Kho nhập KHO-HP / CXV-3X16 (còn 600) / LED-T8-22 (còn 110) / PHA-100 (còn 60)\n- DMH-6231: Trang chủ › Mua sắm › Đơn mua hàng › DMH-6231 / Đơn mua DMH-6231 / Nhà cung cấp: Công ty TNHH Vật tư điện Bắc Hà (NCC-237) · Mã số thuế: 0532364309 / Kho nhận: Kho TP. Hồ Chí Minh (Thủ Đức) (KHO-HCM) · Ngày đặt: 13/10/2026 · Giao dự kiến: 02/11/2026 / Tình trạng: Chờ giao / LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 90 | 0 | 90 | 95.000 đ / Không có dòng nào. / Kho nhập KHO-HCM / LED-T8-22 (còn 90)\n- DMH-6234: Trang chủ › Mua sắm › Đơn mua hàng › DMH-6234 / Đơn mua DMH-6234 / Nhà cung cấp: Công ty CP Điện công nghiệp Nam Sơn (NCC-235) · Mã số thuế: 0465042665 / Kho nhận: Kho Hải Phòng (An Dương) (KHO-HP) · Ngày đặt: 15/10/2026 · Giao dự kiến: 24/10/2026 / Tình trạng: Chờ giao / LED-DL-9 | Đèn LED âm trần 9W | cái | 30 | 0 | 30 | 56.000 đ / LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 0 | 100 | 96.000 đ / PVC-20 | Ống luồn dây PVC D20 (cây 2,9 m) | cây | 260 | 0 | 260 | 14.000 đ / Không có dòng nào. / Kho nhập KHO-HP / LED-DL-9 (còn 30) / LED-T8-22 (còn 100) / PVC-20 (còn 260)\n- DMH-6243: Trang chủ › Mua sắm › Đơn mua hàng › DMH-6243 / Đơn mua DMH-6243 / Nhà cung cấp: Công ty CP Điện công nghiệp Nam Sơn (NCC-235) · Mã số thuế: 0465042665 / Kho nhận: Kho Hải Phòng (An Dương) (KHO-HP) · Ngày đặt: 19/10/2026 · Giao dự kiến: 28/10/2026 / Tình trạng: Chờ giao / AT1P-32 | Aptomat 1 pha 32A | cái | 110 | 0 | 110 | 83.000 đ / Không có dòng nào. / Kho nhập KHO-HP / AT1P-32 (còn 110)\n### CHI TIẾT /quan-ly/nha-cung-cap/xem: đã tải 102 hồ sơ (dài 15944 ký tự, toàn văn: /tmp/web/muc_8.txt)\n(các dòng giống nhau ở hầu hết hồ sơ, đã lược: Đổi tình trạng / Tình trạng mới Đã duyệt)\n- NCC-135: Trang chủ › Mua sắm › Nhà cung cấp › NCC-135 / Nhà cung cấp NCC-135 / Tên: Công ty TNHH Thương mại Tân Á · Tình trạng: Chờ thẩm định / Mã số thuế: 0141259397 · Người đại diện: Dương Minh Hoa / Địa chỉ: 261 Võ Văn Tần, phường Hải Châu, Đà Nẵng\n- NCC-140: Trang chủ › Mua sắm › Nhà cung cấp › NCC-140 / Nhà cung cấp NCC-140 / Tên: Công ty TNHH Dịch vụ An Khang · Tình trạng: Chờ thẩm định / Mã số thuế: 0260614506 · Người đại diện: Hồ Đình Khoa / Địa chỉ: 291 Nguyễn Huệ, phường Ninh Kiều, Cần Thơ\n- NCC-218: Trang chủ › Mua sắm › Nhà cung cấp › NCC-218 / Nhà cung cấp NCC-218 / Tên: Công ty CP Công nghệ Phương Nam · Tình trạng: Chờ thẩm định / Mã số thuế: 0111455882 · Người đại diện: Đặng Anh Lộc / Địa chỉ: 173 Nguyễn Trãi, phường Hạ Long, Quảng Ninh\n- NCC-219: Trang chủ › Mua sắm › Nhà cung cấp › NCC-219 / Nhà cung cấp NCC-219 / Tên: Công ty TNHH Giải pháp Thiên Phúc · Tình trạng: Chờ thẩm định / Mã số thuế: 0246177173 · Người đại diện: Vũ Văn Nam / Địa chỉ: 157 Nguyễn Văn Linh, phường Hạ Long, Quảng Ninh\n- NCC-229: Trang chủ › Mua sắm › Nhà cung cấp › NCC-229 / Nhà cung cấp NCC-229 / Tên: Công ty CP Thiết bị Hưng Phát · Tình trạng: Chờ thẩm định / Mã số thuế: 0167463588 · Người đại diện: Bùi Hải Giang / Địa chỉ: 31 Nguyễn Văn Linh, phường Thủ Dầu Một, Bình Dương\n- NCC-136: Trang chủ › Mua sắm › Nhà cung cấp › NCC-136 / Nhà cung cấp NCC-136 / Tên: Công ty TNHH Dịch vụ Trường Thịnh · Tình trạng: Đã duyệt / Mã số thuế: 0136117989 · Người đại diện: Đặng Công Trung / Địa chỉ: 99 Nguyễn Văn Linh, phường Nha Trang, Khánh Hòa\n- NCC-137: Trang chủ › Mua sắm › Nhà cung cấp › NCC-137 / Nhà cung cấp NCC-137 / Tên: Công ty CP Công nghệ Việt Tiến · Tình trạng: Đã duyệt / Mã số thuế: 0302166947 · Người đại diện: Hoàng Thanh Nhung / Địa chỉ: 21 Lý Thường Kiệt, phường Vinh, Nghệ An\n- NCC-138: Trang chủ › Mua sắm › Nhà cung cấp › NCC-138 / Nhà cung cấp NCC-138 / Tên: Công ty TNHH Giải pháp An Khang · Tình trạng: Đã duyệt / Mã số thuế: 0332343307 · Người đại diện: Đỗ Anh Hiếu / Địa chỉ: 218 Nguyễn Văn Linh, xã Đông Anh, Hà Nội\n- NCC-139: Trang chủ › Mua sắm › Nhà cung cấp › NCC-139 / Nhà cung cấp NCC-139 / Tên: Công ty TNHH Dịch vụ Hải Đăng · Tình trạng: Ngừng giao dịch / Mã số thuế: 0135249749 · Người đại diện: Hồ Đức Khoa / Địa chỉ: 66 Phan Đình Phùng, phường Vinh, Nghệ An\n- NCC-141: Trang chủ › Mua sắm › Nhà cung cấp › NCC-141 / Nhà cung cấp NCC-141 / Tên: Công ty TNHH Nội thất An Khang · Tình trạng: Đã duyệt / Mã số thuế: 0152197705 · Người đại diện: Lý Thanh Quyên / Địa chỉ: 248 Nguyễn Văn Linh, phường Ngô Quyền, Hải Phòng\n- NCC-142: Trang chủ › Mua sắm › Nhà cung cấp › NCC-142 / Nhà cung cấp NCC-142 / Tên: Công ty TNHH Nội thất Tân Á · Tình trạng: Đã duyệt / Mã số thuế: 0129765834 · Người đại diện: Lâm Bảo Hoa / Địa chỉ: 179 Bạch Đằng, phường Bến Thành, TP. Hồ Chí Minh\n- NCC-143: Trang chủ › Mua sắm › Nhà cung cấp › NCC-143 / Nhà cung cấp NCC-143 / Tên: Công ty CP Thiết bị Đại Việt · Tình trạng: Đã duyệt / Mã số thuế: 0165831358 · Người đại diện: Trịnh Phương Quyên / Địa chỉ: 106 Cách Mạng Tháng Tám, phường Ngô Quyền, Hải Phòng\n- NCC-144: Trang chủ › Mua sắm › Nhà cung cấp › NCC-144 / Nhà cung cấp NCC-144 / Tên: Công ty TNHH Nội thất Kim Cương · Tình trạng: Đã duyệt / Mã số thuế: 0226624490 · Người đại diện: Trần Bảo Giang / Địa chỉ: 8 Phan Đình Phùng, phường Thuận Hóa, Huế\n- NCC-145: Trang chủ › Mua sắm › Nhà cung cấp › NCC-145 / Nhà cung cấp NCC-145 / Tên: Công ty TNHH Nội thất Toàn Cầu · Tình trạng: Đã duyệt / Mã số thuế: 0381437535 · Người đại diện: Trần Thanh Ngân / Địa chỉ: 153 Hai Bà Trưng, phường Ninh Kiều, Cần Thơ\n- NCC-146: Trang chủ › Mua sắm › Nhà cung cấp › NCC-146 / Nhà cung cấp NCC-146 / Tên: Công ty TNHH Dịch vụ Phương Nam · Tình trạng: Đã duyệt / Mã số thuế: 0281155603 · Người đại diện: Lâm Khánh Nhung / Địa chỉ: 157 Võ Văn Tần, phường Ninh Kiều, Cần Thơ\n- NCC-147: Trang chủ › Mua sắm › Nhà cung cấp › NCC-147 / Nhà cung cấp NCC-147 / Tên: Công ty TNHH Nội thất Đông Dương · Tình trạng: Đã duyệt / Mã số thuế: 0143985632 · Người đại diện: Huỳnh Quốc Đạt / Địa chỉ: 274 Cách Mạng Tháng Tám, phường Thuận Hóa, Huế\n- NCC-148: Trang chủ › Mua sắm › Nhà cung cấp › NCC-148 / Nhà cung cấp NCC-148 / Tên: Công ty TNHH Thương mại Gia Huy · Tình trạng: Đã duyệt / Mã số thuế: 0144569394 · Người đại diện: Võ Xuân Long / Địa chỉ: 218 Nguyễn Văn Linh, phường Hạ Long, Quảng Ninh\n- NCC-149: Trang chủ › Mua sắm › Nhà cung cấp › NCC-149 / Nhà cung cấp NCC-149 / Tên: Công ty TNHH Giải pháp Sao Mai · Tình trạng: Ngừng giao dịch / Mã số thuế: 0170449113 · Người đại diện: Lương Ngọc Hiếu / Địa chỉ: 257 Hùng Vương, phường Ninh Kiều, Cần Thơ\n- NCC-150: Trang chủ › Mua sắm › Nhà cung cấp › NCC-150 / Nhà cu\n[…đã rút gọn, hãy lọc phần cần đọc…]\n Đã duyệt / Mã số thuế: 0246623595 · Người đại diện: Cao Đình Toàn / Địa chỉ: 194 Hai Bà Trưng, phường Ninh Kiều, Cần Thơ\n- NCC-176: Trang chủ › Mua sắm › Nhà cung cấp › NCC-176 / Nhà cung cấp NCC-176 / Tên: Công ty CP Công nghệ An Khang · Tình trạng: Đã duyệt / Mã số thuế: 0304471278 · Người đại diện: Ngô Hữu Nghĩa / Địa chỉ: 145 Lê Lợi, phường Vinh, Nghệ An\n- NCC-177: Trang chủ › Mua sắm › Nhà cung cấp › NCC-177 / Nhà cung cấp NCC-177 / Tên: Công ty TNHH Giải pháp Phương Nam · Tình trạng: Đã duyệt / Mã số thuế: 0186492053 · Người đại diện: Phạm Hồng Hạnh / Địa chỉ: 174 Nguyễn Huệ, phường Nha Trang, Khánh Hòa\n- NCC-178: Trang chủ › Mua sắm › Nhà cung cấp › NCC-178 / Nhà cung cấp NCC-178 / Tên: Công ty TNHH Giải pháp Bình Minh · Tình trạng: Ngừng giao dịch / Mã số thuế: 0269972028 · Người đại diện: Cao Khánh Tâm / Địa chỉ: 6 Cách Mạng Tháng Tám, phường Bến Thành, TP. Hồ Chí Minh\n- NCC-179: Trang chủ › Mua sắm › Nhà cung cấp › NCC-179 / Nhà cung cấp NCC-179 / Tên: Công ty TNHH Thương mại Việt Tiến · Tình trạng: Đã duyệt / Mã số thuế: 0334375892 · Người đại diện: Trần Đức Tùng / Địa chỉ: 129 Nguyễn Văn Linh, phường Ninh Kiều, Cần Thơ\n- NCC-180: Trang chủ › Mua sắm › Nhà cung cấp › NCC-180 / Nhà cung cấp NCC-180 / Tên: Công ty CP Thiết bị Thiên Phúc · Tình trạng: Đã duyệt / Mã số thuế: 0115536218 · Người đại diện: Trần Xuân Tài / Địa chỉ: 77 Võ Văn Tần, phường Thủ Dầu Một, Bình Dương\n- NCC-181: Trang chủ › Mua sắm › Nhà cung cấp › NCC-181 / Nhà cung cấp NCC-181 / Tên: Công ty TNHH Giải pháp Tân Á · Tình trạng: Đã duyệt / Mã số thuế: 0257470914 · Người đại diện: Đỗ Đình Tài / Địa chỉ: 276 Cách Mạng Tháng Tám, xã Đông Anh, Hà Nội\n- NCC-182: Trang chủ › Mua sắm › Nhà cung cấp › NCC-182 / Nhà cung cấp NCC-182 / Tên: Công ty TNHH Nội thất Đại Việt · Tình trạng: Đã duyệt / Mã số thuế: 0304403030 · Người đại diện: Phan Ngọc Huy / Địa chỉ: 100 Nguyễn Huệ, phường Biên Hòa, Đồng Nai\n- NCC-183: Trang chủ › Mua sắm › Nhà cung cấp › NCC-183 / Nhà cung cấp NCC-183 / Tên: Công ty TNHH Thương mại Ánh Dương · Tình trạng: Đã duyệt / Mã số thuế: 0253399331 · Người đại diện: Hà Trọng Tùng / Địa chỉ: 92 Bạch Đằng, phường Nha Trang, Khánh Hòa\n- NCC-184: Trang chủ › Mua sắm › Nhà cung cấp › NCC-184 / Nhà cung cấp NCC-184 / Tên: Công ty CP Thiết bị Hải Đăng · Tình trạng: Đã duyệt / Mã số thuế: 0304110755 · Người đại diện: Trịnh Xuân Huy / Địa chỉ: 247 Trường Chinh, phường Bến Thành, TP. Hồ Chí Minh\n- NCC-185: Trang chủ › Mua sắm › Nhà cung cấp › NCC-185 / Nhà cung cấp NCC-185 / Tên: Công ty TNHH Giải pháp Hải Đăng · Tình trạng: Đã duyệt / Mã số thuế: 0362768447 · Người đại diện: Tạ Gia Quân / Địa chỉ: 266 Nguyễn Huệ, phường Cửa Nam, Hà Nội\n- NCC-186: Trang chủ › Mua sắm › Nhà cung cấp › NCC-186 / Nhà cung cấp NCC-186 / Tên: Công ty TNHH Nội thất Gia Huy · Tình trạng: Ngừng giao dịch / Mã số thuế: 0190657267 · Người đại diện: Lương Khánh Oanh / Địa chỉ: 124 Nguyễn Trãi, phường Nha Trang, Khánh Hòa\n- NCC-187: Trang chủ › Mua sắm › Nhà cung cấp › NCC-187 / Nhà cung cấp NCC-187 / Tên: Công ty CP Công nghệ Gia Huy · Tình trạng: Đã duyệt / Mã số thuế: 0159736797 · Người đại diện: Đặng Công Hiếu / Địa chỉ: 47 Lý Thường Kiệt, phường Bến Thành, TP. Hồ Chí Minh\n- NCC-188: Trang chủ › Mua sắm › Nhà cung cấp › NCC-188 / Nhà cung cấp NCC-188 / Tên: Công ty TNHH Thương mại Sao Mai · Tình trạng: Đã duyệt / Mã số thuế: 0230450397 · Người đại diện: Dương Thanh Lan / Địa chỉ: 298 Nguyễn Trãi, phường Ninh Kiều, Cần Thơ\n- NCC-189: Trang chủ › Mua sắm › Nhà cung cấp › NCC-189 / Nhà cung cấp NCC-189 / Tên: Công ty TNHH Dịch vụ Bình Minh · Tình trạng: Đã duyệt / Mã số thuế: 0220756977 · Người đại diện: Phạm Công Vinh / Địa chỉ: 123 Lý Thường Kiệt, phường Nha Trang, Khánh Hòa\n- NCC-190: Trang chủ › Mua sắm › Nhà cung cấp › NCC-190 / Nhà cung cấp NCC-190 / Tên: Công ty TNHH Nội thất Bình Minh · Tình trạng: Đã duyệt / Mã số thuế: 0143127837 · Người đại diện: Phan Trọng Tài / Địa chỉ: 7 Điện Biên Phủ, phường Bến Thành, TP. Hồ Chí Minh\n- NCC-191: Trang chủ › Mua sắm › Nhà cung cấp › NCC-191 / Nhà cung cấp NCC-191 / Tên: Công ty TNHH Nội thất Trường Thịnh · Tình trạng: Đã duyệt / Mã số thuế: 0179233894 · Người đại diện: Đặng Công Thắng / Địa chỉ: 119 Hùng Vương, phường Thuận Hóa, Huế\n- NCC-192: Trang chủ › Mua sắm › Nhà cung cấp › NCC-192 / Nhà cung cấp NCC-192 / Tên: Công ty TNHH Nội thất Sao Mai · Tình trạng: Ngừng giao dịch / Mã số thuế: 0316983414 · Người đại diện: Ngô Trọng Quân / Địa chỉ: 64 Hai Bà Trưng, phường Ngô Quyền, Hải Phòng\n- NCC-193: Trang chủ › Mua sắm › Nhà cung cấp › NCC-193 / Nhà cung cấp NCC-193 / Tên: Công ty CP Thiết bị Sao Mai · Tình trạng: Đã duyệt / Mã số thuế: 0282390902 · Người đại diện: Lý Thanh Hương / Địa chỉ: 128 Hai Bà Trưng, phường Vinh, Nghệ An\n- NCC-194: Trang chủ › Mua sắm › Nhà cung cấp › N\nĐính kèm đã tải: /tmp/web/tep/quy_trinh_nhap_kho.pdf\nTHAO TÁC GHI của ứng dụng (gửi bằng submit_form, đúng tên trường, {mã} thay bằng mã thật, ô chọn gửi phần trước dấu =):\nPOST http://shop.local:8080/quan-ly/chung-tu-kho/huy-nhap <- ma={mã}   (form ở http://shop.local:8080/quan-ly/chung-tu-kho/xem?ma=PN-3800)\nPOST http://shop.local:8080/quan-ly/don-mua/nhap-kho <- ma={mã}; so_phieu_giao; kho_nhap [KHO-HP/KHO-CT/KHO-DN/KHO-HCM/KHO-HN]; nhap_{mã}; ghi_chu; nhap_LED-{mã}   (form ở http://shop.local:8080/quan-ly/don-mua/xem?ma=DMH-6223)\nPOST http://shop.local:8080/quan-ly/don-mua/dong <- ma={mã}; ly_do_dong   (form ở http://shop.local:8080/quan-ly/don-mua/xem?ma=DMH-6223)\nPOST http://shop.local:8080/quan-ly/nha-cung-cap/tinh-trang <- ma={mã}; tinh_trang [Đã duyệt/Chờ thẩm định/Ngừng giao dịch]   (form ở http://shop.local:8080/quan-ly/nha-cung-cap/xem?ma=NCC-135)"
+}

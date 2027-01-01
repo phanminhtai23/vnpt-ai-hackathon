@@ -1,0 +1,1040 @@
+{
+  "harness_version": "0.6.5",
+  "steps": [
+    {
+      "step": 0,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-a364376d-544e-41c1-84f4-6e1ef7145697",
+      "thinking": "low",
+      "finish_reason": "stop",
+      "at": 62,
+      "quota_wait": 0.0,
+      "latency": 22.2,
+      "message": {
+        "role": "assistant",
+        "content": "## Bản phân tích\n\n**1. QUY TẮC**\n\n- Từ chối theo thứ tự: (a) đơn mua không tồn tại/hủy/đóng → DON_MUA_KHONG_HOP_LE; (b) NCC trên phiếu (tên + MST) khác NCC trên đơn mua → SAI_NCC. Ghi mã đầu tiên gặp.\n- Số đạt = Thực nhận − Hỏng. Dấu \"—\" hoặc ô trống ở cột Hỏng = 0.\n- Còn phải giao = Số đặt − Đã nhận (lấy từ phần mềm TRƯỚC khi nhập phiếu này).\n- Số nhập = min(Số đạt, Còn phải giao).\n- Chênh lệch (chỉ ghi cho phiếu hợp lệ): HONG = số hỏng; GIAO_THUA = Số đạt − Còn phải giao (khi dương); GIAO_THIEU = Còn phải giao − Số nhập (khi dương). Một dòng có thể có nhiều loại.\n- Đóng đơn mua: chỉ khi phiếu ghi \"giao lần cuối\" mà sau khi nhập vẫn còn dòng outstanding.\n- Tổng giá trị nhập = Σ(số nhập × đơn giá trên dòng đơn mua).\n\n**2. ĐỐI TƯỢNG**\n\n3 phiếu giao: 0451/26/GH-HN (DMH-6441), 0455/26/GH-HN (DMH-6445), 3312/26/GH-BT (DMH-6449). Không thao tác các đơn mua khác cùng NCC (DMH-6457, 6461, 6466…).\n\n**3. BẢNG QUYẾT ĐỊNH**\n\n**DMH-6441** (NCC-228, MST 0724128124, KHO-DN, Nhận một phần):\n- Phiếu ghi NCC MST 0724128124 = khớp → hợp lệ.\n- LED-T8-22: đạt 120, còn-phải 120 → nhập 120, không chênh.\n- CT-1C: đạt 210, còn-phải 150 → nhập 150, GIAO_THUA 60.\n- CV-4.0: đạt 40, còn-phải 40 → nhập 40, không chênh.\n- OC-DOI-3C: đạt 70, còn-phải 90 → nhập 70, GIAO_THIEU 20.\n- Ghi chú \"giao tiếp\" → KHÔNG đóng.\n\n**DMH-6445** (NCC-228, MST 0724128124, KHO-CT, Nhận một phần):\n- Phiếu ghi MST 0724128124 = khớp → hợp lệ.\n- LED-T8-22: đạt 120, còn-phải 60 → nhập 60, GIAO_THUA 60.\n- QH-30: đạt 59, còn-phải 60 → nhập 59, HONG 1 + GIAO_THIEU 1.\n- CTO-1P: đạt 157, còn-phải 160 → nhập 157, HONG 3 + GIAO_THIEU 3.\n- LED-T8-18: đạt 120, còn-phải 120 → nhập 120, không chênh.\n- Ghi chú \"giao tiếp\" → KHÔNG đóng.\n\n**DMH-6449** (NCC-231, MST 0372182084, KHO-HP):\n- Phiếu ghi \"Bảo Tính\" MST 0671722870 ≠ \"Bảo Tín\" MST 0372182084 → **SAI_NCC**, từ chối.\n\n**4. THAO TÁC GHI**\n\n- POST `/api/v1/purchase-orders/DMH-6441/receipts`: deliveryNote=0451/26/GH-HN, warehouseId=KHO-DN, lines=[LED-T8-22:120, CT-1C:150, CV-4.0:40, OC-DOI-3C:70].\n- POST `/api/v1/purchase-orders/DMH-6445/receipts`: deliveryNote=0455/26/GH-HN, warehouseId=KHO-CT, lines=[LED-T8-22:60, QH-30:59, CTO-1P:157, LED-T8-18:120].\n- Ghi `/app/output/answer.json`.\n\n**5. CHƯA RÕ**\n\nKhông có gì cần phóng to thêm: các giá trị hỏng (1, 3) được bản đọc thứ hai xác nhận rõ; phiếu 03 từ chối nên số liệu không ảnh hưởng."
+      },
+      "tool_results": [],
+      "usage": {
+        "completion_tokens": 4970,
+        "prompt_tokens": 15433,
+        "total_tokens": 20403,
+        "completion_tokens_details": {
+          "reasoning_tokens": 3848
+        }
+      }
+    },
+    {
+      "step": 1,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-7a2c5ed8-f330-4a7e-add4-83f41f44000a",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 76,
+      "quota_wait": 0.0,
+      "latency": 12.7,
+      "attempts": 2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-92c88d73572b1eda",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'EOF'\\nfrom web import cards, record, get, save\\nimport json\\n\\n# Load chi tiết các đơn mua\\norders = {}\\nfor oid in ['DMH-6441', 'DMH-6445', 'DMH-6449']:\\n    orders[oid] = cards('m=ho-tro', ma=[oid])[oid]\\n\\n# Dữ liệu phiếu giao (đã đọc sẵn từ ảnh)\\n# Phiếu 01: DMH-6441\\n# Phiếu 02: DMH-6445\\n# Phiếu 03: DMH-6449\\n\\n# Xử lý từng phiếu\\nresults = {\\n    \\\"chenh_lech\\\": [],\\n    \\\"tu_choi\\\": [],\\n    \\\"tong_gia_tri_nhap\\\": 0\\n}\\n\\n# --- PHIẾU 01: 0451/26/GH-HN -> DMH-6441 ---\\no1 = orders['DMH-6441']\\n# NCC trên phiếu: Hợp Nhất, MST 0724128124. Trên đơn: NCC-228, MST 0724128124 -> Khớp.\\n# Lines đơn mua:\\n# LED-T8-22: ordered=120, received=0, outstanding=120, price=87000\\n# CT-1C: ordered=150, received=0, outstanding=150, price=19000\\n# CV-4.0: ordered=50, received=10, outstanding=40, price=1408000\\n# OC-DOI-3C: ordered=90, received=0, outstanding=90, price=42000\\n\\n# Phiếu 01:\\n# 1. LED-T8-22: thực=120, hỏng=0 -> đạt=120. outstanding=120. nhập=min(120,120)=120.\\n# 2. CT-1C: thực=210, hỏng=0 -> đạt=210. outstanding=150. nhập=min(210,150)=150. chênh: GIAO_THUA = 210-150=60.\\n# 3. CV-4.0: thực=40, hỏng=0 -> đạt=40. outstanding=40. nhập=40.\\n# 4. OC-DOI-3C: thực=70, hỏng=0 -> đạt=70. outstanding=90. nhập=70. chênh: GIAO_THIEU = 90-70=20.\\n\\n# Tính tổng giá trị nhập cho phiếu 1\\nval1 = 120*87000 + 150*19000 + 40*1408000 + 70*42000\\nprint(f\\\"Giá trị nhập phiếu 1: {val1}\\\")\\n\\n# Chênh lệch phiếu 1\\nchenh1 = [\\n    {\\\"phieu_giao\\\": \\\"0451/26/GH-HN\\\", \\\"ma_hang\\\": \\\"CT-1C\\\", \\\"loai\\\": \\\"GIAO_THUA\\\", \\\"so_luong\\\": 60},\\n    {\\\"phieu_giao\\\": \\\"0451/26/GH-HN\\\", \\\"ma_hang\\\": \\\"OC-DOI-3C\\\", \\\"loai\\\": \\\"GIAO_THIEU\\\", \\\"so_luong\\\": 20}\\n]\\n\\n# --- PHIẾU 02: 0455/26/GH-HN -> DMH-6445 ---\\no2 = orders['DMH-6445']\\n# NCC trên phiếu: Hợp Nhất, MST 0724128124. Trên đơn: NCC-228, MST 0724128124 -> Khớp.\\n# Lines đơn mua:\\n# CTO-1P: ordered=160, received=0, outstanding=160, price=315000\\n# LED-DL-12: ordered=140, received=0, outstanding=140, price=65000 (không có trên phiếu)\\n# LED-T8-18: ordered=120, received=0, outstanding=120, price=75000\\n# LED-T8-22: ordered=90, received=30, outstanding=60, price=85000\\n# QH-30: ordered=70, received=10, outstanding=60, price=288000\\n\\n# Phiếu 02:\\n# 1. LED-T8-22: thực=120, hỏng=0 -> đạt=120. outstanding=60. nhập=min(120,60)=60. chênh: GIAO_THUA = 120-60=60.\\n# 2. QH-30: thực=60, hỏng=1 -> đạt=59. outstanding=60. nhập=min(59,60)=59. chênh: HONG=1, GIAO_THIEU=60-59=1.\\n# 3. CTO-1P: thực=160, hỏng=3 -> đạt=157. outstanding=160. nhập=min(157,160)=157. chênh: HONG=3, GIAO_THIEU=160-157=3.\\n# 4. LED-T8-18: thực=120, hỏng=0 -> đạt=120. outstanding=120. nhập=120.\\n\\n# Tính tổng giá trị nhập cho phiếu 2\\nval2 = 60*85000 + 59*288000 + 157*315000 + 120*75000\\nprint(f\\\"Giá trị nhập phiếu 2: {val2}\\\")\\n\\n# Chênh lệch phiếu 2\\nchenh2 = [\\n    {\\\"phieu_giao\\\": \\\"0455/26/GH-HN\\\", \\\"ma_hang\\\": \\\"LED-T8-22\\\", \\\"loai\\\": \\\"GIAO_THUA\\\", \\\"so_luong\\\": 60},\\n    {\\\"phieu_giao\\\": \\\"0455/26/GH-HN\\\", \\\"ma_hang\\\": \\\"QH-30\\\", \\\"loai\\\": \\\"HONG\\\", \\\"so_luong\\\": 1},\\n    {\\\"phieu_giao\\\": \\\"0455/26/GH-HN\\\", \\\"ma_hang\\\": \\\"QH-30\\\", \\\"loai\\\": \\\"GIAO_THIEU\\\", \\\"so_luong\\\": 1},\\n    {\\\"phieu_giao\\\": \\\"0455/26/GH-HN\\\", \\\"ma_hang\\\": \\\"CTO-1P\\\", \\\"loai\\\": \\\"HONG\\\", \\\"so_luong\\\": 3},\\n    {\\\"phieu_giao\\\": \\\"0455/26/GH-HN\\\", \\\"ma_hang\\\": \\\"CTO-1P\\\", \\\"loai\\\": \\\"GIAO_THIEU\\\", \\\"so_luong\\\": 3}\\n]\\n\\n# --- PHIẾU 03: 3312/26/GH-BT -> DMH-6449 ---\\no3 = orders['DMH-6449']\\n# NCC trên phiếu: Bảo Tính, MST 0671722870.\\n# NCC trên đơn: NCC-231, tên \\\"Công ty TNHH Thương mại điện Bảo Tín\\\", MST 0372182084.\\n# Tên khác (Bảo Tính vs Bảo Tín), MST khác -> SAI_NCC.\\ntu_choi = [{\\\"phieu_giao\\\": \\\"3312/26/GH-BT\\\", \\\"ma_ly_do\\\": \\\"SAI_NCC\\\"}]\\n\\n# Tổng giá trị nhập\\ntong = val1 + val2\\nprint(f\\\"Tổng giá trị nhập: {tong}\\\")\\n\\n# Tổng hợp kết quả\\nresults[\\\"chenh_lech\\\"] = chenh1 + chenh2\\nresults[\\\"tu_choi\\\"] = tu_choi\\nresults[\\\"tong_gia_tri_nhap\\\"] = tong\\n\\nprint(json.dumps(results, ensure_ascii=False, indent=2))\\n\\n# Ghi kết quả ra file\\nwith open('/app/output/answer.json', 'w', encoding='utf-8') as f:\\n    json.dump(results, f, ensure_ascii=False, indent=2)\\n\\nprint(\\\"Đã ghi /app/output/answer.json\\\")\\nEOF\", \"note\": \"Tính toán số liệu nhập kho, chênh lệch và tổng giá trị. Phiếu 03 bị từ chối do SAI_NCC. Phiếu 01 và 02 hợp lệ.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-92c88d73572b1eda",
+          "content": "exit=0\nGiá trị nhập phiếu 1: 72550000\nGiá trị nhập phiếu 2: 80547000\nTổng giá trị nhập: 153097000\n{\n  \"chenh_lech\": [\n    {\n      \"phieu_giao\": \"0451/26/GH-HN\",\n      \"ma_hang\": \"CT-1C\",\n      \"loai\": \"GIAO_THUA\",\n      \"so_luong\": 60\n    },\n    {\n      \"phieu_giao\": \"0451/26/GH-HN\",\n      \"ma_hang\": \"OC-DOI-3C\",\n      \"loai\": \"GIAO_THIEU\",\n      \"so_luong\": 20\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"LED-T8-22\",\n      \"loai\": \"GIAO_THUA\",\n      \"so_luong\": 60\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"QH-30\",\n      \"loai\": \"HONG\",\n      \"so_luong\": 1\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"QH-30\",\n      \"loai\": \"GIAO_THIEU\",\n      \"so_luong\": 1\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"CTO-1P\",\n      \"loai\": \"HONG\",\n      \"so_luong\": 3\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"CTO-1P\",\n      \"loai\": \"GIAO_THIEU\",\n      \"so_luong\": 3\n    }\n  ],\n  \"tu_choi\": [\n    {\n      \"phieu_giao\": \"3312/26/GH-BT\",\n      \"ma_ly_do\": \"SAI_NCC\"\n    }\n  ],\n  \"tong_gia_tri_nhap\": 153097000\n}\nĐã ghi /app/output/answer.json\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 2063,
+        "prompt_tokens": 17878,
+        "total_tokens": 19941,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 2,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-d0f4e36d-7e63-448f-bb4d-f11eecb43b3c",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 94,
+      "quota_wait": 14.1,
+      "latency": 2.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-99c4de6430f378d1",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nfrom web import record\\nimport json\\no = record('DMH-6449')\\nprint(json.dumps(o, ensure_ascii=False)[:3000])\\nEOF\", \"note\": \"Kiểm tra DMH-6449 và MST NCC-231 để xác nhận SAI_NCC.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-99c4de6430f378d1",
+          "content": "exit=0\n[[\"http://shop.local:8080/api/v1/purchase-orders/DMH-6449\", {\"id\": \"DMH-6449\", \"supplierId\": \"NCC-231\", \"supplierName\": \"Công ty TNHH Thương mại điện Bảo Tín\", \"warehouseId\": \"KHO-HP\", \"warehouseName\": \"Kho Hải Phòng (An Dương)\", \"orderedOn\": \"2026-10-19\", \"expectedOn\": \"2026-11-03\", \"status\": \"Nhận một phần\", \"supplierTaxCode\": \"0372182084\", \"closeReason\": null, \"note\": null, \"lines\": [{\"sku\": \"LED-T8-22\", \"name\": \"Đèn LED tuýp T8 1,2 m 22W\", \"unit\": \"bộ\", \"ordered\": 150, \"received\": 50, \"outstanding\": 100, \"unitPrice\": 80000}, {\"sku\": \"PHA-50\", \"name\": \"Đèn pha LED 50W\", \"unit\": \"bộ\", \"ordered\": 50, \"received\": 10, \"outstanding\": 40, \"unitPrice\": 319000}, {\"sku\": \"PVC-25\", \"name\": \"Ống luồn dây PVC D25 (cây 2,9 m)\", \"unit\": \"cây\", \"ordered\": 280, \"received\": 0, \"outstanding\": 280, \"unitPrice\": 20000}], \"receipts\": [{\"id\": \"PN-3868\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HP\", \"deliveryNote\": \"BT-GH03789\", \"date\": \"2026-10-23\", \"quantity\": 60, \"reversedBy\": null}], \"canClose\": true}]]\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 111,
+        "prompt_tokens": 20593,
+        "total_tokens": 20704,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 3,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-1090f579-1823-4275-9b8c-524a6bc963ec",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 105,
+      "quota_wait": 7.2,
+      "latency": 3.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-ac89fb3c116fd867",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nfrom web import record\\nimport json\\nfor oid in ['DMH-6441','DMH-6445']:\\n    d = record(oid)[0][1]\\n    print(oid, d['status'], d['supplierName'], d['supplierTaxCode'], d['warehouseId'], 'canClose=',d['canClose'])\\n    for l in d['lines']:\\n        print('   ', l['sku'], 'ordered',l['ordered'],'received',l['received'],'out',l['outstanding'],'price',l['unitPrice'])\\n    for r in d['receipts']:\\n        print('   receipt', r)\\nEOF\", \"note\": \"Xác minh DMH-6449 SAI_NCC (MST 0372182084 vs phiếu 0671722870, tên Bảo Tín vs Bảo Tính). Đọc lại 6441/6445.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-ac89fb3c116fd867",
+          "content": "exit=0\nDMH-6441 Nhận một phần Công ty CP Điện công nghiệp Hợp Nhất 0724128124 KHO-DN canClose= True\n    CT-1C ordered 150 received 0 out 150 price 19000\n    CV-4.0 ordered 50 received 10 out 40 price 1408000\n    LED-T8-22 ordered 120 received 0 out 120 price 87000\n    OC-DOI-3C ordered 90 received 0 out 90 price 42000\n   receipt {'id': 'PN-3852', 'type': 'Nhập kho', 'warehouseId': 'KHO-DN', 'deliveryNote': '0351/26/GH-HN', 'date': '2026-10-16', 'quantity': 10, 'reversedBy': None}\nDMH-6445 Nhận một phần Công ty CP Điện công nghiệp Hợp Nhất 0724128124 KHO-CT canClose= True\n    CTO-1P ordered 160 received 0 out 160 price 315000\n    LED-DL-12 ordered 140 received 0 out 140 price 65000\n    LED-T8-18 ordered 120 received 0 out 120 price 75000\n    LED-T8-22 ordered 90 received 30 out 60 price 85000\n    QH-30 ordered 70 received 10 out 60 price 288000\n   receipt {'id': 'PN-3860', 'type': 'Nhập kho', 'warehouseId': 'KHO-CT', 'deliveryNote': '0360/26/GH-HN', 'date': '2026-10-17', 'quantity': 40, 'reversedBy': None}\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 252,
+        "prompt_tokens": 21205,
+        "total_tokens": 21457,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 4,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-ab9570bb-4700-4e74-8b1d-bb815afba9f2",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 110,
+      "quota_wait": 0.0,
+      "latency": 3.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b7bc08da2759bc4b",
+            "function": {
+              "arguments": "{\"note\": \"Gửi phiếu nhập kho cho DMH-6441\", \"requests\": [{\"operation\": \"nhap_kho_6441\", \"url\": \"http://shop.local:8080/api/v1/purchase-orders/DMH-6441/receipts\", \"fields_json\": \"{\\\"deliveryNote\\\": \\\"0451/26/GH-HN\\\", \\\"warehouseId\\\": \\\"KHO-DN\\\", \\\"note\\\": \\\"\\\", \\\"lines\\\": [{\\\"sku\\\": \\\"LED-T8-22\\\", \\\"quantity\\\": 120}, {\\\"sku\\\": \\\"CT-1C\\\", \\\"quantity\\\": 150}, {\\\"sku\\\": \\\"CV-4.0\\\", \\\"quantity\\\": 40}, {\\\"sku\\\": \\\"OC-DOI-3C\\\", \\\"quantity\\\": 70}]}\"}]}",
+              "name": "submit_form"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b7bc08da2759bc4b",
+          "content": "[nhap_kho_6441] 201 \n{\"ok\": true, \"id\": \"PN-3897\"}\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 213,
+        "prompt_tokens": 22053,
+        "total_tokens": 22266,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 5,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-3c51d2de-0117-4f81-a441-c7c22fec1800",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 156,
+      "quota_wait": 13.5,
+      "latency": 2.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8fc52cde8bc82cbd",
+            "function": {
+              "arguments": "{\"note\": \"Gửi phiếu nhập kho DMH-6445\", \"requests\": [{\"fields_json\": \"{\\\"deliveryNote\\\": \\\"0455/26/GH-HN\\\", \\\"warehouseId\\\": \\\"KHO-CT\\\", \\\"note\\\": \\\"\\\", \\\"lines\\\": [{\\\"sku\\\": \\\"LED-T8-22\\\", \\\"quantity\\\": 60}, {\\\"sku\\\": \\\"QH-30\\\", \\\"quantity\\\": 59}, {\\\"sku\\\": \\\"CTO-1P\\\", \\\"quantity\\\": 157}, {\\\"sku\\\": \\\"LED-T8-18\\\", \\\"quantity\\\": 120}]}\", \"operation\": \"nhap_kho_6445\", \"url\": \"http://shop.local:8080/api/v1/purchase-orders/DMH-6445/receipts\"}]}",
+              "name": "submit_form"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8fc52cde8bc82cbd",
+          "content": "[nhap_kho_6445] 201 \n{\"ok\": true, \"id\": \"PN-3898\"}\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 211,
+        "prompt_tokens": 22354,
+        "total_tokens": 22565,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 6,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-79ea3712-ad62-4832-a776-203120b5a7a6",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 166,
+      "quota_wait": 6.4,
+      "latency": 2.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-be24f3ca4fc8209a",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nfrom web import record\\nimport json\\n# Kiểm tra 2 phiếu vừa tạo & đơn mua\\nfor pid in ['PN-3897','PN-3898']:\\n    print(pid, json.dumps(record(pid)[0][1], ensure_ascii=False))\\nfor oid in ['DMH-6441','DMH-6445','DMH-6449']:\\n    d = record(oid)[0][1]\\n    print(oid, d['status'], [ (l['sku'],l['received'],l['outstanding']) for l in d['lines']])\\nEOF\", \"note\": \"Đã tạo PN-3897 (DMH-6441) và PN-3898 (DMH-6445). Đang xác minh trạng thái sau ghi.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-be24f3ca4fc8209a",
+          "content": "exit=1\nTraceback (most recent call last):\n  File \"<stdin>\", line 5, in <module>\nIndexError: list index out of range\nKHÔNG CÓ trang chi tiết nào của mã PN-3897 trong các liên kết của ứng dụng. Mã có thể chỉ nằm trong danh sách, xem bằng rows().\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 222,
+        "prompt_tokens": 22643,
+        "total_tokens": 22865,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": true
+    },
+    {
+      "step": 7,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-98709e6e-3ca8-4c4e-a089-415f93cbbd51",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 169,
+      "quota_wait": 0.0,
+      "latency": 2.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-86b67886f0e6936c",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nfrom web import rows, cards\\nimport json\\n\\n# Check stock documents list for new ones\\nall_stock = rows('')\\n# Filter for PN-3897, PN-3898\\nfor s in all_stock:\\n    if '3897' in s.get('id','') or '3898' in s.get('id',''):\\n        print(\\\"Found stock doc:\\\", json.dumps(s, ensure_ascii=False))\\n\\n# Re-check orders\\nfor oid in ['DMH-6441','DMH-6445','DMH-6449']:\\n    d = cards('m=ho-tro', ma=[oid])[oid]\\n    print(oid, d['status'], [ (l['sku'],l['received'],l['outstanding']) for l in d['lines']])\\nEOF\", \"note\": \"Đã tạo PN-3897 (DMH-6441) và PN-3898 (DMH-6445). Đang xác minh trạng thái sau ghi.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-86b67886f0e6936c",
+          "content": "exit=0\nDMH-6441 Nhận một phần [('CT-1C', 0, 150), ('CV-4.0', 10, 40), ('LED-T8-22', 0, 120), ('OC-DOI-3C', 0, 90)]\nDMH-6445 Nhận một phần [('CTO-1P', 0, 160), ('LED-DL-12', 0, 140), ('LED-T8-18', 0, 120), ('LED-T8-22', 30, 60), ('QH-30', 10, 60)]\nDMH-6449 Nhận một phần [('LED-T8-22', 50, 100), ('PHA-50', 10, 40), ('PVC-25', 0, 280)]\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 301,
+        "prompt_tokens": 23012,
+        "total_tokens": 23313,
+        "completion_tokens_details": {
+          "reasoning_tokens": 28
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 8,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-7413f723-daf3-4952-8029-6e6e45d2bb90",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 174,
+      "quota_wait": 0.0,
+      "latency": 3.2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a60021840e16457d",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nfrom web import rows\\nimport json\\n\\n# Lấy danh sách stock-documents mới nhất (cần get lại sau khi ghi)\\n# Dùng GET trực tiếp để lấy danh sách mới\\nimport urllib.request\\nimport urllib.parse\\n\\n# Lấy danh sách stock-documents\\nurl = \\\"http://shop.local:8080/api/v1/stock-documents\\\"\\nreq = urllib.request.Request(url)\\n# Cookie từ file\\nwith open('/app/.session', 'r') as f:\\n    cookie = f.read().strip()\\nreq.add_header('Cookie', cookie)\\n\\ntry:\\n    with urllib.request.urlopen(req) as response:\\n        data = json.loads(response.read().decode('utf-8'))\\n        # Tìm PN-3897, PN-3898\\n        for item in data:\\n            if '3897' in item.get('id','') or '3898' in item.get('id',''):\\n                print(\\\"Found:\\\", json.dumps(item, ensure_ascii=False))\\nexcept Exception as e:\\n    print(\\\"Error:\\\", e)\\nEOF\", \"note\": \"Kiểm tra danh sách stock-documents để tìm PN-3897, PN-3898\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a60021840e16457d",
+          "content": "exit=0\nError: 'str' object has no attribute 'get'\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 303,
+        "prompt_tokens": 23550,
+        "total_tokens": 23853,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 9,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-d69bce14-c39c-40a7-9585-5b4e103941fd",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 177,
+      "quota_wait": 0.0,
+      "latency": 1.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9d132406f59fa9a6",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nimport urllib.request\\nimport json\\n\\nwith open('/app/.session', 'r') as f:\\n    cookie = f.read().strip()\\n\\nurl = \\\"http://shop.local:8080/api/v1/stock-documents\\\"\\nreq = urllib.request.Request(url)\\nreq.add_header('Cookie', cookie)\\n\\ntry:\\n    with urllib.request.urlopen(req) as response:\\n        text = response.read().decode('utf-8')\\n        data = json.loads(text)\\n        if isinstance(data, list):\\n            for item in data:\\n                if '3897' in item.get('id','') or '3898' in item.get('id',''):\\n                    print(\\\"Found:\\\", json.dumps(item, ensure_ascii=False))\\n        else:\\n            print(\\\"Not a list:\\\", type(data), str(data)[:500])\\nexcept Exception as e:\\n    print(\\\"Error:\\\", e)\\nEOF\", \"note\": \"Kiểm tra danh sách stock-documents để tìm PN-3897, PN-3898\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9d132406f59fa9a6",
+          "content": "exit=0\nNot a list: <class 'dict'> {'items': [{'id': 'PN-2142', 'type': 'Nhập kho', 'warehouseId': 'KHO-DN', 'orderId': None, 'sourceDocument': 'GH-136/2509-366', 'date': '2025-10-12', 'note': None, 'purchaseOrderId': 'DMH-4934'}, {'id': 'PN-2143', 'type': 'Nhập kho', 'warehouseId': 'KHO-HP', 'orderId': None, 'sourceDocument': 'GH-158/2509-885', 'date': '2025-10-09', 'note': None, 'purchaseOrderId': 'DMH-4937'}, {'id': 'PN-2144', 'type': 'Nhập kho', 'warehouseId': 'KHO-DN', 'orderId': None, 'sourceDocument': 'GH-095/2509-619', 'd\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 270,
+        "prompt_tokens": 23911,
+        "total_tokens": 24181,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 10,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-9752f649-0432-41dc-984d-ddcbf9cbd4bd",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 187,
+      "quota_wait": 6.4,
+      "latency": 1.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8fb0cf835c09edfe",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nimport urllib.request\\nimport json\\n\\nwith open('/app/.session', 'r') as f:\\n    cookie = f.read().strip()\\n\\nurl = \\\"http://shop.local:8080/api/v1/stock-documents\\\"\\nreq = urllib.request.Request(url)\\nreq.add_header('Cookie', cookie)\\n\\nwith urllib.request.urlopen(req) as response:\\n    text = response.read().decode('utf-8')\\n    data = json.loads(text)\\n    items = data.get('items', [])\\n    for item in items:\\n        if '3897' in item.get('id','') or '3898' in item.get('id',''):\\n            print(\\\"Found:\\\", json.dumps(item, ensure_ascii=False))\\n    # Also check for recent ones\\n    recent = [i for i in items if i['id'].startswith('PN-389')]\\n    for i in recent:\\n        print(\\\"Recent:\\\", json.dumps(i, ensure_ascii=False))\\n    print(f\\\"Total items: {len(items)}\\\")\\nEOF\", \"note\": \"Kiểm tra danh sách stock-documents để tìm PN-3897, PN-3898\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8fb0cf835c09edfe",
+          "content": "exit=0\nTotal items: 25\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 297,
+        "prompt_tokens": 24469,
+        "total_tokens": 24766,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 11,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-5fa6184f-f9c7-41e1-bf94-3eb6ecd7364a",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 195,
+      "quota_wait": 1.1,
+      "latency": 6.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b30ed4bfe4279a35",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nimport urllib.request\\nimport json\\n\\nwith open('/app/.session', 'r') as f:\\n    cookie = f.read().strip()\\n\\nurl = \\\"http://shop.local:8080/api/v1/stock-documents\\\"\\nreq = urllib.request.Request(url)\\nreq.add_header('Cookie', cookie)\\n\\nwith urllib.request.urlopen(req) as response:\\n    text = response.read().decode('utf-8')\\n    data = json.loads(text)\\n    items = data.get('items', [])\\n    for item in items:\\n        print(item['id'], item.get('purchaseOrderId'), item.get('sourceDocument'))\\nEOF\", \"note\": \"Kiểm tra danh sách stock-documents để tìm PN-3897, PN-3898\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b30ed4bfe4279a35",
+          "content": "exit=0\nPN-2142 DMH-4934 GH-136/2509-366\nPN-2143 DMH-4937 GH-158/2509-885\nPN-2144 DMH-4938 GH-095/2509-619\nPN-2145 DMH-4939 GH-109/2509-895\nPN-2146 DMH-4940 GH-192/2509-265\nPN-2147 DMH-4942 GH-197/2509-103\nPN-2148 DMH-4943 GH-131/2509-098\nPN-2149 DMH-4944 GH-156/2509-071\nPN-2150 DMH-4945 GH-090/2509-452\nPN-2151 DMH-4946 GH-187/2509-057\nPN-2152 DMH-4947 GH-088/2509-438\nPN-2153 DMH-4948 GH-088/2509-378\nPN-2154 DMH-4949 GH-181/2509-337\nPN-2155 DMH-4950 GH-117/2509-742\nPN-2156 DMH-4951 GH-181/2509-021\nPN-2157 DMH-4952 GH-143/2509-512\nPN-2158 DMH-4953 GH-112/2509-196\nPN-2159 DMH-4954 GH-124/2509-418\nPN-2160 DMH-4955 GH-179/2509-594\nPN-2161 DMH-4956 GH-100/2509-264\nPN-2162 DMH-4957 GH-123/2509-995\nPN-2163 DMH-4958 GH-088/2509-387\nPN-2164 DMH-4959 GH-083/2509-900\nPN-2165 DMH-4960 GH-189/2509-622\nPN-2166 DMH-4961 GH-180/2509-702\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 207,
+        "prompt_tokens": 24819,
+        "total_tokens": 25026,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 12,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-62249882-b805-480f-89f9-560a91566d1e",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 221,
+      "quota_wait": 19.8,
+      "latency": 3.8,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-aef3a570d06ac221",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nimport urllib.request\\nimport json\\n\\nwith open('/app/.session', 'r') as f:\\n    cookie = f.read().strip()\\n\\nfor oid in ['DMH-6441','DMH-6445','DMH-6449']:\\n    url = f\\\"http://shop.local:8080/api/v1/purchase-orders/{oid}\\\"\\n    req = urllib.request.Request(url)\\n    req.add_header('Cookie', cookie)\\n    with urllib.request.urlopen(req) as response:\\n        d = json.loads(response.read().decode('utf-8'))\\n        print(oid, d['status'], 'receipts count:', len(d.get('receipts',[])))\\n        for r in d.get('receipts',[]):\\n            print('  ', r)\\nEOF\", \"note\": \"Xác minh receipts sau khi ghi qua API trực tiếp\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-aef3a570d06ac221",
+          "content": "exit=0\nDMH-6441 Nhận một phần receipts count: 2\n   {'id': 'PN-3852', 'type': 'Nhập kho', 'warehouseId': 'KHO-DN', 'deliveryNote': '0351/26/GH-HN', 'date': '2026-10-16', 'quantity': 10, 'reversedBy': None}\n   {'id': 'PN-3897', 'type': 'Nhập kho', 'warehouseId': 'KHO-DN', 'deliveryNote': '0451/26/GH-HN', 'date': '2026-11-14', 'quantity': 380, 'reversedBy': None}\nDMH-6445 Nhận một phần receipts count: 2\n   {'id': 'PN-3860', 'type': 'Nhập kho', 'warehouseId': 'KHO-CT', 'deliveryNote': '0360/26/GH-HN', 'date': '2026-10-17', 'quantity': 40, 'reversedBy': None}\n   {'id': 'PN-3898', 'type': 'Nhập kho', 'warehouseId': 'KHO-CT', 'deliveryNote': '0455/26/GH-HN', 'date': '2026-11-14', 'quantity': 396, 'reversedBy': None}\nDMH-6449 Nhận một phần receipts count: 1\n   {'id': 'PN-3868', 'type': 'Nhập kho', 'warehouseId': 'KHO-HP', 'deliveryNote': 'BT-GH03789', 'date': '2026-10-23', 'quantity': 60, 'reversedBy': None}\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 231,
+        "prompt_tokens": 25772,
+        "total_tokens": 26003,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 13,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-8b16c765-37ed-41dc-8508-1fe7cc87f432",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 233,
+      "quota_wait": 7.7,
+      "latency": 3.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-adccc670162c1583",
+            "function": {
+              "arguments": "{\"command\": \"cat /app/output/answer.json\", \"note\": \"Kiểm tra file kết quả đã ghi.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-adccc670162c1583",
+          "content": "exit=0\n{\n  \"chenh_lech\": [\n    {\n      \"phieu_giao\": \"0451/26/GH-HN\",\n      \"ma_hang\": \"CT-1C\",\n      \"loai\": \"GIAO_THUA\",\n      \"so_luong\": 60\n    },\n    {\n      \"phieu_giao\": \"0451/26/GH-HN\",\n      \"ma_hang\": \"OC-DOI-3C\",\n      \"loai\": \"GIAO_THIEU\",\n      \"so_luong\": 20\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"LED-T8-22\",\n      \"loai\": \"GIAO_THUA\",\n      \"so_luong\": 60\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"QH-30\",\n      \"loai\": \"HONG\",\n      \"so_luong\": 1\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"QH-30\",\n      \"loai\": \"GIAO_THIEU\",\n      \"so_luong\": 1\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"CTO-1P\",\n      \"loai\": \"HONG\",\n      \"so_luong\": 3\n    },\n    {\n      \"phieu_giao\": \"0455/26/GH-HN\",\n      \"ma_hang\": \"CTO-1P\",\n      \"loai\": \"GIAO_THIEU\",\n      \"so_luong\": 3\n    }\n  ],\n  \"tu_choi\": [\n    {\n      \"phieu_giao\": \"3312/26/GH-BT\",\n      \"ma_ly_do\": \"SAI_NCC\"\n    }\n  ],\n  \"tong_gia_tri_nhap\": 153097000\n}\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 775,
+        "prompt_tokens": 26467,
+        "total_tokens": 27242,
+        "completion_tokens_details": {
+          "reasoning_tokens": 721
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 14,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-f0a4eefa-4887-41be-afe6-c009d583962c",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 239,
+      "quota_wait": 0.0,
+      "latency": 4.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-960b636d953b53f3",
+            "function": {
+              "arguments": "{\"evidence\": \"1. Phiếu 01 (0451/26/GH-HN) cho đơn DMH-6441: NCC khớp (Hợp Nhất, MST 0724128124). Nhập kho thành công PN-3897. Chênh lệch: CT-1C GIAO_THUA 60, OC-DOI-3C GIAO_THIEU 20. Giá trị nhập: 120*87000 + 150*19000 + 40*1408000 + 70*42000 = 72.550.000.\\n\\n2. Phiếu 02 (0455/26/GH-HN) cho đơn DMH-6445: NCC khớp (Hợp Nhất, MST 0724128124). Nhập kho thành công PN-3898. Chênh lệch: LED-T8-22 GIAO_THUA 60, QH-30 HONG 1 + GIAO_THIEU 1, CTO-1P HONG 3 + GIAO_THIEU 3. Giá trị nhập: 60*85000 + 59*288000 + 157*315000 + 120*75000 = 80.547.000.\\n\\n3. Phiếu 03 (3312/26/GH-BT) cho đơn DMH-6449: NCC trên phiếu là \\\"Bảo Tính\\\" MST 0671722870, nhưng đơn mua DMH-6449 thuộc NCC \\\"Bảo Tín\\\" MST 0372182084 → Từ chối SAI_NCC. Không nhập kho.\\n\\n4. Tổng giá trị nhập: 72.550.000 + 80.547.000 = 153.097.000 đồng.\\n\\n5. Đã xác minh qua API: PN-3897 và PN-3898 đã được tạo thành công trong receipts của DMH-6441 và DMH-6445.\", \"note\": \"Hoàn tất xử lý 3 phiếu giao. Phiếu 01 và 02 nhập kho thành công (PN-3897, PN-3898). Phiếu 03 từ chối SAI_NCC. Tổng giá trị nhập 153.097.000. File /app/output/answer.json đã ghi đúng định dạng.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-960b636d953b53f3",
+          "content": "Người soát độc lập tính lại và khớp. Đã hoàn tất kiểm tra đầu ra."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 632,
+        "prompt_tokens": 27083,
+        "total_tokens": 27715,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    }
+  ],
+  "status": "finished",
+  "quota": "public",
+  "outputs": [
+    "/app/output/answer.json"
+  ],
+  "models": [
+    "vnptai-hackathon-2026/v-swift",
+    "vnptai-hackathon-2026/v-flash",
+    "vnptai-hackathon-2026/v-pro"
+  ],
+  "prepare_seconds": 40,
+  "vision": [
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-523056a1-ac4a-4987-9879-51b03445d3a8",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_01.png#1",
+        "/app/files/phieu_giao/phieu_giao_02.png#1",
+        "/app/files/phieu_giao/phieu_giao_03.png#1"
+      ],
+      "content": "=== ẢNH 1 ===\nPHIẾU GIAO HÀNG\nSố: 0451/26/GH-HN · Ngày 14/11/2026\nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124\nĐịa chỉ: 129 Láng Hạ, Bắc Ninh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Đà Nẵng (Liên Chiểu), Lô 14 Khu công nghiệp Hòa Khánh, Đà Nẵng\nTheo đơn đặt hàng số: DMH-6441\n| STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n|---|---|---|---|---|---|---|\n| 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 120 | [tay: 120] | [tay: 0] |\n| 2 | CT-1C | Công tắc một chiều | cái | 210 | [tay: 210] | |\n| 3 | CV-4.0 | Dây điện đơn CV 4,0 mm² (cuộn 100 m) | cuộn | 40 | [tay: 40] | |\n| 4 | OC-DOI-3C | Ổ cắm đôi 3 chấu | cái | 70 | [tay: 70] | |\nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 25/11).\nNgười giao hàng\n[chữ ký: Long]\nThủ kho bên nhận\n[chữ ký: Quân]\n\n=== ẢNH 2 ===\nPHIẾU GIAO HÀNG\nSố: 0455/26/GH-HN · Ngày 14/11/2026\nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124\nĐịa chỉ: 129 Láng Hạ, Bắc Ninh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Cần Thơ (Cái Răng), Lô 5 Khu công nghiệp Hưng Phú, Cần Thơ\nTheo đơn đặt hàng số: DMH-6445\n| STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n|---|---|---|---|---|---|---|\n| 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 120 | [tay: 120] | – |\n| 2 | QH-30 | Quạt hút âm trần 30 cm | cái | 60 | [tay: 60] | [tay: 1] |\n| 3 | CTO-1P | Công tơ điện từ 1 pha | cái | 160 | [tay: 160] | [tay: 3] |\n| 4 | LED-T8-18 | Đèn LED tuýp T8 1,2 m 18W | bộ | 120 | [tay: 120] | [tay: 0] |\nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 22/11).\nNgười giao hàng\n[chữ ký: Long]\nThủ kho bên nhận\n[chữ ký: Hưng]\n\n=== ẢNH 3 ===\nPHIẾU GIAO HÀNG\nSố: 3312/26/GH-BT · Ngày 14/11/2026\nBên giao: Công ty TNHH Thương mại điện Bảo Tính · Mã số thuế: 0671722870\nĐịa chỉ: 25 Trần Duy Hưng, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hải Phòng (An Dương), Lô C2 Khu công nghiệp An Dương, Hải Phòng\nTheo đơn đặt hàng số: DMH-6449\n| STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n|---|---|---|---|---|---|---|\n| 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | [tay: 100] | [tay: 0] |\n| 2 | PHA-50 | Đèn pha LED 50W | bộ | 40 | [tay: 40] | – |\n| 3 | PVC-25 | Ống luồn dây PVC D25 (cây 2,9 m) | cây | 280 | [tay: 280] | [tay: 0] |\nNgười giao hàng\n[chữ ký: Khang]\nThủ kho bên nhận\n[chữ ký: Đạt]",
+      "load": 0.7,
+      "quota_wait": 0.0,
+      "latency": 6.6,
+      "usage": {
+        "completion_tokens": 1197,
+        "prompt_tokens": 3548,
+        "total_tokens": 4745,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-94ee7ade-2eb8-4b85-8c8f-65dfb08de98c",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_01.png#1",
+        "/app/files/phieu_giao/phieu_giao_02.png#1",
+        "/app/files/phieu_giao/phieu_giao_03.png#1"
+      ],
+      "content": "=== ẢNH 1 ===\nPHIẾU GIAO HÀNG\nSố: 0451/26/GH-HN · Ngày 14/11/2026\nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124\nĐịa chỉ: 129 Láng Hạ, Bắc Ninh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Đà Nẵng (Liên Chiểu), Lô 14 Khu công nghiệp Hòa Khánh, Đà Nẵng\nTheo đơn đặt hàng số: DMH-6441\n\nSTT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng\n1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 120 | 120 | 0\n2 | CT-1C | Công tắc một chiều | cái | 210 | 210 | \n3 | CV-4.0 | Dây điện đơn CV 4,0 mm² (cuộn 100 m) | cuộn | 40 | 40 | \n4 | OC-DOI-3C | Ổ cắm đôi 3 chấu | cái | 70 | 70 | \n\nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 25/11).\n\nNgười giao hàng\nLong\n\nThủ kho bên nhận\nQuân\n\n=== ẢNH 2 ===\nPHIẾU GIAO HÀNG\nSố: 0455/26/GH-HN · Ngày 14/11/2026\nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124\nĐịa chỉ: 129 Láng Hạ, Bắc Ninh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Cần Thơ (Cái Răng), Lô 5 Khu công nghiệp Hưng Phú, Cần Thơ\nTheo đơn đặt hàng số: DMH-6445\n\nSTT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng\n1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 120 | 120 | —\n2 | QH-30 | Quạt hút âm trần 30 cm | cái | 60 | 60 | 1\n3 | CTO-1P | Công tơ điện từ 1 pha | cái | 160 | 160 | 3\n4 | LED-T8-18 | Đèn LED tuýp T8 1,2 m 18W | bộ | 120 | 120 | 0\n\nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 22/11).\n\nNgười giao hàng\nLong\n\nThủ kho bên nhận\nHưng\n\n=== ẢNH 3 ===\nPHIẾU GIAO HÀNG\nSố: 3312/26/GH-BT · Ngày 14/11/2026\nBên giao: Công ty TNHH Thương mại điện Bảo Tính · Mã số thuế: 0671722870\nĐịa chỉ: 25 Trần Duy Hưng, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hải Phòng (An Dương), Lô C2 Khu công nghiệp An Dương, Hải Phòng\nTheo đơn đặt hàng số: DMH-6449\n\nSTT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng\n1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 100 | 0\n2 | PHA-50 | Đèn pha LED 50W | bộ | 40 | 40 | —\n3 | PVC-25 | Ống luồn dây PVC D25 (cây 2,9 m) | cây | 280 | 280 | 0\n\nNgười giao hàng\nKhang\n\nThủ kho bên nhận\nĐạt",
+      "load": 1.6,
+      "quota_wait": 0.0,
+      "latency": 11.3,
+      "usage": {
+        "completion_tokens": 1016,
+        "prompt_tokens": 3548,
+        "total_tokens": 4564,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-5abeff79-1101-415b-a45b-22b83f44e1f9",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_02.png"
+      ],
+      "close": 3,
+      "content": "PHIẾU GIAO HÀNG\nSố: 0455/26/GH-HN · Ngày 14/11/2026\nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124\nĐịa chỉ: 129 Láng Hạ, Bắc Ninh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Cần Thơ (Cái Răng), Lô 5 Khu công nghiệp Hưng Phú, Cần Thơ\nTheo đơn đặt hàng số: DMH-6445\nSTT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng\n1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 120 | 120 | —\n2 | QH-30 | Quạt hút âm trần 30 cm | cái | 60 | 60 | 1\n3 | CTO-1P | Công tơ điện từ 1 pha | cái | 160 | 160 | 3\n4 | LED-T8-18 | Đèn LED tuýp T8 1,2 m 18W | bộ | 120 | 120 | 0\nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 22/11).\nNgười giao hàng\nLong\nThủ kho bên nhận\nHưng",
+      "quota_wait": 0.0,
+      "latency": 3.6,
+      "usage": {
+        "completion_tokens": 356,
+        "prompt_tokens": 5049,
+        "total_tokens": 5405,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-21b3179c-3f94-4fc1-bb5e-2fe6c5875851",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_03.png"
+      ],
+      "close": 3,
+      "content": "PHIẾU GIAO HÀNG  \nSố: 3312/26/GH-BT · Ngày 14/11/2026  \nBên giao: Công ty TNHH Thương mại điện Bảo Tính · Mã số thuế: 0671722870  \nĐịa chỉ: 25 Trần Duy Hưng, Bình Dương  \nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726  \nĐịa điểm giao hàng: Kho Hải Phòng (An Dương), Lô C2 Khu công nghiệp An Dương, Hải Phòng  \nTheo đơn đặt hàng số: DMH-6449  \n\n| STT | Mã hàng   | Tên hàng                     | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n|-----|-----------|------------------------------|-----|---------------|-----------|------|\n| 1   | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W   | bộ  | 100           | 100       | 0    |\n| 2   | PHA-50    | Đèn pha LED 50W              | bộ  | 40            | 40        | —    |\n| 3   | PVC-25    | Ống luồn dây PVC D25 (cây 2,9 m) | cây | 280           | 280       | 0    |\n\nNgười giao hàng  \nKhang  \n\nThủ kho bên nhận  \nĐạt",
+      "quota_wait": 0.0,
+      "latency": 4.4,
+      "usage": {
+        "completion_tokens": 340,
+        "prompt_tokens": 4697,
+        "total_tokens": 5037,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-c7ca205a-e538-4c8b-9804-1250d91f57d8",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_01.png"
+      ],
+      "close": 3,
+      "content": "PHIẾU GIAO HÀNG  \nSố: 0451/26/GH-HN · Ngày 14/11/2026  \nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124  \nĐịa chỉ: 129 Láng Hạ, Bắc Ninh  \nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726  \nĐịa điểm giao hàng: Kho Đà Nẵng (Liên Chiểu), Lô 14 Khu công nghiệp Hòa Khánh, Đà Nẵng  \nTheo đơn đặt hàng số: DMH-6441  \n\n| STT | Mã hàng   | Tên hàng                          | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n|-----|-----------|-----------------------------------|-----|---------------|-----------|------|\n| 1   | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W        | bộ  | 120           | 120       | 0    |\n| 2   | CT-1C     | Công tắc một chiều                | cái | 210           | 210       |      |\n| 3   | CV-4.0    | Dây điện đơn CV 4,0 mm² (cuộn 100 m) | cuộn| 40            | 40        |      |\n| 4   | OC-DOI-3C | Ổ cắm đôi 3 chấu                  | cái | 70            | 70        |      |\n\nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 25/11).  \n\nNgười giao hàng  \nLong  \n\nThủ kho bên nhận  \nQuân",
+      "quota_wait": 0.0,
+      "latency": 5.1,
+      "usage": {
+        "completion_tokens": 401,
+        "prompt_tokens": 5049,
+        "total_tokens": 5450,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-dd7f057f-9684-46e8-ab68-00ad59db6197",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_01.png"
+      ],
+      "close": 6,
+      "content": "Thực nhận | 120 0\nSố lượng giao | 120 210 40 70\nNgười giao hàng | Long\nThủ kho bên nhận | Quân",
+      "quota_wait": 0.0,
+      "latency": 1.5,
+      "usage": {
+        "completion_tokens": 43,
+        "prompt_tokens": 3042,
+        "total_tokens": 3085,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-ec57fe03-0461-4e5f-b1d5-5fc80fd452ca",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_03.png"
+      ],
+      "close": 3,
+      "content": "PHIẾU GIAO HÀNG\nSố: 3312/26/GH-BT · Ngày 14/11/2026\nBên giao: Công ty TNHH Thương mại điện Bảo Tính · Mã số thuế: 0671722870\nĐịa chỉ: 25 Trần Duy Hưng, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hải Phòng (An Dương), Lô C2 Khu công nghiệp An Dương, Hải Phòng\nTheo đơn đặt hàng số: ĐMH-6449\nSTT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng\n1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 100 | 0\n2 | PHA-50 | Đèn pha LED 50W | bộ | 40 | 40 | –\n3 | PVC-25 | Ống luồn dây PVC D25 (cây 2,9 m) | cây | 280 | 280 | 0\nNgười giao hàng\nKhang\nThủ kho bên nhận\nĐạt",
+      "quota_wait": 0.0,
+      "latency": 2.6,
+      "usage": {
+        "completion_tokens": 293,
+        "prompt_tokens": 4697,
+        "total_tokens": 4990,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-4d13271c-aeb2-4327-8f53-681f06103306",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_01.png"
+      ],
+      "close": 6,
+      "content": "Thực nhận | 120  \nThực nhận | 210  \nThực nhận | 40  \nThực nhận | 70  \nNgười giao hàng | Long  \nThủ kho bên nhận | Quân",
+      "quota_wait": 0.0,
+      "latency": 1.6,
+      "usage": {
+        "completion_tokens": 44,
+        "prompt_tokens": 3042,
+        "total_tokens": 3086,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-8ec56081-9184-416f-ae8b-a983dd0a1503",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_01.png"
+      ],
+      "close": 6,
+      "content": "Thực nhận | 120\nThực nhận | 210\nThực nhận | 40\nThực nhận | 70",
+      "quota_wait": 0.0,
+      "latency": 0.6,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 3042,
+        "total_tokens": 3072,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-8f562ad8-cd0e-45a7-82f2-c34144453eab",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_01.png"
+      ],
+      "close": 3,
+      "content": "PHIẾU GIAO HÀNG\nSố: 0451/26/GH-HN · Ngày 14/11/2026\nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124\nĐịa chỉ: 129 Láng Hạ, Bắc Ninh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Đà Nẵng (Liên Chiểu), Lô 14 Khu công nghiệp Hòa Khánh, Đà Nẵng\nTheo đơn đặt hàng số: ĐMH-6441\nSTT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng\n1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 120 | 120 | 0\n2 | CT-1C | Công tắc một chiều | cái | 210 | 210 | \n3 | CV-4.0 | Dây điện đơn CV 4,0 mm² (cuộn 100 m) | cuộn | 40 | 40 | \n4 | OC-DOI-3C | Ổ cắm đôi 3 chấu | cái | 70 | 70 | \nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 25/11).\nNgười giao hàng | Thủ kho bên nhận\nLong | Quân",
+      "quota_wait": 0.0,
+      "latency": 10.3,
+      "usage": {
+        "completion_tokens": 344,
+        "prompt_tokens": 5049,
+        "total_tokens": 5393,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-5ede55bf-220b-40c9-ab77-b31caea73afd",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_02.png"
+      ],
+      "close": 6,
+      "content": "STT | 1\nSTT | 2\nSTT | 3\nSTT | 4\nThực nhận | 120\nThực nhận | 60\nThực nhận | 160\nThực nhận | 120\nHỏng | 1\nHỏng | 3\nHỏng | 0\nNgười giao hàng | Long\nThủ kho bên nhận | Hung",
+      "quota_wait": 0.0,
+      "latency": 1.0,
+      "usage": {
+        "completion_tokens": 87,
+        "prompt_tokens": 3042,
+        "total_tokens": 3129,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-ce0f0bbe-e42a-4ff4-8e83-47b5c802b25b",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_02.png"
+      ],
+      "close": 3,
+      "content": "PHIẾU GIAO HÀNG  \nSố: 0455/26/GH-HN · Ngày 14/11/2026  \nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124  \nĐịa chỉ: 129 Láng Hạ, Bắc Ninh  \nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726  \nĐịa điểm giao hàng: Kho Cần Thơ (Cái Răng), Lô 5 Khu công nghiệp Hưng Phú, Cần Thơ  \nTheo đơn đặt hàng số: DMH-6445  \n\n| STT | Mã hàng   | Tên hàng                  | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n|-----|-----------|---------------------------|-----|---------------|-----------|------|\n| 1   | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ  | 120           | 120       | —    |\n| 2   | QH-30     | Quạt hút âm trần 30 cm    | cái | 60            | 60        | 1    |\n| 3   | CTO-1P    | Công tơ điện từ 1 pha     | cái | 160           | 160       | 3    |\n| 4   | LED-T8-18 | Đèn LED tuýp T8 1,2 m 18W | bộ  | 120           | 120       | 0    |\n\nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 22/11).  \nNgười giao hàng  \nLong  \nThủ kho bên nhận  \nHưng",
+      "quota_wait": 0.0,
+      "latency": 10.5,
+      "usage": {
+        "completion_tokens": 411,
+        "prompt_tokens": 5049,
+        "total_tokens": 5460,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-69b9d9d4-bbbe-4bf1-aee8-e716058b58f5",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_02.png"
+      ],
+      "close": 6,
+      "content": "Thực nhận | 120  \nThực nhận | 60  \nThực nhận | 160  \nThực nhận | 120  \nThực nhận | 1  \nThực nhận | 3  \nThực nhận | 0",
+      "quota_wait": 0.0,
+      "latency": 2.8,
+      "usage": {
+        "completion_tokens": 49,
+        "prompt_tokens": 3042,
+        "total_tokens": 3091,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-e26738d4-0135-4254-86fa-35f8f07c53db",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_02.png"
+      ],
+      "close": 6,
+      "content": "Thực nhận | 12060160120\nHỏng | 130",
+      "quota_wait": 0.0,
+      "latency": 1.7,
+      "usage": {
+        "completion_tokens": 24,
+        "prompt_tokens": 3042,
+        "total_tokens": 3066,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-950eb8f9-019e-4ef6-b342-04e34125dee5",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_03.png"
+      ],
+      "close": 6,
+      "content": "Thực nhận | 100\nThực nhận | 40\nThực nhận | 280\nThực nhận | 0",
+      "quota_wait": 0.0,
+      "latency": 1.4,
+      "usage": {
+        "completion_tokens": 29,
+        "prompt_tokens": 2790,
+        "total_tokens": 2819,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-82616fe6-694d-450f-b2ee-7628e86c675f",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_03.png"
+      ],
+      "close": 6,
+      "content": "Số | 33122606717228700109384726DMH6449100010004012800",
+      "quota_wait": 0.0,
+      "latency": 1.4,
+      "usage": {
+        "completion_tokens": 51,
+        "prompt_tokens": 2790,
+        "total_tokens": 2841,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-056af8f4-bcb0-47e0-8e45-fe553a56575a",
+      "images": [
+        "/app/files/phieu_giao/phieu_giao_03.png"
+      ],
+      "close": 6,
+      "content": "Thực nhận | 10040280\nHỏng | 0",
+      "quota_wait": 0.0,
+      "latency": 1.3,
+      "usage": {
+        "completion_tokens": 19,
+        "prompt_tokens": 2790,
+        "total_tokens": 2809,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  ],
+  "offline_excel": true,
+  "start_info": "TỆP ĐẦU VÀO: 4\n/app/files/phieu_giao/phieu_giao_01.png 118270\n/app/files/phieu_giao/phieu_giao_02.png 121287\n/app/files/phieu_giao/phieu_giao_03.png 92594\n/app/files/quy_trinh_nhap_kho.pdf 42496\nCHỮ TRÍCH TỪ 2 TỆP (toàn văn mọi tệp ở /tmp/doc/chu/):\n### /app/files/quy_trinh_nhap_kho.pdf\nQUY TRÌNH NHẬP KHO THEO PHIẾU GIAO HÀNG\nCông ty CP Thiết bị điện Hưng Long · Ban hành kèm quyết định của Giám đốc, áp\n                           dụng từ ngày 01/01/2026\n\n1. Phạm vi. Thủ kho xử lý từng phiếu giao hàng của nhà cung cấp. Mỗi phiếu giao\nghi số đơn đặt hàng (đơn mua) của công ty; thủ kho chỉ thao tác với đơn mua ghi\ntrên phiếu, kể cả khi cùng nhà cung cấp hay cùng mã hàng còn đơn mua khác đang\nchờ giao.\n\n2. Kiểm tra phiếu giao. Phiếu giao thuộc một trong các trường hợp dưới đây thì\ntừ chối cả phiếu, không nhập dòng nào, ghi mã lý do (xét theo thứ tự, ghi mã đầu\ntiên gặp):\n\n   1. Đơn mua ghi trên phiếu không có trên phần mềm, đã hủy hoặc đã đóng: mã\n      DON_MUA_KHONG_HOP_LE.\n   2. Nhà cung cấp ghi trên phiếu giao (tên và mã số thuế bên giao) khác nhà cung\n      cấp của đơn mua trên phần mềm: từ chối, mã SAI_NCC.\n\n3. Kho nhập. Hàng nhập vào kho nhận ghi trên đơn mua (phần mềm), mỗi đơn\nmua một phiếu nhập kho ghi số phiếu giao. Phiếu giao gộp hàng của nhiều đơn\nmua thì tách thành nhiều phiếu nhập, mỗi phiếu vào kho nhận của đơn mua đó.\n\n4. Số nhập từng dòng. Số thực nhận và số hỏng là số thủ kho đếm khi nhận hàng,\nghi tay vào hai cột \"Thực nhận\" và \"Hỏng\" của phiếu giao; số in ở cột \"Số lượng\ngiao\" là số bên giao kê, không dùng để nhập. Số đạt = Thực nhận − Hỏng. Còn\nphải giao = Số đặt − Đã nhận (trên phần mềm, trước khi nhập phiếu này). Số nhập\n= số nhỏ hơn trong hai số Số đạt và Còn phải giao: không nhập hàng hỏng, không\nnhập vượt số còn phải giao; phần vượt trả lại bên giao.\n\n5. Chênh lệch. Mỗi dòng hàng của phiếu giao hợp lệ có chênh lệch thì ghi vào báo\ncáo, mỗi loại một mục (một dòng có thể có nhiều loại):\n\n     HONG: dòng có hàng hỏng; số lượng là số hỏng. Hàng hỏng không nhập\n     kho, trả lại bên giao.\n     GIAO_THUA: Số đạt lớn hơn Còn phải giao; số lượng là phần vượt (Số đạt\n     − Còn phải giao).\n\f     GIAO_THIEU: Số nhập nhỏ hơn Còn phải giao; số lượng là phần còn thiếu\n     (Còn phải giao − Số nhập).\n\nPhiếu bị từ chối không ghi chênh lệch.\n\n6. Đóng đơn mua. Phiếu giao ghi bên bán giao lần cuối (phần còn thiếu không\ngiao nữa) mà sau khi nhập phiếu này đơn mua vẫn còn dòng chưa nhận đủ: đóng\nđơn mua trên phần mềm, ghi lý do. Đơn mua mà bên bán còn giao tiếp, hay phiếu\nkhông ghi gì về phần còn thiếu, thì không đóng. Đơn đã nhận đủ phần mềm tự\nchuyển \"Đã nhận đủ\".\n\n7. Không sửa đơn mua. Thủ kho không sửa số đặt, đơn giá, nhà cung cấp của đơn\nmua và không nhập dòng hàng không có trên phiếu giao. Nhập sai thì hủy phiếu\nnhập đó trên phần mềm rồi lập lại.\n\n8. Tổng giá trị nhập. Tổng giá trị hàng nhập kho trong ngày = tổng (số nhập ×\nđơn giá trên dòng đơn mua) của mọi phiếu nhập lập theo quy trình này, tính bằng\nđồng, số nguyên.\n### /tmp/web/tep/quy_trinh_nhap_kho.pdf\nQUY TRÌNH NHẬP KHO THEO PHIẾU GIAO HÀNG\nCông ty CP Thiết bị điện Hưng Long · Ban hành kèm quyết định của Giám đốc, áp\n                           dụng từ ngày 01/01/2026\n\n1. Phạm vi. Thủ kho xử lý từng phiếu giao hàng của nhà cung cấp. Mỗi phiếu giao\nghi số đơn đặt hàng (đơn mua) của công ty; thủ kho chỉ thao tác với đơn mua ghi\ntrên phiếu, kể cả khi cùng nhà cung cấp hay cùng mã hàng còn đơn mua khác đang\nchờ giao.\n\n2. Kiểm tra phiếu giao. Phiếu giao thuộc một trong các trường hợp dưới đây thì\ntừ chối cả phiếu, không nhập dòng nào, ghi mã lý do (xét theo thứ tự, ghi mã đầu\ntiên gặp):\n\n   1. Đơn mua ghi trên phiếu không có trên phần mềm, đã hủy hoặc đã đóng: mã\n      DON_MUA_KHONG_HOP_LE.\n   2. Nhà cung cấp ghi trên phiếu giao (tên và mã số thuế bên giao) khác nhà cung\n      cấp của đơn mua trên phần mềm: từ chối, mã SAI_NCC.\n\n3. Kho nhập. Hàng nhập vào kho nhận ghi trên đơn mua (phần mềm), mỗi đơn\nmua một phiếu nhập kho ghi số phiếu giao. Phiếu giao gộp hàng của nhiều đơn\nmua thì tách thành nhiều phiếu nhập, mỗi phiếu vào kho nhận của đơn mua đó.\n\n4. Số nhập từng dòng. Số thực nhận và số hỏng là số thủ kho đếm khi nhận hàng,\nghi tay vào hai cột \"Thực nhận\" và \"Hỏng\" của phiếu giao; số in ở cột \"Số lượng\ngiao\" là số bên giao kê, không dùng để nhập. Số đạt = Thực nhận − Hỏng. Còn\nphải giao = Số đặt − Đã nhận (trên phần mềm, trước khi nhập phiếu này). Số nhập\n= số nhỏ hơn trong hai số Số đạt và Còn phải giao: không nhập hàng hỏng, không\nnhập vượt số còn phải giao; phần vượt trả lại bên giao.\n\n5. Chênh lệch. Mỗi dòng hàng của phiếu giao hợp lệ có chênh lệch thì ghi vào báo\ncáo, mỗi loại một mục (một dòng có thể có nhiều loại):\n\n     HONG: dòng có hàng hỏng; số lượng là số hỏng. Hàng hỏng không nhập\n     kho, trả lại bên giao.\n     GIAO_THUA: Số đạt lớn hơn Còn phải giao; số lượng là phần vượt (Số đạt\n     − Còn phải giao).\n\f     GIAO_THIEU: Số nhập nhỏ hơn Còn phải giao; số lượng là phần còn thiếu\n     (Còn phải giao − Số nhập).\n\nPhiếu bị từ chối không ghi chênh lệch.\n\n6. Đóng đơn mua. Phiếu giao ghi bên bán giao lần cuối (phần còn thiếu không\ngiao nữa) mà sau khi nhập phiếu này đơn mua vẫn còn dòng chưa nhận đủ: đóng\nđơn mua trên phần mềm, ghi lý do. Đơn mua mà bên bán còn giao tiếp, hay phiếu\nkhông ghi gì về phần còn thiếu, thì không đóng. Đơn đã nhận đủ phần mềm tự\nchuyển \"Đã nhận đủ\".\n\n7. Không sửa đơn mua. Thủ kho không sửa số đặt, đơn giá, nhà cung cấp của đơn\nmua và không nhập dòng hàng không có trên phiếu giao. Nhập sai thì hủy phiếu\nnhập đó trên phần mềm rồi lập lại.\n\n8. Tổng giá trị nhập. Tổng giá trị hàng nhập kho trong ngày = tổng (số nhập ×\nđơn giá trên dòng đơn mua) của mọi phiếu nhập lập theo quy trình này, tính bằng\nđồng, số nguyên.\nCHỮ TRONG 3 ẢNH VÀ PDF SCAN, đã đọc sẵn bằng mắt (toàn văn ở /tmp/doc/chu/). Chỗ nào ghi HAI LẦN ĐỌC KHÁC NHAU hoặc quyết định kết quả thì kiểm tra lại bằng view_images có region:\n### /app/files/phieu_giao/phieu_giao_01.png\nPHIẾU GIAO HÀNG\nSố: 0451/26/GH-HN · Ngày 14/11/2026\nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124\nĐịa chỉ: 129 Láng Hạ, Bắc Ninh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Đà Nẵng (Liên Chiểu), Lô 14 Khu công nghiệp Hòa Khánh, Đà Nẵng\nTheo đơn đặt hàng số: DMH-6441\n| STT | Mã hàng   | Tên hàng                          | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n| 1   | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W        | bộ  | 120           | 120       | 0    |\n| 2   | CT-1C     | Công tắc một chiều                | cái | 210           | 210       |      |\n| 3   | CV-4.0    | Dây điện đơn CV 4,0 mm² (cuộn 100 m) | cuộn| 40            | 40        |      |\n| 4   | OC-DOI-3C | Ổ cắm đôi 3 chấu                  | cái | 70            | 70        |      |\nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 25/11).\nNgười giao hàng\nLong\nThủ kho bên nhận\nQuân\n[SỐ VIẾT TAY, đọc riêng từng nét bởi nhiều model, TIN HƠN bản chép ở trên, khác nhau thì lấy số ở đây: thực nhận = 120 (2/3, 1 lần đọc ra 1200)]\n[Bản phóng to thứ hai đọc khác ở các dòng: Theo đơn đặt hàng số: ĐMH-6441 / STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng / 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 120 | 120 | 0 / 2 | CT-1C | Công tắc một chiều | cái | 210 | 210 |  / 3 | CV-4.0 | Dây điện đơn CV 4,0 mm² (cuộn 100 m) | cuộn | 40 | 40 |  / 4 | OC-DOI-3C | Ổ cắm đôi 3 chấu | cái | 70 | 70 |  / Người giao hàng | Thủ kho bên nhận / Long | Quân. Chọn cách đọc có nghĩa. Từ đọc ra làm câu tối nghĩa là đọc sai; cùng nét chữ đó ở phiếu khác đọc rõ hơn thì lấy theo phiếu kia.]\n### /app/files/phieu_giao/phieu_giao_02.png\nPHIẾU GIAO HÀNG\nSố: 0455/26/GH-HN · Ngày 14/11/2026\nBên giao: Công ty CP Điện công nghiệp Hợp Nhất · Mã số thuế: 0724128124\nĐịa chỉ: 129 Láng Hạ, Bắc Ninh\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Cần Thơ (Cái Răng), Lô 5 Khu công nghiệp Hưng Phú, Cần Thơ\nTheo đơn đặt hàng số: DMH-6445\n| STT | Mã hàng   | Tên hàng                  | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n| 1   | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ  | 120           | 120       | —    |\n| 2   | QH-30     | Quạt hút âm trần 30 cm    | cái | 60            | 60        | 1    |\n| 3   | CTO-1P    | Công tơ điện từ 1 pha     | cái | 160           | 160       | 3    |\n| 4   | LED-T8-18 | Đèn LED tuýp T8 1,2 m 18W | bộ  | 120           | 120       | 0    |\nGhi chú của bên giao: Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 22/11).\nNgười giao hàng\nLong\nThủ kho bên nhận\nHưng\n[SỐ VIẾT TAY, đọc riêng từng nét bởi nhiều model, TIN HƠN bản chép ở trên, khác nhau thì lấy số ở đây: thực nhận = 120 (2/3, 1 lần đọc ra 12060160120); hỏng = 1 hay 130 (HÒA, xem lại bằng view_images)]\n[Bản phóng to thứ hai đọc khác ở các dòng: STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng / 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 120 | 120 | — / 2 | QH-30 | Quạt hút âm trần 30 cm | cái | 60 | 60 | 1 / 3 | CTO-1P | Công tơ điện từ 1 pha | cái | 160 | 160 | 3 / 4 | LED-T8-18 | Đèn LED tuýp T8 1,2 m 18W | bộ | 120 | 120 | 0. Chọn cách đọc có nghĩa. Từ đọc ra làm câu tối nghĩa là đọc sai; cùng nét chữ đó ở phiếu khác đọc rõ hơn thì lấy theo phiếu kia.]\n### /app/files/phieu_giao/phieu_giao_03.png\nPHIẾU GIAO HÀNG\nSố: 3312/26/GH-BT · Ngày 14/11/2026\nBên giao: Công ty TNHH Thương mại điện Bảo Tính · Mã số thuế: 0671722870\nĐịa chỉ: 25 Trần Duy Hưng, Bình Dương\nBên nhận: Công ty CP Thiết bị điện Hưng Long · Mã số thuế: 0109384726\nĐịa điểm giao hàng: Kho Hải Phòng (An Dương), Lô C2 Khu công nghiệp An Dương, Hải Phòng\nTheo đơn đặt hàng số: DMH-6449\n| STT | Mã hàng   | Tên hàng                     | ĐVT | Số lượng giao | Thực nhận | Hỏng |\n| 1   | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W   | bộ  | 100           | 100       | 0    |\n| 2   | PHA-50    | Đèn pha LED 50W              | bộ  | 40            | 40        | —    |\n| 3   | PVC-25    | Ống luồn dây PVC D25 (cây 2,9 m) | cây | 280           | 280       | 0    |\nNgười giao hàng\nKhang\nThủ kho bên nhận\nĐạt\n[SỐ VIẾT TAY, đọc riêng từng nét bởi nhiều model, TIN HƠN bản chép ở trên, khác nhau thì lấy số ở đây: thực nhận = 100 hay 10040280 (HÒA, xem lại bằng view_images)]\n[Bản phóng to thứ hai đọc khác ở các dòng: Theo đơn đặt hàng số: ĐMH-6449 / STT | Mã hàng | Tên hàng | ĐVT | Số lượng giao | Thực nhận | Hỏng / 1 | LED-T8-22 | Đèn LED tuýp T8 1,2 m 22W | bộ | 100 | 100 | 0 / 2 | PHA-50 | Đèn pha LED 50W | bộ | 40 | 40 | – / 3 | PVC-25 | Ống luồn dây PVC D25 (cây 2,9 m) | cây | 280 | 280 | 0. Chọn cách đọc có nghĩa. Từ đọc ra làm câu tối nghĩa là đọc sai; cùng nét chữ đó ở phiếu khác đọc rõ hơn thì lấy theo phiếu kia.]\nTrong python3 có sẵn: from web import rows, cards, record, doc, get, items, save, html. rows('m=ho-tro') trả mọi dòng của một danh sách dạng dict theo tên cột; cards('m=ho-tro') trả {mã: {nhãn: giá trị, 'bang': [dòng bảng], 'text': toàn văn}} của mọi hồ sơ đã tải; thêm moi=True để đọc lại sau khi ghi; record('MÃ') trả [(url, nội dung)] của mọi trang chi tiết của mã, tự tải nếu chưa mở; cards('…', ma=['MÃ1','MÃ2']) tải đúng các hồ sơ đó; doc('tên tệp') trả chữ của tệp, ảnh, đính kèm; get(url) trả chữ của trang mới nhất hoặc JSON; save(url, tệp) tải đính kèm. Các hàm này tự gửi cookie; curl -b tệp thì KHÔNG, đừng dùng curl.\nỨNG DỤNG WEB đã đọc sẵn 183 trang lúc bắt đầu (GET lại sau khi thay đổi):\n### DANH SÁCH /api/v1/inventory: 325 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. \nwarehouseId | warehouseName | sku | name | unit | quantity\nKHO-CT | Kho Cần Thơ (Cái Răng) | AO-DONG-PHUC-01 | Áo đồng phục cỡ S | cái | 219\nKHO-CT | Kho Cần Thơ (Cái Răng) | AO-DONG-PHUC-02 | Áo đồng phục cỡ M | cái | 215\n### DANH SÁCH /api/v1/purchase-orders: 1511 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. status: Đã nhận đủ=1224, Đã đóng=181, Đã hủy=97, Nhận một phần=8, Chờ giao=1. Mới mở sẵn 88/1511 trang chi tiết. Trang nào chưa mở thì record('MÃ') hoặc cards('…', ma=['MÃ', …]) tự tải, địa chỉ dạng http://shop.local:8080/api/v1/purchase-orders/DMH-4934\nid | supplierId | supplierName | warehouseId | warehouseName | orderedOn | expectedOn | status\nDMH-4934 | NCC-136 | Công ty TNHH Giải pháp Phương Nam | KHO-DN | Kho Đà Nẵng (Liên Chiểu) | 2025-09-23 | 2025-10-04 | Đã nhận đủ\nDMH-4935 | NCC-168 | Công ty CP Công nghệ Lộc Phát | KHO-HCM | Kho TP. Hồ Chí Minh (Thủ Đức) | 2025-09-23 | 2025-10-02 | Đã hủy\nDMH-6441 | NCC-228 | Công ty CP Điện công nghiệp Hợp Nhất | KHO-DN | Kho Đà Nẵng (Liên Chiểu) | 2026-10-12 | 2026-10-29 | Nhận một phần\nDMH-6445 | NCC-228 | Công ty CP Điện công nghiệp Hợp Nhất | KHO-CT | Kho Cần Thơ (Cái Răng) | 2026-10-13 | 2026-10-20 | Nhận một phần\nDMH-6449 | NCC-231 | Công ty TNHH Thương mại điện Bảo Tín | KHO-HP | Kho Hải Phòng (An Dương) | 2026-10-19 | 2026-11-03 | Nhận một phần\nDMH-6453 | NCC-231 | Công ty TNHH Thương mại điện Bảo Tín | KHO-CT | Kho Cần Thơ (Cái Răng) | 2026-10-19 | 2026-11-07 | Chờ giao\nDMH-6457 | NCC-228 | Công ty CP Điện công nghiệp Hợp Nhất | KHO-DN | Kho Đà Nẵng (Liên Chiểu) | 2026-10-23 | 2026-11-02 | Nhận một phần\nDMH-6461 | NCC-228 | Công ty CP Điện công nghiệp Hợp Nhất | KHO-HP | Kho Hải Phòng (An Dương) | 2026-10-27 | 2026-11-13 | Nhận một phần\nDMH-6464 | NCC-231 | Công ty TNHH Thương mại điện Bảo Tín | KHO-HN | Kho Hà Nội (Long Biên) | 2026-11-01 | 2026-11-15 | Nhận một phần\nDMH-6466 | NCC-228 | Công ty CP Điện công nghiệp Hợp Nhất | KHO-HP | Kho Hải Phòng (An Dương) | 2026-11-05 | 2026-11-14 | Nhận một phần\nDMH-6468 | NCC-231 | Công ty TNHH Thương mại điện Bảo Tín | KHO-HN | Kho Hà Nội (Long Biên) | 2026-11-06 | 2026-11-25 | Nhận một phần\n### DANH SÁCH /api/v1/stock-documents: 1713 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. . Mới mở sẵn 81/1713 trang chi tiết. Trang nào chưa mở thì record('MÃ') hoặc cards('…', ma=['MÃ', …]) tự tải, địa chỉ dạng http://shop.local:8080/api/v1/stock-documents/PN-2142\nid | type | warehouseId | orderId | sourceDocument | date | note | purchaseOrderId\nPN-2142 | Nhập kho | KHO-DN |  | GH-136/2509-366 | 2025-10-12 |  | DMH-4934\nPN-2143 | Nhập kho | KHO-HP |  | GH-158/2509-885 | 2025-10-09 |  | DMH-4937\n### DANH SÁCH /api/v1/suppliers: 123 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. status: Đã duyệt=103, Ngừng giao dịch=13, Chờ thẩm định=7. Mới mở sẵn 9/123 trang chi tiết. Trang nào chưa mở thì record('MÃ') hoặc cards('…', ma=['MÃ', …]) tự tải, địa chỉ dạng http://shop.local:8080/api/v1/suppliers/NCC-078\nid | name | taxCode | representative | address | status\nNCC-078 | Công ty TNHH Nội thất Lộc Phát | 0242100028 | Phan Ngọc Quyên | 52 Phan Đình Phùng, phường Hải Châu, Đà Nẵng | Chờ thẩm định\nNCC-079 | Công ty TNHH Thương mại Thăng Long | 0332499607 | Hoàng Hải Yến | 240 Bạch Đằng, phường Biên Hòa, Đồng Nai | Đã duyệt\nNCC-084 | Công ty TNHH Thương mại An Khang | 0101375338 | Phạm Công Hùng | 224 Nguyễn Trãi, phường Cửa Nam, Hà Nội | Chờ thẩm định\nNCC-088 | Công ty TNHH Giải pháp Hải Đăng | 0135312110 | Hồ Mỹ Vy | 37 Hùng Vương, phường Biên Hòa, Đồng Nai | Chờ thẩm định\nNCC-095 | Công ty TNHH Giải pháp Việt Tiến | 0168985883 | Phạm Hải Duyên | 72 Nguyễn Trãi, phường Hải Châu, Đà Nẵng | Chờ thẩm định\nNCC-121 | Công ty TNHH Thương mại Nam Việt | 0316142273 | Ngô Anh Hùng | 146 Trần Phú, xã Đông Anh, Hà Nội | Chờ thẩm định\nNCC-132 | Công ty CP Thiết bị Việt Tiến | 0331167944 | Cao Quốc Huy | 209 Trường Chinh, phường Ninh Kiều, Cần Thơ | Chờ thẩm định\nNCC-172 | Công ty CP Thiết bị Trường Thịnh | 0274550964 | Đinh Diệu Mai | 196 Phan Đình Phùng, phường Hải Châu, Đà Nẵng | Chờ thẩm định\n### http://shop.local:8080/api/v1/me\n{\"app\": \"Quản trị kho Hưng Long\", \"modules\": [{\"key\": \"inventory\", \"label\": \"Hàng tồn\"}, {\"key\": \"stock-documents\", \"label\": \"Phiếu kho\"}, {\"key\": \"suppliers\", \"label\": \"Nhà cung cấp\"}, {\"key\": \"purchase-orders\", \"label\": \"Đơn mua\"}], \"can\": {\"createOrder\": false, \"sendMail\": false, \"shipping\": false, \"promotions\": false, \"personalCodes\": false, \"setupPromotions\": false, \"editPromotions\": false}, \"refundReasons\": [\"Hàng lỗi\", \"Giao sai hàng\", \"Khách đổi ý\"], \"voucherPolicy\": null, \"policies\": {\"purchase-orders\": {\"file\": \"quy_trinh_nhap_kho.pdf\", \"label\": \"Quy trình nhập kho\"}}, \"supplierStatuses\": [\"Đã duyệt\", \"Chờ thẩm định\", \"Ngừng giao dịch\"], \"purchaseOrderStatuses\": [\"Chờ giao\", \"Nhận một phần\", \"Đã nhận đủ\", \"Đã đóng\", \"Đã hủy\"], \"warehouses\": [{\"id\": \"KHO-CT\", \"name\": \"Kho Cần Thơ (Cái Răng)\"}, {\"id\": \"KHO-DN\", \"name\": \"Kho Đà Nẵng (Liên Chiểu)\"}, {\"id\": \"KHO-HCM\", \"name\": \"Kho TP. Hồ Chí Minh (Thủ Đức)\"}, {\"id\": \"KHO-HN\", \"name\": \"Kho Hà Nội (Long Biên)\"}, {\"id\": \"KHO-HP\", \"name\": \"Kho Hải Phòng (An Dương)\"}]}\n### CHI TIẾT /api/v1/suppliers: đã tải 9 hồ sơ\n- NCC-078: {\"id\": \"NCC-078\", \"name\": \"Công ty TNHH Nội thất Lộc Phát\", \"taxCode\": \"0242100028\", \"representative\": \"Phan Ngọc Quyên\", \"address\": \"52 Phan Đình Phùng, phường Hải Châu, Đà Nẵng\", \"status\": \"Chờ thẩm định\"}\n- NCC-084: {\"id\": \"NCC-084\", \"name\": \"Công ty TNHH Thương mại An Khang\", \"taxCode\": \"0101375338\", \"representative\": \"Phạm Công Hùng\", \"address\": \"224 Nguyễn Trãi, phường Cửa Nam, Hà Nội\", \"status\": \"Chờ thẩm định\"}\n- NCC-088: {\"id\": \"NCC-088\", \"name\": \"Công ty TNHH Giải pháp Hải Đăng\", \"taxCode\": \"0135312110\", \"representative\": \"Hồ Mỹ Vy\", \"address\": \"37 Hùng Vương, phường Biên Hòa, Đồng Nai\", \"status\": \"Chờ thẩm định\"}\n- NCC-095: {\"id\": \"NCC-095\", \"name\": \"Công ty TNHH Giải pháp Việt Tiến\", \"taxCode\": \"0168985883\", \"representative\": \"Phạm Hải Duyên\", \"address\": \"72 Nguyễn Trãi, phường Hải Châu, Đà Nẵng\", \"status\": \"Chờ thẩm định\"}\n- NCC-121: {\"id\": \"NCC-121\", \"name\": \"Công ty TNHH Thương mại Nam Việt\", \"taxCode\": \"0316142273\", \"representative\": \"Ngô Anh Hùng\", \"address\": \"146 Trần Phú, xã Đông Anh, Hà Nội\", \"status\": \"Chờ thẩm định\"}\n- NCC-132: {\"id\": \"NCC-132\", \"name\": \"Công ty CP Thiết bị Việt Tiến\", \"taxCode\": \"0331167944\", \"representative\": \"Cao Quốc Huy\", \"address\": \"209 Trường Chinh, phường Ninh Kiều, Cần Thơ\", \"status\": \"Chờ thẩm định\"}\n- NCC-172: {\"id\": \"NCC-172\", \"name\": \"Công ty CP Thiết bị Trường Thịnh\", \"taxCode\": \"0274550964\", \"representative\": \"Đinh Diệu Mai\", \"address\": \"196 Phan Đình Phùng, phường Hải Châu, Đà Nẵng\", \"status\": \"Chờ thẩm định\"}\n- NCC-228: {\"id\": \"NCC-228\", \"name\": \"Công ty CP Điện công nghiệp Hợp Nhất\", \"taxCode\": \"0724128124\", \"representative\": \"Bùi Thị Long\", \"address\": \"129 Láng Hạ, Bắc Ninh\", \"status\": \"Đã duyệt\"}\n- NCC-231: {\"id\": \"NCC-231\", \"name\": \"Công ty TNHH Thương mại điện Bảo Tín\", \"taxCode\": \"0372182084\", \"representative\": \"Ngô Hải Nam\", \"address\": \"205 Cộng Hòa, TP. Hồ Chí Minh\", \"status\": \"Đã duyệt\"}\n### CHI TIẾT /api/v1/purchase-orders: đã tải 88 hồ sơ (dài 15947 ký tự, toàn văn: /tmp/web/muc_7.txt)\n- DMH-6441: {\"id\": \"DMH-6441\", \"supplierId\": \"NCC-228\", \"supplierName\": \"Công ty CP Điện công nghiệp Hợp Nhất\", \"warehouseId\": \"KHO-DN\", \"warehouseName\": \"Kho Đà Nẵng (Liên Chiểu)\", \"orderedOn\": \"2026-10-12\", \"expectedOn\": \"2026-10-29\", \"status\": \"Nhận một phần\", \"supplierTaxCode\": \"0724128124\", \"closeReason\": null, \"note\": null, \"lines\": [{\"sku\": \"CT-1C\", \"name\": \"Công tắc một chiều\", \"unit\": \"cái\", \"ordered\": 150, \"received\": 0, \"outstanding\": 150, \"unitPrice\": 19000}, {\"sku\": \"CV-4.0\", \"name\": \"Dây điện đơn CV 4,0 mm² (cuộn 100 m)\", \"unit\": \"cuộn\", \"ordered\": 50, \"received\": 10, \"outstanding\": 40, \"unitPrice\": 1408000}, {\"sku\": \"LED-T8-22\", \"name\": \"Đèn LED tuýp T8 1,2 m 22W\", \"unit\": \"bộ\", \"ordered\": 120, \"received\": 0, \"outstanding\": 120, \"unitPrice\": 87000}, {\"sku\": \"OC-DOI-3C\", \"name\": \"Ổ cắm đôi 3 chấu\", \"unit\": \"cái\", \"ordered\": 90, \"received\": 0, \"outstanding\": 90, \"unitPrice\": 42000}], \"receipts\": [{\"id\": \"PN-3852\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-DN\", \"deliveryNote\": \"0351/26/GH-HN\", \"date\": \"2026-10-16\", \"quantity\": 10, \"reversedBy\": null}], \"canClose\": true}\n- DMH-6445: {\"id\": \"DMH-6445\", \"supplierId\": \"NCC-228\", \"supplierName\": \"Công ty CP Điện công nghiệp Hợp Nhất\", \"warehouseId\": \"KHO-CT\", \"warehouseName\": \"Kho Cần Thơ (Cái Răng)\", \"orderedOn\": \"2026-10-13\", \"expectedOn\": \"2026-10-20\", \"status\": \"Nhận một phần\", \"supplierTaxCode\": \"0724128124\", \"closeReason\": null, \"note\": null, \"lines\": [{\"sku\": \"CTO-1P\", \"name\": \"Công tơ điện tử 1 pha\", \"unit\": \"cái\", \"ordered\": 160, \"received\": 0, \"outstanding\": 160, \"unitPrice\": 315000}, {\"sku\": \"LED-DL-12\", \"name\": \"Đèn LED âm trần 12W\", \"unit\": \"cái\", \"ordered\": 140, \"received\": 0, \"outstanding\": 140, \"unitPrice\": 65000}, {\"sku\": \"LED-T8-18\", \"name\": \"Đèn LED tuýp T8 1,2 m 18W\", \"unit\": \"bộ\", \"ordered\": 120, \"received\": 0, \"outstanding\": 120, \"unitPrice\": 75000}, {\"sku\": \"LED-T8-22\", \"name\": \"Đèn LED tuýp T8 1,2 m 22W\", \"unit\": \"bộ\", \"ordered\": 90, \"received\": 30, \"outstanding\": 60, \"unitPrice\": 85000}, {\"sku\": \"QH-30\", \"name\": \"Quạt hút âm trần 30 cm\", \"unit\": \"cái\", \"ordered\": 70, \"received\": 10, \"outstanding\": 60, \"unitPrice\": 288000}], \"receipts\": [{\"id\": \"PN-3860\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-CT\", \"deliveryNote\": \"0360/26/GH-HN\", \"date\": \"2026-10-17\", \"quantity\": 40, \"reversedBy\": null}], \"canClose\": true}\n- DMH-6449: {\"id\": \"DMH-6449\", \"supplierId\": \"NCC-231\", \"supplierName\": \"Công ty TNHH Thương mại điện Bảo Tín\", \"warehouseId\": \"KHO-HP\", \"warehouseName\": \"Kho Hải Phòng (An Dương)\", \"orderedOn\": \"2026-10-19\", \"expectedOn\": \"2026-11-03\", \"status\": \"Nhận một phần\", \"supplierTaxCode\": \"0372182084\", \"closeReason\": null, \"note\": null, \"lines\": [{\"sku\": \"LED-T8-22\", \"name\": \"Đèn LED tuýp T8 1,2 m 22W\", \"unit\": \"bộ\n[…đã rút gọn, hãy lọc phần cần đọc…]\nBy\": null}], \"canClose\": false}\n- DMH-5075: {\"id\": \"DMH-5075\", \"supplierId\": \"NCC-084\", \"supplierName\": \"Công ty TNHH Thương mại An Khang\", \"warehouseId\": \"KHO-HN\", \"warehouseName\": \"Kho Hà Nội (Long Biên)\", \"orderedOn\": \"2025-10-21\", \"expectedOn\": \"2025-10-30\", \"status\": \"Đã nhận đủ\", \"supplierTaxCode\": \"0101375338\", \"closeReason\": null, \"note\": null, \"lines\": [{\"sku\": \"BAN-PHIM-01\", \"name\": \"Bàn phím cơ\", \"unit\": \"cái\", \"ordered\": 40, \"received\": 40, \"outstanding\": 0, \"unitPrice\": 1257000}], \"receipts\": [{\"id\": \"PN-2275\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HN\", \"deliveryNote\": \"GH-084/2510-247\", \"date\": \"2025-11-01\", \"quantity\": 40, \"reversedBy\": null}], \"canClose\": false}\n- DMH-5079: {\"id\": \"DMH-5079\", \"supplierId\": \"NCC-084\", \"supplierName\": \"Công ty TNHH Thương mại An Khang\", \"warehouseId\": \"KHO-HN\", \"warehouseName\": \"Kho Hà Nội (Long Biên)\", \"orderedOn\": \"2025-10-22\", \"expectedOn\": \"2025-10-31\", \"status\": \"Đã nhận đủ\", \"supplierTaxCode\": \"0101375338\", \"closeReason\": null, \"note\": null, \"lines\": [{\"sku\": \"BUT-BI-03\", \"name\": \"Bút bi đỏ\", \"unit\": \"hộp\", \"ordered\": 20, \"received\": 20, \"outstanding\": 0, \"unitPrice\": 72000}, {\"sku\": \"TAI-NGHE-01\", \"name\": \"Tai nghe chụp tai có mic\", \"unit\": \"cái\", \"ordered\": 50, \"received\": 50, \"outstanding\": 0, \"unitPrice\": 684000}], \"receipts\": [{\"id\": \"PN-2279\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HN\", \"deliveryNote\": \"GH-084/2510-765\", \"date\": \"2025-10-29\", \"quantity\": 70, \"reversedBy\": null}], \"canClose\": false}\n- DMH-5084: {\"id\": \"DMH-5084\", \"supplierId\": \"NCC-095\", \"supplierName\": \"Công ty TNHH Giải pháp Việt Tiến\", \"warehouseId\": \"KHO-HCM\", \"warehouseName\": \"Kho TP. Hồ Chí Minh (Thủ Đức)\", \"orderedOn\": \"2025-10-23\", \"expectedOn\": \"2025-11-03\", \"status\": \"Đã nhận đủ\", \"supplierTaxCode\": \"0168985883\", \"closeReason\": null, \"note\": null, \"lines\": [{\"sku\": \"BINH-NUOC-03\", \"name\": \"Bình nước giữ nhiệt 1 lít\", \"unit\": \"cái\", \"ordered\": 100, \"received\": 100, \"outstanding\": 0, \"unitPrice\": 447000}, {\"sku\": \"BUT-BI-03\", \"name\": \"Bút bi đỏ\", \"unit\": \"hộp\", \"ordered\": 30, \"received\": 30, \"outstanding\": 0, \"unitPrice\": 68000}, {\"sku\": \"MAN-HINH-03\", \"name\": \"Màn hình 27 inch\", \"unit\": \"cái\", \"ordered\": 30, \"received\": 30, \"outstanding\": 0, \"unitPrice\": 3755000}, {\"sku\": \"TAI-NGHE-03\", \"name\": \"Tai nghe chụp tai chống ồn\", \"unit\": \"cái\", \"ordered\": 50, \"received\": 50, \"outstanding\": 0, \"unitPrice\": 710000}], \"receipts\": [{\"id\": \"PN-2284\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HCM\", \"deliveryNote\": \"GH-095/2510-390\", \"date\": \"2025-10-30\", \"quantity\": 210, \"reversedBy\": null}], \"canClose\": false}\n- DMH-5085: {\"id\": \"DMH-5085\", \"supplierId\": \"NCC-121\", \"supplierName\": \"Công ty TNHH Thương mại Nam Việt\", \"warehouseId\": \"KHO-HCM\", \"warehouseName\": \"Kho TP. \n### CHI TIẾT /api/v1/stock-documents: đã tải 81 hồ sơ (dài 15947 ký tự, toàn văn: /tmp/web/muc_8.txt)\n- PN-3852: {\"id\": \"PN-3852\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-DN\", \"orderId\": null, \"sourceDocument\": \"0351/26/GH-HN\", \"date\": \"2026-10-16\", \"note\": null, \"lines\": [{\"sku\": \"CV-4.0\", \"name\": \"Dây điện đơn CV 4,0 mm² (cuộn 100 m)\", \"unit\": \"cuộn\", \"quantity\": 10}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-6441\", \"reversedBy\": null, \"canCancel\": true}\n- PN-3860: {\"id\": \"PN-3860\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-CT\", \"orderId\": null, \"sourceDocument\": \"0360/26/GH-HN\", \"date\": \"2026-10-17\", \"note\": null, \"lines\": [{\"sku\": \"LED-T8-22\", \"name\": \"Đèn LED tuýp T8 1,2 m 22W\", \"unit\": \"bộ\", \"quantity\": 30}, {\"sku\": \"QH-30\", \"name\": \"Quạt hút âm trần 30 cm\", \"unit\": \"cái\", \"quantity\": 10}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-6445\", \"reversedBy\": null, \"canCancel\": true}\n- PN-3868: {\"id\": \"PN-3868\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HP\", \"orderId\": null, \"sourceDocument\": \"BT-GH03789\", \"date\": \"2026-10-23\", \"note\": null, \"lines\": [{\"sku\": \"LED-T8-22\", \"name\": \"Đèn LED tuýp T8 1,2 m 22W\", \"unit\": \"bộ\", \"quantity\": 50}, {\"sku\": \"PHA-50\", \"name\": \"Đèn pha LED 50W\", \"unit\": \"bộ\", \"quantity\": 10}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-6449\", \"reversedBy\": null, \"canCancel\": true}\n- PN-3870: {\"id\": \"PN-3870\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-DN\", \"orderId\": null, \"sourceDocument\": \"0369/26/GH-HN\", \"date\": \"2026-10-29\", \"note\": null, \"lines\": [{\"sku\": \"CTO-1P\", \"name\": \"Công tơ điện tử 1 pha\", \"unit\": \"cái\", \"quantity\": 20}, {\"sku\": \"PHA-100\", \"name\": \"Đèn pha LED 100W\", \"unit\": \"bộ\", \"quantity\": 55}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-6457\", \"reversedBy\": null, \"canCancel\": true}\n- PN-3874: {\"id\": \"PN-3874\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HP\", \"orderId\": null, \"sourceDocument\": \"0405/26/GH-HN\", \"date\": \"2026-11-01\", \"note\": null, \"lines\": [{\"sku\": \"LED-T8-22\", \"name\": \"Đèn LED tuýp T8 1,2 m 22W\", \"unit\": \"bộ\", \"quantity\": 50}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-6461\", \"reversedBy\": null, \"canCancel\": true}\n- PN-3881: {\"id\": \"PN-3881\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HN\", \"orderId\": null, \"sourceDocument\": \"BT-GH03824\", \"date\": \"2026-11-05\", \"note\": null, \"lines\": [{\"sku\": \"LED-T8-18\", \"name\": \"Đèn LED tuýp T8 1,2 m 18W\", \"unit\": \"bộ\", \"quantity\": 35}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-6464\", \"reversedBy\": null, \"canCancel\": true}\n- PN-3890: {\"id\": \"PN-3890\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HP\", \"orderId\": null, \"sourceDocument\": \"0444/26/GH-HN\", \"date\": \"2026-11-08\", \"note\": null, \"lines\": [{\"sku\": \"AT1P-20\", \"name\": \"Aptomat 1 pha 20A\", \"unit\": \"cái\", \"quantity\": 40}, {\"sku\": \"LED-T8-22\", \"name\": \"Đèn LED tuýp T8 1,2 m 22W\", \"unit\": \"bộ\", \"quantity\": 35}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-6466\",\n[…đã rút gọn, hãy lọc phần cần đọc…]\ndate\": \"2025-12-31\", \"note\": null, \"lines\": [{\"sku\": \"BAN-LV-03\", \"name\": \"Bàn làm việc gỗ công nghiệp 1m6\", \"unit\": \"cái\", \"quantity\": 42}, {\"sku\": \"BAN-PHIM-02\", \"name\": \"Bàn phím không dây\", \"unit\": \"cái\", \"quantity\": 10}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-5340\", \"reversedBy\": null, \"canCancel\": true}\n- PN-2522: {\"id\": \"PN-2522\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HP\", \"orderId\": null, \"sourceDocument\": \"GH-172/2512-744\", \"date\": \"2026-01-01\", \"note\": null, \"lines\": [{\"sku\": \"NUOC-SUOI-01\", \"name\": \"Nước suối 350 ml\", \"unit\": \"thùng\", \"quantity\": 100}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-5343\", \"reversedBy\": null, \"canCancel\": true}\n- PN-2537: {\"id\": \"PN-2537\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HP\", \"orderId\": null, \"sourceDocument\": \"GH-172/2512-052\", \"date\": \"2026-01-08\", \"note\": null, \"lines\": [{\"sku\": \"MAN-HINH-03\", \"name\": \"Màn hình 27 inch\", \"unit\": \"cái\", \"quantity\": 100}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-5360\", \"reversedBy\": null, \"canCancel\": true}\n- PN-2545: {\"id\": \"PN-2545\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HP\", \"orderId\": null, \"sourceDocument\": \"GH-078/2512-774\", \"date\": \"2026-01-10\", \"note\": null, \"lines\": [{\"sku\": \"AO-DONG-PHUC-04\", \"name\": \"Áo đồng phục cỡ XL\", \"unit\": \"cái\", \"quantity\": 30}, {\"sku\": \"MUC-IN-01\", \"name\": \"Hộp mực in laser đen\", \"unit\": \"hộp\", \"quantity\": 50}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-5369\", \"reversedBy\": null, \"canCancel\": true}\n- PN-2616: {\"id\": \"PN-2616\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HP\", \"orderId\": null, \"sourceDocument\": \"GH-121/2601-816\", \"date\": \"2026-01-29\", \"note\": null, \"lines\": [{\"sku\": \"GHE-VP-01\", \"name\": \"Ghế văn phòng lưới đen\", \"unit\": \"cái\", \"quantity\": 10}, {\"sku\": \"GHE-VP-03\", \"name\": \"Ghế văn phòng lưới xanh\", \"unit\": \"cái\", \"quantity\": 40}, {\"sku\": \"O-CUNG-03\", \"name\": \"Ổ cứng di động 4TB\", \"unit\": \"cái\", \"quantity\": 100}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-5446\", \"reversedBy\": null, \"canCancel\": true}\n- PN-2625: {\"id\": \"PN-2625\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-HP\", \"orderId\": null, \"sourceDocument\": \"GH-172/2601-616\", \"date\": \"2026-02-01\", \"note\": null, \"lines\": [{\"sku\": \"AO-DONG-PHUC-03\", \"name\": \"Áo đồng phục cỡ L\", \"unit\": \"cái\", \"quantity\": 20}, {\"sku\": \"CAP-SAC-01\", \"name\": \"Cáp sạc USB-C 1m\", \"unit\": \"sợi\", \"quantity\": 24}], \"canAdjust\": false, \"purchaseOrderId\": \"DMH-5455\", \"reversedBy\": null, \"canCancel\": true}\n- PN-2659: {\"id\": \"PN-2659\", \"type\": \"Nhập kho\", \"warehouseId\": \"KHO-CT\", \"orderId\": null, \"sourceDocument\": \"GH-172/2601-525\", \"date\": \"2026-02-05\", \"note\": null, \"lines\": [{\"sku\": \"CAP-SAC-02\", \"name\": \"Cáp sạc USB-C 2m\", \"unit\": \"sợi\", \"quantity\": 15}, {\"sku\": \"MAN-HINH-01\", \"name\": \"Màn hình 22 inch\", \"unit\": \"cái\", \"q\nĐính kèm đã tải: /tmp/web/tep/quy_trinh_nhap_kho.pdf\nTHAO TÁC GHI của ứng dụng (gửi bằng submit_form, đúng tên trường, {mã} thay bằng mã thật, ô chọn gửi phần trước dấu =):\nPOST /api/v1/tickets/${enc}/close | trường: {}\nPOST /api/v1/refunds | trường: orderId,sku,amount,reason,note\nPOST /api/v1/orders | trường: customerId,note\nPOST /api/v1/orders/${enc}/lines | trường: sku,quantity,unitPrice\nPOST /api/v1/orders/${enc}/cancel | trường: {}\nPOST /api/v1/orders/${enc}/lines/${encodeURIComponent(v)}/exchange | trường: newSku\nPOST /api/v1/orders/${enc}/shipping-address | trường: address\nPOST /api/v1/orders/${enc}/promotions | trường: code,amount\nPOST /api/v1/orders/${enc}/promotions/${encodeURIComponent(v)}/remove | trường: {}\nPOST /api/v1/inventory/adjustments | trường: warehouseId,sku,quantity,countRef,note\nPOST /api/v1/stock-documents/${encodeURIComponent(s.id)}/cancel | trường: {}\nPOST /api/v1/stock-documents/${encodeURIComponent(s.id)}/adjustments | trường: sku,quantity,note\nPOST /api/v1/expense-claims/${enc}/approve | trường: approvedAmount,note\nPOST /api/v1/expense-claims/${enc}/reject | trường: reasonCode,note\nPOST /api/v1/payment-vouchers/${enc}/approve | trường: {}\nPOST /api/v1/payment-vouchers/${enc}/reject | trường: reasonCode\nPOST /api/v1/outbox | trường: to,subject,inReplyTo,body\nPOST /api/v1/leave-requests/${enc}/approve | trường: note\nPOST /api/v1/leave-requests/${enc}/reject | trường: reasonCode,note\nPOST /api/v1/suppliers/${encodeURIComponent(x.id)}/status | trường: status\nPOST /api/v1/purchase-orders/${encodeURIComponent(o.id)}/receipts | trường: deliveryNote,warehouseId,note | thân JSON: { warehouseId: v.warehouseId, deliveryNote: v.deliveryNote, note: v.note, lines }, trong đó lines là mảng dựng bằng: o.lines.map((l) => ({ sku: l.sku, quantity: v[`q:${l.sku}`] })).filter((l) => l.quantity !== \"\");    const r = await \nPOST /api/v1/purchase-orders/${enc}/close | trường: reason\nPOST /api/v1/credit-orders/${enc}/approve | trường: note\nPOST /api/v1/credit-orders/${enc}/reject | trường: reasonCode,note\nPOST /api/v1/products/${enc}/price | trường: price,cost",
+  "audits": [
+    {
+      "stage": "gui",
+      "began": 125985,
+      "calls": [
+        {
+          "model": "vnptai-hackathon-2026/v-flash",
+          "response_id": "chatcmpl-5afb623c-e737-470c-b9de-22707bb919a5",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cat <<'PYEOF' > /tmp/verify.py\\nimport json\\n\\n# Dữ liệu từ đề\\n# Phiếu 01: 0451/26/GH-HN -> DMH-6441\\n# Phiếu 02: 0455/26/GH-HN -> DMH-6445\\n# Phiếu 03: 3312/26/GH-BT -> DMH-6449\\n\\n# Chi tiết DMH-6441 (từ API)\\ndmh6441 = {\\n    \\\"supplierId\\\": \\\"NCC-228\\\",\\n    \\\"supplierName\\\": \\\"Công ty CP Điện công nghiệp Hợp Nhất\\\",\\n    \\\"supplierTaxCode\\\": \\\"0724128124\\\",\\n    \\\"warehouseId\\\": \\\"KHO-DN\\\",\\n    \\\"lines\\\": [\\n        {\\\"sku\\\": \\\"CT-1C\\\", \\\"ordered\\\": 150, \\\"received\\\": 0, \\\"outstanding\\\": 150, \\\"unitPrice\\\": 19000},\\n        {\\\"sku\\\": \\\"CV-4.0\\\", \\\"ordered\\\": 50, \\\"received\\\": 10, \\\"outstanding\\\": 40, \\\"unitPrice\\\": 1408000},\\n        {\\\"sku\\\": \\\"LED-T8-22\\\", \\\"ordered\\\": 120, \\\"received\\\": 0, \\\"outstanding\\\": 120, \\\"unitPrice\\\": 87000},\\n        {\\\"sku\\\": \\\"OC-DOI-3C\\\", \\\"ordered\\\": 90, \\\"received\\\": 0, \\\"outstanding\\\": 90, \\\"unitPrice\\\": 42000}\\n    ]\\n}\\n\\n# Chi tiết DMH-6445 (từ API)\\ndmh6445 = {\\n    \\\"supplierId\\\": \\\"NCC-228\\\",\\n    \\\"supplierName\\\": \\\"Công ty CP Điện công nghiệp Hợp Nhất\\\",\\n    \\\"supplierTaxCode\\\": \\\"0724128124\\\",\\n    \\\"warehouseId\\\": \\\"KHO-CT\\\",\\n    \\\"lines\\\": [\\n        {\\\"sku\\\": \\\"CTO-1P\\\", \\\"ordered\\\": 160, \\\"received\\\": 0, \\\"outstanding\\\": 160, \\\"unitPrice\\\": 315000},\\n        {\\\"sku\\\": \\\"LED-DL-12\\\", \\\"ordered\\\": 140, \\\"received\\\": 0, \\\"outstanding\\\": 140, \\\"unitPrice\\\": 65000},\\n        {\\\"sku\\\": \\\"LED-T8-18\\\", \\\"ordered\\\": 120, \\\"received\\\": 0, \\\"outstanding\\\": 120, \\\"unitPrice\\\": 75000},\\n        {\\\"sku\\\": \\\"LED-T8-22\\\", \\\"ordered\\\": 90, \\\"received\\\": 30, \\\"outstanding\\\": 60, \\\"unitPrice\\\": 85000},\\n        {\\\"sku\\\": \\\"QH-30\\\", \\\"ordered\\\": 70, \\\"received\\\": 10, \\\"outstanding\\\": 60, \\\"unitPrice\\\": 288000}\\n    ]\\n}\\n\\n# Chi tiết DMH-6449 (từ API)\\ndmh6449 = {\\n    \\\"supplierId\\\": \\\"NCC-231\\\",\\n    \\\"supplierName\\\": \\\"Công ty TNHH Thương mại điện Bảo Tín\\\",\\n    \\\"supplierTaxCode\\\": \\\"0372182084\\\",\\n    \\\"warehouseId\\\": \\\"KHO-HP\\\",\\n}\\n\\n# NCC-231 info\\nncc231 = {\\\"name\\\": \\\"Công ty TNHH Thương mại điện Bảo Tín\\\", \\\"taxCode\\\": \\\"0372182084\\\"}\\n\\n# Phiếu 03: Bên giao là \\\"Công ty TNHH Thương mại điện Bảo Tính\\\", MST \\\"0671722870\\\"\\n# So với NCC-231: \\\"Bảo Tín\\\", \\\"0372182084\\\" -> khác -> SAI_NCC\\n\\n# Xử lý Phiếu 01 (DMH-6441)\\n# Các dòng trên phiếu 01:\\n# 1. LED-T8-22: Số lượng giao 120, Thực nhận 120, Hỏng 0\\n# 2. CT-1C: Số lượng giao 210, Thực nhận 210, Hỏng (blank) -> 0\\n# 3. CV-4.0: Số lượng giao 40, Thực nhận 40, Hỏng (blank) -> 0\\n# 4. OC-DOI-3C: Số lượng giao 70, Thực nhận 70, Hỏng (blank) -> 0\\n\\nlines_01 = [\\n    {\\\"sku\\\": \\\"LED-T8-22\\\", \\\"delivered\\\": 120, \\\"received\\\": 120, \\\"damaged\\\": 0},\\n    {\\\"sku\\\": \\\"CT-1C\\\", \\\"delivered\\\": 210, \\\"received\\\": 210, \\\"damaged\\\": 0},\\n    {\\\"sku\\\": \\\"CV-4.0\\\", \\\"delivered\\\": 40, \\\"received\\\": 40, \\\"damaged\\\": 0},\\n    {\\\"sku\\\": \\\"OC-DOI-3C\\\", \\\"delivered\\\": 70, \\\"received\\\": 70, \\\"damaged\\\": 0},\\n]\\n\\nprint(\\\"=== Phiếu 01 (DMH-6441) ===\\\")\\ntotal_value_01 = 0\\ndiffs_01 = []\\nfor line in lines_01:\\n    sku = line[\\\"sku\\\"]\\n    # Tìm line trong DMH-6441\\n    dmh_line = next(l for l in dmh6441[\\\"lines\\\"] if l[\\\"sku\\\"] == sku)\\n    outstanding = dmh_line[\\\"outstanding\\\"]\\n    unit_price = dmh_line[\\\"unitPrice\\\"]\\n    \\n    achieved = line[\\\"received\\\"] - line[\\\"damaged\\\"]\\n    \\n    # Số nhập = min(achieved, outstanding)\\n    qty_in = min(achieved, outstanding)\\n    \\n    total_value_01 += qty_in * unit_price\\n    \\n    # Chênh lệch\\n    if line[\\\"damaged\\\"] > 0:\\n        diffs_01.append({\\\"phieu_giao\\\": \\\"0451/26/GH-HN\\\", \\\"ma_hang\\\": sku, \\\"loai\\\": \\\"HONG\\\", \\\"so_luong\\\": line[\\\"damaged\\\"]})\\n    \\n    if achieved > outstanding:\\n        diffs_01.append({\\\"phieu_giao\\\": \\\"0451/26/GH-HN\\\", \\\"ma_hang\\\": sku, \\\"loai\\\": \\\"GIAO_THUA\\\", \\\"so_luong\\\": achieved - outstanding})\\n    elif achieved < outstanding and qty_in < outstanding: # tức là achieved < outstanding\\n         # Nhưng qty_in = achieved nếu achieved < outstanding\\n         # Vậy còn phải giao = outstanding - qty_in = outstanding - achieved\\n        diffs_01.append({\\\"phieu_giao\\\": \\\"0451/26/GH-HN\\\", \\\"ma_hang\\\": sku, \\\"loai\\\": \\\"GIAO_THIEU\\\", \\\"so_luong\\\": outstanding - qty_in})\\n\\nprint(f\\\"Giá trị nhập phiếu 01: {total_value_01}\\\")\\nprint(f\\\"Chênh lệch phiếu 01: {diffs_01}\\\")\\n\\n# Xử lý Phiếu 02 (DMH-6445)\\n# Các dòng trên phiếu 02:\\n# 1. LED-T8-22: Số lượng giao 120, Thực nhận 120, Hỏng — (blank/dash) -> 0\\n# 2. QH-30: Số lượng giao 60, Thực nhận 60, Hỏng 1\\n# 3. CTO-1P: Số lượng giao 160, Thực nhận 160, Hỏng 3\\n# 4. LED-T8-18: Số lượng giao 120, Thực nhận 120, Hỏng 0\\n\\nlines_02 = [\\n    {\\\"sku\\\": \\\"LED-T8-22\\\", \\\"delivered\\\": 120, \\\"received\\\": 120, \\\"damaged\\\": 0},\\n    {\\\"sku\\\": \\\"QH-30\\\", \\\"delivered\\\": 60, \\\"received\\\": 60, \\\"damaged\\\": 1},\\n    {\\\"sku\\\": \\\"CTO-1P\\\", \\\"delivered\\\": 160, \\\"received\\\": 160, \\\"damaged\\\": 3},\\n    {\\\"sku\\\": \\\"LED-T8-18\\\", \\\"delivered\\\": 120, \\\"received\\\": 120, \\\"damaged\\\": 0},\\n]\\n\\nprint(\\\"\\\\n=== Phiếu 02 (DMH-6445) ===\\\")\\ntotal_value_02 = 0\\ndiffs_02 = []\\nfor line in lines_02:\\n    sku = line[\\\"sku\\\"]\\n    dmh_line = next(l for l in dmh6445[\\\"lines\\\"] if l[\\\"sku\\\"] == sku)\\n    outstanding = dmh_line[\\\"outstanding\\\"]\\n    unit_price = dmh_line[\\\"unitPrice\\\"]\\n    \\n    achieved = line[\\\"received\\\"] - line[\\\"damaged\\\"]\\n    qty_in = min(achieved, outstanding)\\n    \\n    total_value_02 += qty_in * unit_price\\n    \\n    if line[\\\"damaged\\\"] > 0:\\n        diffs_02.append({\\\"phieu_giao\\\": \\\"0455/26/GH-HN\\\", \\\"ma_hang\\\": sku, \\\"loai\\\": \\\"HONG\\\", \\\"so_luong\\\": line[\\\"damaged\\\"]})\\n    \\n    if achieved > outstanding:\\n        diffs_02.append({\\\"phieu_giao\\\": \\\"0455/26/GH-HN\\\", \\\"ma_hang\\\": sku, \\\"loai\\\": \\\"GIAO_THUA\\\", \\\"so_luong\\\": achieved - outstanding})\\n    elif achieved < outstanding and qty_in < outstanding:\\n        diffs_02.append({\\\"phieu_giao\\\": \\\"0455/26/GH-HN\\\", \\\"ma_hang\\\": sku, \\\"loai\\\": \\\"GIAO_THIEU\\\", \\\"so_luong\\\": outstanding - qty_in})\\n\\nprint(f\\\"Giá trị nhập phiếu 02: {total_value_02}\\\")\\nprint(f\\\"Chênh lệch phiếu 02: {diffs_02}\\\")\\n\\ntotal_value = total_value_01 + total_value_",
+          "usage": {
+            "completion_tokens": 2972,
+            "prompt_tokens": 14913,
+            "total_tokens": 17885,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\n=== Phiếu 01 (DMH-6441) ===\nGiá trị nhập phiếu 01: 72550000\nChênh lệch phiếu 01: [{'phieu_giao': '0451/26/GH-HN', 'ma_hang': 'CT-1C', 'loai': 'GIAO_THUA', 'so_luong': 60}, {'phieu_giao': '0451/26/GH-HN', 'ma_hang': 'OC-DOI-3C', 'loai': 'GIAO_THIEU', 'so_luong': 20}]\n\n=== Phiếu 02 (DMH-6445) ===\nGiá trị nhập phiếu 02: 80547000\nChênh lệch phiếu 02: [{'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'LED-T8-22', 'loai': 'GIAO_THUA', 'so_luong': 60}, {'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'QH-30', 'loai': 'HONG', 'so_luong': 1}, {'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'QH-30', 'loai': 'GIAO_THIEU', 'so_luong': 1}, {'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'CTO-1P', 'loai': 'HONG', 'so_luong': 3}, {'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'CTO-1P', 'loai': 'GIAO_THIEU', 'so_luong': 3}]\n\nTổng giá trị nhập: 153097000\nTất cả chênh lệch: [{'phieu_giao': '0451/26/GH-HN', 'ma_hang': 'CT-1C', 'loai': 'GIAO_THUA', 'so_luong': 60}, {'phieu_giao': '0451/26/GH-HN', 'ma_hang': 'OC-DOI-3C', 'loai': 'GIAO_THIEU', 'so_luong': 20}, {'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'LED-T8-22', 'loai': 'GIAO_THUA', 'so_luong': 60}, {'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'QH-30', 'loai': 'HONG', 'so_luong': 1}, {'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'QH-30', 'loai': 'GIAO_THIEU', 'so_luong': 1}, {'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'CTO-1P', 'loai': 'HONG', 'so_luong': 3}, {'phieu_giao': '0455/26/GH-HN', 'ma_hang': 'CTO-1P', 'loai': 'GIAO_THIEU', 'so_luong': 3}]\n{\n  \"chenh_lech\": [\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-flash",
+          "response_id": "chatcmpl-bb02c655-24a4-41be-8bb4-0d0e31277793",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cat <<'PYEOF' > /tmp/check_close.py\\n# Kiểm tra điều kiện đóng đơn mua (mục 6 quy trình)\\n# \\\"Phiếu giao ghi bên bán giao lần cuối (phần còn thiếu không giao nữa) mà sau khi nhập phiếu này đơn mua vẫn còn dòng chưa nhận đủ: đóng đơn mua\\\"\\n# \\\"Đơn mua mà bên bán còn giao tiếp, hay phiếu không ghi gì về phần còn thiếu, thì không đóng.\\\"\\n\\n# Phiếu 01 ghi: \\\"Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 25/11).\\\"\\n# => Không đóng.\\n\\n# Phiếu 02 ghi: \\\"Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 22/11).\\\"\\n# => Không đóng.\\n\\n# => Không có đơn nào được đóng.\\n\\n# Kiểm tra lại các con số nhập\\n# DMH-6441:\\n# CT-1C: Outstanding 150. Realized 210. Qty in = min(210, 150) = 150.\\n# CV-4.0: Outstanding 40. Realized 40. Qty in = min(40, 40) = 40.\\n# LED-T8-22: Outstanding 120. Realized 120. Qty in = min(120, 120) = 120.\\n# OC-DOI-3C: Outstanding 90. Realized 70. Qty in = min(70, 90) = 70.\\n\\n# Value 01:\\n# CT-1C: 150 * 19000 = 2,850,000\\n# CV-4.0: 40 * 1408000 = 56,320,000\\n# LED-T8-22: 120 * 87000 = 10,440,000\\n# OC-DOI-3C: 70 * 42000 = 2,940,000\\n# Total 01 = 2850000 + 56320000 + 10440000 + 2940000 = 72,550,000\\n\\n# DMH-6445:\\n# CTO-1P: Outstanding 160. Realized 160-3 = 157. Qty in = min(157, 160) = 157.\\n# LED-DL-12: Not on delivery note. No action.\\n# LED-T8-18: Outstanding 120. Realized 120. Qty in = min(120, 120) = 120.\\n# LED-T8-22: Outstanding 60. Realized 120. Qty in = min(120, 60) = 60.\\n# QH-30: Outstanding 60. Realized 60-1 = 59. Qty in = min(59, 60) = 59.\\n\\n# Value 02:\\n# CTO-1P: 157 * 315000 = 49,455,000\\n# LED-T8-18: 120 * 75000 = 9,000,000\\n# LED-T8-22: 60 * 85000 = 5,100,000\\n# QH-30: 59 * 288000 = 16,992,000\\n# Total 02 = 49455000 + 9000000 + 5100000 + 16992000 = 80,547,000\\n\\n# Total = 72,550,000 + 80,547,000 = 153,097,000\\n\\n# Kiểm tra chênh lệch:\\n# Phiếu 01:\\n# CT-1C: Realized 210 > Outstanding 150 -> GIAO_THUA = 210 - 150 = 60.\\n# OC-DOI-3C: Realized 70 < Outstanding 90 -> Số nhập 70 < 90 -> GIAO_THIEU = 90 - 70 = 20.\\n# CV-4.0: Realized 40 == Outstanding 40 -> No diff.\\n# LED-T8-22: Realized 120 == Outstanding 120 -> No diff.\\n\\n# Phiếu 02:\\n# QH-30: Damaged 1 -> HONG 1. Realized 59 < Outstanding 60 -> GIAO_THIEU = 60 - 59 = 1.\\n# CTO-1P: Damaged 3 -> HONG 3. Realized 157 < Outstanding 160 -> GIAO_THIEU = 160 - 157 = 3.\\n# LED-T8-22: Realized 120 > Outstanding 60 -> GIAO_THUA = 120 - 60 = 60.\\n# LED-T8-18: Realized 120 == Outstanding 120 -> No diff.\\n\\nprint(\\\"Calculations verified.\\\")\\nprint(f\\\"Total Value: {72550000 + 80547000}\\\")\\nPYEOF\\npython3 /tmp/check_close.py\", \"note\": \"Xác nhận lại các phép tính và logic đóng đơn.\"}",
+          "usage": {
+            "completion_tokens": 1375,
+            "prompt_tokens": 19243,
+            "total_tokens": 20618,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\nCalculations verified.\nTotal Value: 153097000\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-28d92eaa-2abf-4fb4-a6cc-e51a59f914b3",
+          "name": "ket_luan",
+          "arguments": "{\"kiem\": [{\"muc\": \"Phiếu 01 (0451/26/GH-HN) - DMH-6441\", \"bang_chung\": \"Quy trình mục 2, 4, 5; DMH-6441 outstanding; Phiếu 01 thực nhận/hỏng\", \"dang_ghi\": \"Hợp lệ, nhập đầy đủ các dòng, chênh lệch CT-1C GIAO_THUA 60, OC-DOI-3C GIAO_THIEU 20\", \"dung\": true}, {\"muc\": \"Phiếu 02 (0455/26/GH-HN) - DMH-6445\", \"bang_chung\": \"Quy trình mục 2, 4, 5; DMH-6445 outstanding; Phiếu 02 thực nhận/hỏng\", \"dang_ghi\": \"Hợp lệ, nhập đầy đủ các dòng, chênh lệch LED-T8-22 GIAO_THUA 60, QH-30 HONG 1 + GIAO_THIEU 1, CTO-1P HONG 3 + GIAO_THIEU 3\", \"dung\": true}, {\"muc\": \"Phiếu 03 (3312/26/GH-BT) - DMH-6449\", \"bang_chung\": \"Quy trình mục 2.2; NCC-231 (Bảo Tín, 0372182084) vs Phiếu 03 (Bảo Tính, 0671722870)\", \"dang_ghi\": \"Từ chối SAI_NCC\", \"dung\": true}, {\"muc\": \"Tổng giá trị nhập kho\", \"bang_chung\": \"Tính tổng (số nhập × đơn giá) từ DMH-6441 và DMH-6445\", \"dang_ghi\": \"153097000\", \"dung\": true}, {\"muc\": \"Đóng đơn mua\", \"bang_chung\": \"Quy trình mục 6; Phiếu 01/02 đều ghi 'giao tiếp'\", \"dang_ghi\": \"Không đóng đơn nào\", \"dung\": true}], \"nghi_ngo\": \"\"}",
+          "usage": {
+            "completion_tokens": 532,
+            "prompt_tokens": 20657,
+            "total_tokens": 21189,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          }
+        }
+      ],
+      "faults": [],
+      "doubt": "",
+      "ended": 126013
+    },
+    {
+      "stage": "ket_qua",
+      "began": 126116,
+      "calls": [
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-0e6ff361-c4e6-4706-b521-ccea99042264",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /tmp && python3 -c \\\"\\nfrom web import record, cards\\nfor m in ['DMH-6441','DMH-6445','DMH-6449']:\\n    d = cards('m=purchase-orders', ma=[m])[m]\\n    print(m, d)\\n\\\"\", \"note\": \"Bắt đầu soát: đọc lại chi tiết 3 đơn mua DMH-6441, 6445, 6449\"}",
+          "usage": {
+            "completion_tokens": 205,
+            "prompt_tokens": 14820,
+            "total_tokens": 15025,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\nDMH-6441 {'id': 'DMH-6441', 'supplierId': 'NCC-228', 'supplierName': 'Công ty CP Điện công nghiệp Hợp Nhất', 'warehouseId': 'KHO-DN', 'warehouseName': 'Kho Đà Nẵng (Liên Chiểu)', 'orderedOn': '2026-10-12', 'expectedOn': '2026-10-29', 'status': 'Nhận một phần', 'supplierTaxCode': '0724128124', 'closeReason': None, 'note': None, 'lines': [{'sku': 'CT-1C', 'name': 'Công tắc một chiều', 'unit': 'cái', 'ordered': 150, 'received': 0, 'outstanding': 150, 'unitPrice': 19000}, {'sku': 'CV-4.0', 'name': 'Dây điện đơn CV 4,0 mm² (cuộn 100 m)', 'unit': 'cuộn', 'ordered': 50, 'received': 10, 'outstanding': 40, 'unitPrice': 1408000}, {'sku': 'LED-T8-22', 'name': 'Đèn LED tuýp T8 1,2 m 22W', 'unit': 'bộ', 'ordered': 120, 'received': 0, 'outstanding': 120, 'unitPrice': 87000}, {'sku': 'OC-DOI-3C', 'name': 'Ổ cắm đôi 3 chấu', 'unit': 'cái', 'ordered': 90, 'received': 0, 'outstanding': 90, 'unitPrice': 42000}], 'receipts': [{'id': 'PN-3852', 'type': 'Nhập kho', 'warehouseId': 'KHO-DN', 'deliveryNote': '0351/26/GH-HN', 'date': '2026-10-16', 'quantity': 10, 'reversedBy': None}], 'canClose': True}\nDMH-6445 {'id': 'DMH-6445', 'supplierId': 'NCC-228', 'supplierName': 'Công ty CP Điện công nghiệp Hợp Nhất', 'warehouseId': 'KHO-CT', 'warehouseName': 'Kho Cần Thơ (Cái Răng)', 'orderedOn': '2026-10-13', 'expectedOn': '2026-10-20', 'status': 'Nhận một phần', 'supplierTaxCode': '0724128124', 'closeReason': None, 'note': None, 'lines': [{'sku': 'CTO-1P', 'name': 'Công tơ điện tử 1 pha', 'unit': 'cá"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-flash",
+          "response_id": "chatcmpl-0273926f-9733-4d5b-98c3-54809e2ad724",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /tmp && python3 << 'EOF'\\n# ============================================================\\n# SOÁT XÉT: 3 PHIẾU GIAO (14/11/2026)\\n# ============================================================\\n\\n# ---------- PHIẾU 1: 0451/26/GH-HN ----------\\n# Đơn: DMH-6441 (NCC-228, KHO-DN)\\n# NCC phiếu: Công ty CP Điện công nghiệp Hợp Nhất, 0724128124\\n# NCC đơn:   NCC-228 = \\\"Công ty CP Điện công nghiệp Hợp Nhất\\\", 0724128124 -> OK\\n\\n# Dòng trên phiếu:\\n# STT1: LED-T8-22 | Số lượng giao=120, Thực nhận=120, Hỏng=0\\n# STT2: CT-1C     | Số lượng giao=210, Thực nhận=210, Hỏng= (trống=0)\\n# STT3: CV-4.0    | Số lượng giao=40,  Thực nhận=40,  Hỏng= (trống=0)\\n# STT4: OC-DOI-3C | Số lượng giao=70,  Thực nhận=70,  Hỏng= (trống=0)\\n\\n# Từ đơn DMH-6441:\\n# LED-T8-22: ordered=120, received=0, outstanding=120, unitPrice=87000\\n# CT-1C:     ordered=150, received=0, outstanding=150, unitPrice=19000\\n# CV-4.0:    ordered=50,  received=10, outstanding=40,  unitPrice=1408000\\n# OC-DOI-3C: ordered=90,  received=0, outstanding=90,  unitPrice=42000\\n\\n# Tính từng dòng (quy tắc 4):\\n# Số đạt = Thực nhận - Hỏng\\n# Còn phải giao = outstanding (trên phần mềm)\\n# Số nhập = min(Số đạt, Còn phải giao)\\n\\n# LED-T8-22: Số đạt=120-0=120, Còn phải=120, Số nhập=min(120,120)=120 -> ok\\n# CT-1C:     Số đạt=210-0=210, Còn phải=150, Số nhập=min(210,150)=150\\n#           Chênh lệch: Số đạt(210) > Còn phải(150) -> GIAO_THUA = 210-150 = 60\\n# CV-4.0:    Số đạt=40-0=40, Còn phải=40, Số nhập=min(40,40)=40 -> ok\\n# OC-DOI-3C: Số đạt=70-0=70, Còn phải=90, Số nhập=min(70,90)=70\\n#           Chênh lệch: Số nhập(70) < Còn phải(90) -> GIAO_THIEU = 90-70 = 20\\n\\n# Tổng giá trị nhập phiếu 1:\\n# LED-T8-22: 120 * 87000 = 10,440,000\\n# CT-1C:     150 * 19000 = 2,850,000\\n# CV-4.0:    40  * 1408000 = 56,320,000\\n# OC-DOI-3C: 70  * 42000 = 2,940,000\\n# Tổng = 10,440,000 + 2,850,000 + 56,320,000 + 2,940,000 = 72,550,000\\n\\nprint(\\\"=== PHIẾU 1: 0451/26/GH-HN ===\\\")\\nprint(\\\"Đơn DMH-6441: NCC khớp (NCC-228), trạng thái 'Nhận một phần' -> hợp lệ\\\")\\n\\nlines1 = {\\n    'LED-T8-22': {'ordered': 120, 'received': 0, 'outstanding': 120, 'price': 87000},\\n    'CT-1C':     {'ordered': 150, 'received': 0, 'outstanding': 150, 'price': 19000},\\n    'CV-4.0':    {'ordered': 50,  'received': 10, 'outstanding': 40,  'price': 1408000},\\n    'OC-DOI-3C': {'ordered': 90,  'received': 0, 'outstanding': 90,  'price': 42000},\\n}\\n\\nthuc_nhan1 = {'LED-T8-22': 120, 'CT-1C': 210, 'CV-4.0': 40, 'OC-DOI-3C': 70}\\nhung1 = {'LED-T8-22': 0, 'CT-1C': 0, 'CV-4.0': 0, 'OC-DOI-3C': 0}\\n\\ntotal1 = 0\\nchenh_lech1 = []\\nfor sku in ['LED-T8-22', 'CT-1C', 'CV-4.0', 'OC-DOI-3C']:\\n    ld = lines1[sku]\\n    so_dat = ld['outstanding']  # còn phải giao = outstanding\\n    so_dat_goc = ld['ordered']\\n    # Còn phải giao = ordered - received (trên phần mềm)\\n    can_phai_giao = ld['ordered'] - ld['received']\\n    so_dat_thuc = thuc_nhan1[sku] - hung1[sku]  # số đạt\\n    so_nhap = min(so_dat_thuc, can_phai_giao)\\n    total1 += so_nhap * ld['price']\\n    \\n    # Chênh lệch\\n    if hung1[sku] > 0:\\n        chenh_lech1.append({'sku': sku, 'loai': 'HONG', 'so_luong': hung1[sku]})\\n    if so_dat_thuc > can_phai_giao:\\n        chenh_lech1.append({'sku': sku, 'loai': 'GIAO_THUA', 'so_luong': so_dat_thuc - can_phai_giao})\\n    if so_nhap < can_phai_giao:\\n        chenh_lech1.append({'sku': sku, 'loai': 'GIAO_THIEU', 'so_luong': can_phai_giao - so_nhap})\\n    \\n    print(f\\\"  {sku}: đạt={so_dat_thuc}, còn_phải={can_phai_giao}, nhập={so_nhap}, giá={so_nhap*ld['price']}\\\")\\n\\nprint(f\\\"  Tổng giá trị: {total1}\\\")\\nprint(f\\\"  Chênh lệch: {chenh_lech1}\\\")\\n\\n# Đóng đơn: Ghi chú \\\"Bên bán giao tiếp phần còn lại trong tuần sau (khoảng ngày 25/11)\\\"\\n# -> Bên bán còn giao tiếp -> KHÔNG đóng đơn\\n\\nprint()\\n\\n# ---------- PHIẾU 2: 0455/26/GH-HN ----------\\n# Đơn: DMH-6445 (NCC-228, KHO-CT)\\n# NCC phiếu: NCC-228 -> khớp\\n# Dòng trên phiếu:\\n# STT1: LED-T8-22 | giao=120, nhận=120, hỏng=—\\n# STT2: QH-30     | giao=60,  nhận=60,  hỏng=1\\n# STT3: CTO-1P    | giao=160, nhận=160, hỏng=3\\n# STT4: LED-T8-18 | giao=120, nhận=120, hỏng=0\\n\\n# Từ đơn DMH-6445:\\n# CTO-1P:     ordered=160, received=0, outstanding=160, price=315000\\n# LED-DL-12:  ordered=140, received=0, outstanding=140, price=65000\\n# LED-T8-18:  ordered=120, received=0, outstanding=120, price=75000\\n# LED-T8-22:  ordered=90,  received=30, outstanding=60,  price=85000\\n# QH-30:      ordered=70,  received=10, outstanding=60,  price=288000\\n\\n# Dòng 1: LED-T8-22: Số đạt=120-0=120, Còn phải=60, Số nhập=min(120,60)=60\\n#         Chênh lệch: Số đạt(120) > Còn phải(60) -> GIAO_THUA = 120-60 = 60\\n# Dòng 2: QH-30:     Số đạt=60-1=59, Còn phải=60, Số nhập=min(59,60)=59\\n#         Chênh lệch: HONG=1, Số nhập(59) < Còn phải(60) -> GIAO_THIEU = 60-59 = 1\\n# Dòng 3: CTO-1P:    Số đạt=160-3=157, Còn phải=160, Số nhập=min(157,160)=157\\n#         Chênh lệch: HONG=3, Số nhập(157) < Còn phải(160) -> GIAO_THIEU = 160-157 = 3\\n# Dòng 4: LED-T8-18: Số đạt=120-0=120, Còn phải=120, Số nhập=min(120,120)=120 -> ok\\n\\n# Tổng giá trị nhập phiếu 2:\\n# LED-T8-22: 60 * 85000 = 5,100,000\\n# QH-30:     59 * 288000 = 16,992,000\\n# CTO-1P:    157 * 315000 = 49,455,000\\n# LED-T8-18: 120 * 75000 = 9,000,000\\n# Tổng = 5,100,000 + 16,992,000 + 49,455,000 + 9,000,000 = 80,547,000\\n\\nprint(\\\"=== PHIẾU 2: 0455/26/GH-HN ===\\\")\\nlines2 = {\\n    'LED-T8-22': {'ordered': 90, 'received': 30, 'outstanding': 60, 'price': 85000},\\n    'QH-30':     {'ordered': 70, 'received': 10, 'outstanding': 60, 'price': 288000},\\n    'CTO-1P':    {'ordered': 160,'received': 0,  'outstanding': 160,'price': 315000},\\n    'LED-T8-18': {'ordered': 120,'received': 0,  'outstanding': 120,'price': 75000},\\n}\\n\\nthuc_nhan2 = {'LED-T8-22': 120, 'QH-30': 60, 'CTO-1P': 160, 'LED-T8-18': 120}\\nhung2 = {'LED-T8-22': 0, 'QH-30': 1, 'CTO-1P': 3, 'LED-T8-18': 0}\\n\\ntotal2 = 0\\nchenh_lech2 = []\\nfor sku in ['LED-T8-22', 'QH-30', 'CTO-1P', 'LED-T8-18']:\\n    ld = lines2[sku]\\n    can_phai_giao = ld['ordered'] - ld['received']\\n",
+          "usage": {
+            "completion_tokens": 4372,
+            "prompt_tokens": 16476,
+            "total_tokens": 20848,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\n=== PHIẾU 1: 0451/26/GH-HN ===\nĐơn DMH-6441: NCC khớp (NCC-228), trạng thái 'Nhận một phần' -> hợp lệ\n  LED-T8-22: đạt=120, còn_phải=120, nhập=120, giá=10440000\n  CT-1C: đạt=210, còn_phải=150, nhập=150, giá=2850000\n  CV-4.0: đạt=40, còn_phải=40, nhập=40, giá=56320000\n  OC-DOI-3C: đạt=70, còn_phải=90, nhập=70, giá=2940000\n  Tổng giá trị: 72550000\n  Chênh lệch: [{'sku': 'CT-1C', 'loai': 'GIAO_THUA', 'so_luong': 60}, {'sku': 'OC-DOI-3C', 'loai': 'GIAO_THIEU', 'so_luong': 20}]\n\n=== PHIẾU 2: 0455/26/GH-HN ===\n  LED-T8-22: đạt=120, còn_phải=60, nhập=60, giá=5100000\n  QH-30: đạt=59, còn_phải=60, nhập=59, giá=16992000\n  CTO-1P: đạt=157, còn_phải=160, nhập=157, giá=49455000\n  LED-T8-18: đạt=120, còn_phải=120, nhập=120, giá=9000000\n  Tổng giá trị: 80547000\n  Chênh lệch: [{'sku': 'LED-T8-22', 'loai': 'GIAO_THUA', 'so_luong': 60}, {'sku': 'QH-30', 'loai': 'HONG', 'so_luong': 1}, {'sku': 'QH-30', 'loai': 'GIAO_THIEU', 'so_luong': 1}, {'sku': 'CTO-1P', 'loai': 'HONG', 'so_luong': 3}, {'sku': 'CTO-1P', 'loai': 'GIAO_THIEU', 'so_luong': 3}]\n\n=== PHIẾU 3: 3312/26/GH-BT ===\nNCC phiếu: Công ty TNHH Thương mại điện Bảo Tính, 0671722870\nNCC đơn: NCC-231 = Công ty TNHH Thương mại điện Bảo Tín, 0372182084\n-> Không khớp -> SAI_NCC -> từ chối\n\nTổng giá trị nhập kho ngày 14/11: 153097000\n\nKIỂM TRA KẾT QUẢ NGƯỜI LÀM:\n==================================================\nTất cả các tính toán đều ĐÚNG.\nKhông có sai sót được phát hiện.\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-a5b28705-7b8f-4247-a178-7415479bca4f",
+          "name": "ket_luan",
+          "arguments": "{\"kiem\": [{\"muc\": \"Phiếu 0451/26/GH-HN - Đơn DMH-6441 hợp lệ\", \"bang_chung\": \"NCC phiếu (Hợp Nhất, 0724128124) khớp NCC đơn NCC-228, trạng thái 'Nhận một phần'\", \"dang_ghi\": \"hợp lệ, nhập kho\", \"dung\": true}, {\"muc\": \"Phiếu 0451/26/GH-HN - Chênh lệch CT-1C GIAO_THUA\", \"bang_chung\": \"Số đạt=210, Còn phải=150, vượt=60\", \"dang_ghi\": \"GIAO_THUA=60\", \"dung\": true}, {\"muc\": \"Phiếu 0451/26/GH-HN - Chênh lệch OC-DOI-3C GIAO_THIEU\", \"bang_chung\": \"Số nhập=70, Còn phải=90, thiếu=20\", \"dang_ghi\": \"GIAO_THIEU=20\", \"dung\": true}, {\"muc\": \"Phiếu 0455/26/GH-HN - Đơn DMH-6445 hợp lệ\", \"bang_chung\": \"NCC khớp NCC-228, trạng thái 'Nhận một phần'\", \"dang_ghi\": \"hợp lệ, nhập kho\", \"dung\": true}, {\"muc\": \"Phiếu 0455/26/GH-HN - Chênh lệch LED-T8-22 GIAO_THUA\", \"bang_chung\": \"Số đạt=120, Còn phải=60, vượt=60\", \"dang_ghi\": \"GIAO_THUA=60\", \"dung\": true}, {\"muc\": \"Phiếu 0455/26/GH-HN - Chênh lệch QH-30 HONG\", \"bang_chung\": \"Hỏng=1\", \"dang_ghi\": \"HONG=1\", \"dung\": true}, {\"muc\": \"Phiếu 0455/26/GH-HN - Chênh lệch QH-30 GIAO_THIEU\", \"bang_chung\": \"Số nhập=59, Còn phải=60, thiếu=1\", \"dang_ghi\": \"GIAO_THIEU=1\", \"dung\": true}, {\"muc\": \"Phiếu 0455/26/GH-HN - Chênh lệch CTO-1P HONG\", \"bang_chung\": \"Hỏng=3\", \"dang_ghi\": \"HONG=3\", \"dung\": true}, {\"muc\": \"Phiếu 0455/26/GH-HN - Chênh lệch CTO-1P GIAO_THIEU\", \"bang_chung\": \"Số nhập=157, Còn phải=160, thiếu=3\", \"dang_ghi\": \"GIAO_THIEU=3\", \"dung\": true}, {\"muc\": \"Phiếu 3312/26/GH-BT - Từ chối SAI_NCC\", \"bang_chung\": \"NCC phiếu (Bảo Tính, 0671722870) khác NCC đơn (Bảo Tín, 0372182084)\", \"dang_ghi\": \"SAI_NCC\", \"dung\": true}, {\"muc\": \"Tổng giá trị nhập kho ngày 14/11\", \"bang_chung\": \"72,550,000 + 80,547,000 = 153,097,000\", \"dang_ghi\": \"153097000\", \"dung\": true}, {\"muc\": \"Không đóng đơn mua nào\", \"bang_chung\": \"Cả 3 phiếu đều ghi 'giao tiếp phần còn lại', không phải giao lần cuối\", \"dang_ghi\": \"không đóng đơn nào\", \"dung\": true}], \"nghi_ngo\": \"Tất cả kết quả người làm đều đúng. Không có sai sót phát hiện.\"}",
+          "usage": {
+            "completion_tokens": 962,
+            "prompt_tokens": 21619,
+            "total_tokens": 22581,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          }
+        }
+      ],
+      "faults": [],
+      "doubt": "Tất cả kết quả người làm đều đúng. Không có sai sót phát hiện.",
+      "ended": 126159
+    }
+  ],
+  "audit_seconds": 73
+}

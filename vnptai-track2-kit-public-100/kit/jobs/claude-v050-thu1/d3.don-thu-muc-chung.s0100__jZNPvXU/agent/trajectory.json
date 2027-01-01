@@ -1,0 +1,927 @@
+{
+  "harness_version": "0.5.0",
+  "steps": [
+    {
+      "step": 1,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-189978a3-9d78-4831-a6da-b1ba8e55cf61",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 277,
+      "quota_wait": 0.0,
+      "latency": 17.2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a00efced5ad29b65",
+            "function": {
+              "arguments": "{\"command\": \"mkdir -p /app/output/da_sap_xep\", \"note\": \"Tạo thư mục đích\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          },
+          {
+            "id": "chatcmpl-tool-8c56854b299a22b9",
+            "function": {
+              "arguments": "{\"command\": \"cat << 'PYTHON_SCRIPT' > /tmp/process_docs.py\\nimport os\\nimport re\\nimport json\\nimport hashlib\\nfrom datetime import datetime\\nfrom pathlib import Path\\n\\n# Đọc danh mục dự án\\ndu_an = {}\\nwith open('/app/files/danh_muc_du_an.csv', 'r', encoding='utf-8') as f:\\n    lines = f.read().strip().split('\\\\n')[1:]  # Bỏ header\\n    for line in lines:\\n        parts = line.split(',')\\n        ma = parts[0]\\n        ten = parts[1]\\n        trang_thai = parts[2]\\n        ngay_chot = parts[3] if len(parts) > 3 else ''\\n        du_an[ma] = {'ten': ten, 'trang_thai': trang_thai, 'ngay_chot': ngay_chot}\\n\\nprint(\\\"Dự án:\\\", du_an)\\n\\n# Quy đổi mã loại\\nloai_to_ma = {\\n    'Kế hoạch triển khai': 'ke_hoach',\\n    'Báo cáo tiến độ': 'bao_cao',\\n    'Biên bản rà soát': 'bien_ban',\\n    'Tài liệu thiết kế': 'thiet_ke',\\n}\\n\\n# Hàm parse ngày\\ndef parse_date(date_str):\\n    if not date_str:\\n        return None\\n    # Xử lý các dạng: DD/MM/YYYY, ngày DD tháng MM năm YYYY\\n    date_str = date_str.strip().lower()\\n    # Dạng \\\"ngày 06 tháng 04 năm 2025\\\"\\n    m = re.search(r'ngày\\\\s+(\\\\d{1,2})\\\\s+tháng\\\\s+(\\\\d{1,2})\\\\s+năm\\\\s+(\\\\d{4})', date_str)\\n    if m:\\n        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))\\n        return datetime(y, mth, d)\\n    # Dạng \\\"DD/MM/YYYY\\\"\\n    m = re.search(r'(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', date_str)\\n    if m:\\n        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))\\n        return datetime(y, mth, d)\\n    return None\\n\\n# Danh sách tất cả tệp trong /app/chia_se/\\nall_files = []\\nfor root, dirs, files in os.walk('/app/chia_se/'):\\n    for f in files:\\n        all_files.append(os.path.join(root, f))\\n\\nprint(f\\\"Tổng số tệp: {len(all_files)}\\\")\\n\\n# Đọc nội dung tất cả tệp từ /tmp/doc/chu/ và /tmp/doc/anh_chu/\\nfile_contents = {}\\nchu_dir = '/tmp/doc/chu/'\\nanh_chu_dir = '/tmp/doc/anh_chu/'\\n\\nfor root, dirs, files in os.walk(chu_dir):\\n    for f in files:\\n        path = os.path.join(root, f)\\n        rel_path = path.replace(chu_dir, '/app/chia_se/')\\n        with open(path, 'r', encoding='utf-8', errors='ignore') as fp:\\n            file_contents[rel_path] = fp.read()\\n\\nfor root, dirs, files in os.walk(anh_chu_dir):\\n    for f in files:\\n        path = os.path.join(root, f)\\n        rel_path = path.replace(anh_chu_dir, '/app/chia_se/')\\n        with open(path, 'r', encoding='utf-8', errors='ignore') as fp:\\n            file_contents[rel_path] = fp.read()\\n\\nprint(f\\\"Số tệp đã đọc: {len(file_contents)}\\\")\\n\\n# Phân tích từng tệp\\nresults = []\\nfor rel_path in all_files:\\n    content = file_contents.get(rel_path, '')\\n    \\n    # Trích xuất thông tin\\n    # Mã dự án\\n    da_match = re.search(r'(DA-\\\\d{3})', content)\\n    da_ma = da_match.group(1) if da_match else None\\n    \\n    # Loại tài liệu\\n    loai_match = re.search(r'(Kế hoạch triển khai|Báo cáo tiến độ|Biên bản rà soát|Tài liệu thiết kế)', content)\\n    loai = loai_match.group(1) if loai_match else None\\n    \\n    # Ngày phê duyệt cuối\\n    ngay_phe_duyet = None\\n    # Tìm \\\"Ngày phê duyệt cuối:\\\"\\n    ngay_match = re.search(r'Ngày phê duyệt cuối:\\\\s*(.+?)(?:\\\\n|$)', content)\\n    if ngay_match:\\n        ngay_phe_duyet = parse_date(ngay_match.group(1))\\n    else:\\n        # Tìm \\\"Ngày phê duyệt cuối: ngày X tháng Y năm Z\\\"\\n        ngay_match = re.search(r'Ngày phê duyệt cuối:\\\\s*(.+?)(?:\\\\n|$)', content)\\n        if ngay_match:\\n            ngay_phe_duyet = parse_date(ngay_match.group(1))\\n    \\n    # Trạng thái kiểm soát\\n    trang_thai_kt = None\\n    if 'Dự thảo chờ phê duyệt' in content:\\n        trang_thai_kt = 'DRAFT'\\n    elif 'ĐÃ DUYỆT LƯU KHO' in content and '✓' in content:\\n        trang_thai_kt = 'APPROVED'\\n    elif 'NIÊM PHONG KIỂM TOÁN' in content:\\n        # Kiểm tra dấu hiệu lực\\n        if re.search(r'NIÊM PHONG KIỂM TOÁN.*\\\\s*\\\\|\\\\s*✗', content, re.DOTALL):\\n            trang_thai_kt = 'SEALED_INVALID'\\n        elif re.search(r'NIÊM PHONG KIỂM TOÁN.*\\\\s*\\\\|\\\\s*✓', content, re.DOTALL):\\n            trang_thai_kt = 'SEALED_VALID'\\n        else:\\n            trang_thai_kt = 'SEALED'\\n    else:\\n        trang_thai_kt = 'APPROVED'  # Mặc định\\n    \\n    results.append({\\n        'path': rel_path,\\n        'da_ma': da_ma,\\n        'loai': loai,\\n        'ngay_phe_duyet': ngay_phe_duyet,\\n        'trang_thai_kt': trang_thai_kt,\\n        'content': content\\n    })\\n\\n# In kết quả phân tích\\nfor r in results:\\n    print(f\\\"{r['path']}: DA={r['da_ma']}, LOAI={r['loai']}, NGAY={r['ngay_phe_duyet']}, KT={r['trang_thai_kt']}\\\")\\nPYTHON_SCRIPT\\npython3 /tmp/process_docs.py\", \"note\": \"Tạo script phân tích ban đầu\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a00efced5ad29b65",
+          "content": "exit=0\n\n"
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8c56854b299a22b9",
+          "content": "exit=0\nDự án: {'DA-204': {'ten': 'Chuyển đổi hệ thống kế toán', 'trang_thai': 'DA_CHOT', 'ngay_chot': '2025-11-15'}, 'DA-203': {'ten': 'Triển khai cổng thanh toán mới', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}, 'DA-201': {'ten': 'Nâng cấp hạ tầng mạng nội bộ', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}, 'DA-202': {'ten': 'Số hóa hồ sơ khách hàng', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}}\nTổng số tệp: 33\nSố tệp đã đọc: 36\n/app/chia_se/du_an_chung/ban_nhap_tam_02.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/tai_lieu_21.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/van_ban_16.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/ban_nhap_tam_26.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/van_ban_12.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/van_ban_23.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/tep_tong_hop_08.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/van_ban_20.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/tai_lieu_06.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tep_tong_hop_22.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/ban_luu_07.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/ban_nhap_tam_10.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tai_lieu_15.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/final_chot_25.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/van_ban_04.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tep_tong_hop_32.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/van_ban_27.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/ban_nhap_tam_18.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tai_lieu_30.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/van_ban_14.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/final_chot_01.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/van_ban_24.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tep_chia_se_11.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/phong_ky_thuat/ban_luu_31.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/final_chot_17.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/tep_tong_hop_13.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/final_chot_29.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/tai_lieu_33.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/final_chot_09.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 2040,
+        "prompt_tokens": 11445,
+        "total_tokens": 13485,
+        "completion_tokens_details": {
+          "reasoning_tokens": 453
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 2,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-4d1c1cdc-f05f-4f7c-a697-a532470ab383",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 291,
+      "quota_wait": 0.0,
+      "latency": 11.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-88a974d3fe1efbe0",
+            "function": {
+              "arguments": "{\"source\": \"index\", \"note\": \"Kiểm tra các file trong /tmp/doc/chu/ để hiểu đường dẫn\"}",
+              "name": "recall"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-88a974d3fe1efbe0",
+          "content": "index [0:2150] / 2150.\nnotes (111) Ghi chú theo lượt\nS1 (1759) /app/files/quy_che_don_dep.pdf\nS2 (232) /app/files/danh_muc_du_an.csv\nS3 (543) /app/files/phu_luc_don_dep.pdf\nS4 (357) /app/chia_se/du_an_chung/tai_lieu_06.docx\nS5 (288) /app/chia_se/du_an_chung/van_ban_16.txt\nS6 (272) /app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx\nS7 (279) /app/chia_se/tai_lieu_cu/final_chot_09.txt\nS8 (271) /app/chia_se/tai_lieu_cu/tai_lieu_33.docx\nS9 (291) /app/chia_se/tai_lieu_cu/tep_tong_hop_13.txt\nS10 (339) /app/chia_se/tam_luu/ban_nhap_tam_10.txt\nS11 (343) /app/chia_se/tam_luu/tai_lieu_15.txt\nS12 (333) /app/chia_se/tam_luu/tep_tong_hop_32.docx\nS13 (365) /app/chia_se/tam_luu/van_ban_14.txt\nS14 (484) chữ trong ảnh /app/chia_se/du_an_chung/ban_nhap_tam_02.png\nS15 (478) chữ trong ảnh /app/chia_se/du_an_chung/ban_nhap_tam_26.png\nS16 (388) chữ trong ảnh /app/chia_se/du_an_chung/tai_lieu_21.png\nS17 (618) chữ trong ảnh /app/chia_se/du_an_chung/tep_tong_hop_08.pdf\nS18 (672) chữ trong ảnh /app/chia_se/du_an_chung/van_ban_12.pdf\nS19 (655) chữ trong ảnh /app/chia_se/du_an_chung/van_ban_20.pdf\nS20 (696) chữ trong ảnh /app/chia_se/du_an_chung/van_ban_23.pdf\nS21 (473) chữ trong ảnh /app/chia_se/phong_ky_thuat/ban_luu_31.png\nS22 (605) chữ trong ảnh /app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf\nS23 (611) chữ trong ảnh /app/chia_se/tai_lieu_cu/final_chot_17.pdf\nS24 (601) chữ trong ảnh /app/chia_se/tai_lieu_cu/final_chot_29.pdf\nS25 (671) chữ trong ảnh /app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf\nS26 (649) chữ trong ảnh /app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf\nS27 (679) chữ trong ảnh /app/chia_se/tam_luu/ban_luu_07.pdf\nS28 (657) chữ trong ảnh /app/chia_se/tam_luu/ban_nhap_tam_18.pdf\nS29 (390) chữ trong ảnh /app/chia_se/tam_luu/final_chot_01.png\nS30 (426) chữ trong ảnh /app/chia_se/tam_luu/final_chot_25.png\nS31 (423) chữ trong ảnh /app/chia_se/tam_luu/tai_lieu_30.png\nS32 (700) chữ trong ảnh /app/chia_se/tam_luu/tep_chia_se_11.pdf\nS33 (438) chữ trong ảnh /app/chia_se/tam_luu/tep_tong_hop_22.png\nS34 (605) chữ trong ảnh /app/chia_se/tam_luu/van_ban_04.pdf\nS35 (602) chữ trong ảnh /app/chia_se/tam_luu/van_ban_24.pdf\nS36 (740) chữ trong ảnh /app/chia_se/tam_luu/van_ban_27.pdf"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 53,
+        "prompt_tokens": 14424,
+        "total_tokens": 14477,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 3,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-d155ab40-ad14-4ef2-8893-a694eb656f14",
+      "thinking": "medium",
+      "finish_reason": "tool_calls",
+      "at": 314,
+      "quota_wait": 0.0,
+      "latency": 20.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-89eb1392047bc252",
+            "function": {
+              "arguments": "{\"command\": \"ls -R /tmp/doc | head -80; echo \\\"-----\\\"; ls /tmp/doc/chu | head; echo \\\"-----\\\"; find /tmp/doc -type f | head -60\", \"note\": \"Xem cấu trúc /tmp/doc\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-89eb1392047bc252",
+          "content": "exit=0\n/tmp/doc:\nanh\nanh_chu\nchu\npdf\n\n/tmp/doc/anh:\n011bfcb0fdd0.png\n02c48ce1eefb.png\n05e7cf2d06d1.png\n09911fc76556.png\n0bc20a421c0d.png\n0cd237062ddb.png\n0cfc70375283.png\n0df183b8e069.png\n10a65ff75e7b.png\n1369ad548eae.png\n139385457ab6.png\n1607831e33ee.png\n18655b3ed0ac.png\n195425890fa1.png\n19cdb348677a.png\n210a9a6b8bb6.png\n247cc5069b6a.png\n27252be53f5f.png\n2adf16249fed.png\n2aec87b6e289.png\n2c154c8776b6.png\n2d344a9eeaad.png\n2d8365dd4453.png\n2e466604b2f9.png\n31390e88d889.png\n3757cf527cee.png\n37cb6b930be3.png\n3858315f688c.png\n3914631cdb1a.png\n3f8c2ec272eb.png\n41501c9eba91.png\n43679078c662.png\n43a5048b7be5.png\n448690319201.png\n49c17a3e89c9.png\n4b476087338c.png\n4c43d754f9d4.png\n50cedbbfa31f.png\n57ad5a80718f.png\n5967e8808f38.png\n5d323626c57f.png\n5f07118c75f1.png\n621e78bfb709.png\n65e00ce30795.png\n672a6baff02c.png\n6822e2fa2832.png\n6990435e77e3.png\n6aac5526998a.png\n6db0e4ae6bee.png\n6eff6fde85de.png\n74f1603433da.png\n7557399dae16.png\n7abc2d85b989.png\n86eff94c839d.png\n896c10a0332c.png\n8a0abca78a89.png\n8bfa45f528bf.png\n915b9457ea23.png\n94954eaa4e17.png\n9592a81747d9.png\n97bb77f31173.png\n9a87c552c179.png\n9eddd0325bec.png\na6d8600adeaf.png\nabea571de9b4.png\nac76ffd238b7.png\naeaeb02bf030.png\nb60f496e71ad.png\nb80c231a3a3b.png\nca33bfe42e67.png\ncbcb37470292.png\ncc1c05a699c9.png\ncf4e799285e5.png\n-----\napp__chia_se__du_an_chung__tai_lieu_06.docx.txt\napp__chia_se__du_an_chung__van_ban_16.txt.txt\napp__chia_se__phong_ky_thuat__tep_tong_hop_05.docx.txt\napp__chia_se__tai_lieu_cu__final_chot_09.txt.txt\napp__chia_se__tai_lieu_cu__tai_lieu_33.docx.txt\napp__chia_se__tai_lieu_cu__tep_tong_hop_13.txt.txt\napp__chia_se__tam_luu__ban_nhap_tam_10.txt.txt\napp__chia_se__tam_luu__tai_lieu_15.txt.txt\napp__chia_se__tam_luu__tep_tong_hop_32.docx.txt\napp__chia_se__tam_luu__van_ban_14.txt.txt\n-----\n/tmp/doc/anh/e91a446982e2.png\n/tmp/doc/anh/27252be53f5f.png\n/tmp/doc/anh/cf4e799285e5.png\n/tmp/doc/anh/ca33bfe42e67.png\n/tmp/doc/anh/4c43d754f9d4.png\n/tmp/doc/anh/5967e8808f38.png\n/tmp/doc/anh/d2335e617d01.png\n/tmp/doc/anh/74f1603433da.png\n/tmp/doc/anh/d83add291170.png\n/tmp/doc/anh/86eff94c839d.png\n/tmp/doc/anh/1607831e33ee.png\n/tmp/doc/anh/0df183b8e069.png\n/tmp/doc/anh/7557399dae16.png\n/tmp/doc/anh/abea571de9b4.png\n/tmp/doc/anh/0cd237062ddb.png\n/tmp/doc/anh/43679078c662.png\n/tmp/doc/anh/3757cf527cee.png\n/tmp/doc/anh/cfd7c841eb38.png\n/tmp/doc/anh/896c10a0332c.png\n/tmp/doc/anh/6db0e4ae6bee.png\n/tmp/doc/anh/50cedbbfa31f.png\n/tmp/doc/anh/ed232f01db8e.png\n/tmp/doc/anh/011bfcb0fdd0.png\n/tmp/doc/anh/6990435e77e3.png\n/tmp/doc/anh/9592a81747d9.png\n/tmp/doc/anh/210a9a6b8bb6.png\n/tmp/doc/anh/2adf16249fed.png\n/tmp/doc/anh/3f8c2ec272eb.png\n/tmp/doc/anh/94954eaa4e17.png\n/tmp/doc/anh/8a0abca78a89.png\n/tmp/doc/anh/eebc199ae8f9.png\n/tmp/doc/anh/cbcb37470292.png\n/tmp/doc/anh/0bc20a421c0d.png\n/tmp/doc/anh/247cc5069b6a.png\n/tmp/doc/anh/9a87c552c179.png\n/tmp/doc/anh/57ad5a80718f.png\n/tmp/doc/anh/672a6baff02c.png\n/tmp/doc/anh/ece28617d3cf.png\n/tmp/doc/anh/65e00ce30795.png\n/tmp/doc/anh/7abc2d85b989.png\n/tmp/doc/anh/195425890fa1.png\n/tmp/doc/anh/448690319201.png\n/tmp/doc/anh/9eddd0325bec.png\n/tmp/doc/anh/02c48ce1eefb.png\n/tmp/doc/anh/915b9457ea23.png\n/tmp/doc/anh/2d344a9eeaad.png\n/tmp/doc/anh/139385457ab6.png\n/tmp/doc/anh/41501c9eba91.png\n/tmp/doc/anh/5d323626c57f.png\n/tmp/doc/anh/621e78bfb709.png\n/tmp/doc/anh/31390e88d889.png\n/tmp/doc/anh/aeaeb02bf030.png\n/tmp/doc/anh/2d8365dd4453.png\n/tmp/doc/anh/1369ad548eae.png\n/tmp/doc/anh/ac76ffd238b7.png\n/tmp/doc/anh/3914631cdb1a.png\n/tmp/doc/anh/6aac5526998a.png\n/tmp/doc/anh/6822e2fa2832.png\n/tmp/doc/anh/b60f496e71ad.png\n/tmp/doc/anh/fabb365b3846.png\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 404,
+        "prompt_tokens": 15556,
+        "total_tokens": 15960,
+        "completion_tokens_details": {
+          "reasoning_tokens": 319
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 4,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-2829d4c6-d48d-4a01-a7a2-182faa7e22cf",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 327,
+      "quota_wait": 0.0,
+      "latency": 11.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b8ef6c5402b3c4cc",
+            "function": {
+              "arguments": "{\"command\": \"ls /tmp/doc/chu/\", \"note\": \"Xem danh sách file trong chu\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b8ef6c5402b3c4cc",
+          "content": "exit=0\napp__chia_se__du_an_chung__tai_lieu_06.docx.txt\napp__chia_se__du_an_chung__van_ban_16.txt.txt\napp__chia_se__phong_ky_thuat__tep_tong_hop_05.docx.txt\napp__chia_se__tai_lieu_cu__final_chot_09.txt.txt\napp__chia_se__tai_lieu_cu__tai_lieu_33.docx.txt\napp__chia_se__tai_lieu_cu__tep_tong_hop_13.txt.txt\napp__chia_se__tam_luu__ban_nhap_tam_10.txt.txt\napp__chia_se__tam_luu__tai_lieu_15.txt.txt\napp__chia_se__tam_luu__tep_tong_hop_32.docx.txt\napp__chia_se__tam_luu__van_ban_14.txt.txt\napp__files__danh_muc_du_an.csv.txt\napp__files__phu_luc_don_dep.pdf.txt\napp__files__quy_che_don_dep.pdf.txt\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 50,
+        "prompt_tokens": 17899,
+        "total_tokens": 17949,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 5,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-f9212d30-c406-447c-8f2d-900cebe6a0df",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 340,
+      "quota_wait": 0.0,
+      "latency": 9.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-af3e1674bda617d0",
+            "function": {
+              "arguments": "{\"command\": \"ls /tmp/doc/anh_chu/\", \"note\": \"Xem danh sách file trong anh_chu\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-af3e1674bda617d0",
+          "content": "exit=0\napp__chia_se__du_an_chung__ban_nhap_tam_02.png.txt\napp__chia_se__du_an_chung__ban_nhap_tam_26.png.txt\napp__chia_se__du_an_chung__tai_lieu_21.png.txt\napp__chia_se__du_an_chung__tep_tong_hop_08.pdf.txt\napp__chia_se__du_an_chung__van_ban_12.pdf.txt\napp__chia_se__du_an_chung__van_ban_20.pdf.txt\napp__chia_se__du_an_chung__van_ban_23.pdf.txt\napp__chia_se__phong_ky_thuat__ban_luu_31.png.txt\napp__chia_se__phong_ky_thuat__tep_tong_hop_28.pdf.txt\napp__chia_se__tai_lieu_cu__final_chot_17.pdf.txt\napp__chia_se__tai_lieu_cu__final_chot_29.pdf.txt\napp__chia_se__tai_lieu_cu__ho_so_goc_03.pdf.txt\napp__chia_se__tai_lieu_cu__ho_so_goc_19.pdf.txt\napp__chia_se__tam_luu__ban_luu_07.pdf.txt\napp__chia_se__tam_luu__ban_nhap_tam_18.pdf.txt\napp__chia_se__tam_luu__final_chot_01.png.txt\napp__chia_se__tam_luu__final_chot_25.png.txt\napp__chia_se__tam_luu__tai_lieu_30.png.txt\napp__chia_se__tam_luu__tep_chia_se_11.pdf.txt\napp__chia_se__tam_luu__tep_tong_hop_22.png.txt\napp__chia_se__tam_luu__van_ban_04.pdf.txt\napp__chia_se__tam_luu__van_ban_24.pdf.txt\napp__chia_se__tam_luu__van_ban_27.pdf.txt\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 54,
+        "prompt_tokens": 18213,
+        "total_tokens": 18267,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 6,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-bda81795-6dc5-4ba9-b318-38f8e864c25b",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 358,
+      "quota_wait": 0.0,
+      "latency": 17.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-995cd35e0886fd64",
+            "function": {
+              "arguments": "{\"command\": \"cat << 'PYTHON_SCRIPT' > /tmp/process_docs2.py\\nimport os\\nimport re\\nimport json\\nfrom datetime import datetime\\n\\n# Đọc danh mục dự án\\ndu_an = {}\\nwith open('/app/files/danh_muc_du_an.csv', 'r', encoding='utf-8') as f:\\n    lines = f.read().strip().split('\\\\n')[1:]\\n    for line in lines:\\n        parts = line.split(',')\\n        ma = parts[0]\\n        ten = parts[1]\\n        trang_thai = parts[2]\\n        ngay_chot = parts[3] if len(parts) > 3 else ''\\n        du_an[ma] = {'ten': ten, 'trang_thai': trang_thai, 'ngay_chot': ngay_chot}\\n\\nprint(\\\"Dự án:\\\", du_an)\\n\\n# Quy đổi mã loại\\nloai_to_ma = {\\n    'Kế hoạch triển khai': 'ke_hoach',\\n    'Báo cáo tiến độ': 'bao_cao',\\n    'Biên bản rà soát': 'bien_ban',\\n    'Tài liệu thiết kế': 'thiet_ke',\\n}\\n\\n# Hàm parse ngày\\ndef parse_date(date_str):\\n    if not date_str:\\n        return None\\n    date_str = date_str.strip()\\n    # Dạng \\\"ngày 06 tháng 04 năm 2025\\\"\\n    m = re.search(r'ngày\\\\s+(\\\\d{1,2})\\\\s+tháng\\\\s+(\\\\d{1,2})\\\\s+năm\\\\s+(\\\\d{4})', date_str)\\n    if m:\\n        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))\\n        return datetime(y, mth, d)\\n    # Dạng \\\"DD/MM/YYYY\\\"\\n    m = re.search(r'(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', date_str)\\n    if m:\\n        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))\\n        return datetime(y, mth, d)\\n    return None\\n\\n# Danh sách tất cả tệp trong /app/chia_se/\\nall_files = []\\nfor root, dirs, files in os.walk('/app/chia_se/'):\\n    for f in files:\\n        all_files.append(os.path.join(root, f))\\n\\n# Đọc nội dung tất cả tệp từ /tmp/doc/chu/ và /tmp/doc/anh_chu/\\nfile_contents = {}\\nchu_dir = '/tmp/doc/chu/'\\nanh_chu_dir = '/tmp/doc/anh_chu/'\\n\\nfor root, dirs, files in os.walk(chu_dir):\\n    for f in files:\\n        path = os.path.join(root, f)\\n        # Chuyển đổi đường dẫn: app__chia_se__... -> /app/chia_se/...\\n        rel = f.replace('__', '/').replace('.txt', '')\\n        rel_path = '/app/' + rel\\n        with open(path, 'r', encoding='utf-8', errors='ignore') as fp:\\n            file_contents[rel_path] = fp.read()\\n\\nfor root, dirs, files in os.walk(anh_chu_dir):\\n    for f in files:\\n        path = os.path.join(root, f)\\n        rel = f.replace('__', '/').replace('.txt', '')\\n        rel_path = '/app/' + rel\\n        with open(path, 'r', encoding='utf-8', errors='ignore') as fp:\\n            file_contents[rel_path] = fp.read()\\n\\nprint(f\\\"Số tệp đã đọc: {len(file_contents)}\\\")\\n\\n# Phân tích từng tệp\\nresults = []\\nfor rel_path in all_files:\\n    content = file_contents.get(rel_path, '')\\n    \\n    # Trích xuất thông tin\\n    # Mã dự án\\n    da_match = re.search(r'(DA-\\\\d{3})', content)\\n    da_ma = da_match.group(1) if da_match else None\\n    \\n    # Loại tài liệu\\n    loai_match = re.search(r'(Kế hoạch triển khai|Báo cáo tiến độ|Biên bản rà soát|Tài liệu thiết kế)', content)\\n    loai = loai_match.group(1) if loai_match else None\\n    \\n    # Ngày phê duyệt cuối\\n    ngay_phe_duyet = None\\n    ngay_match = re.search(r'Ngày phê duyệt cuối:\\\\s*(.+?)(?:\\\\n|$)', content)\\n    if ngay_match:\\n        ngay_phe_duyet = parse_date(ngay_match.group(1))\\n    \\n    # Trạng thái kiểm soát - kiểm tra kỹ\\n    trang_thai_kt = 'APPROVED'  # mặc định\\n    if 'Dự thảo chờ phê duyệt' in content:\\n        trang_thai_kt = 'DRAFT'\\n    else:\\n        # Kiểm tra dấu NIÊM PHONG KIỂM TOÁN\\n        if 'NIÊM PHONG KIỂM TOÁN' in content:\\n            # Tìm dòng chứa NIÊM PHONG KIỂM TOÁN và dấu hiệu lực\\n            lines = content.split('\\\\n')\\n            for i, line in enumerate(lines):\\n                if 'NIÊM PHONG KIỂM TOÁN' in line:\\n                    # Kiểm tra dòng tiếp theo hoặc cùng dòng\\n                    for j in range(i, min(i+3, len(lines))):\\n                        if '✗' in lines[j] or '[gạch]' in lines[j]:\\n                            trang_thai_kt = 'SEALED_INVALID'\\n                            break\\n                        elif '✓' in lines[j]:\\n                            trang_thai_kt = 'SEALED_VALID'\\n                            break\\n                    if trang_thai_kt in ['SEALED_INVALID', 'SEALED_VALID']:\\n                        break\\n    \\n    results.append({\\n        'path': rel_path,\\n        'da_ma': da_ma,\\n        'loai': loai,\\n        'ngay_phe_duyet': ngay_phe_duyet,\\n        'trang_thai_kt': trang_thai_kt,\\n        'content': content\\n    })\\n\\n# In kết quả phân tích\\nfor r in results:\\n    print(f\\\"{r['path']}: DA={r['da_ma']}, LOAI={r['loai']}, NGAY={r['ngay_phe_duyet']}, KT={r['trang_thai_kt']}\\\")\\n\\n# Bây giờ xử lý logic\\n# 1. Loại trừ dự thảo\\nvalid_files = []\\nfor r in results:\\n    if r['trang_thai_kt'] == 'DRAFT':\\n        print(f\\\"LOẠI DỰ THẢO: {r['path']}\\\")\\n        continue\\n    valid_files.append(r)\\n\\nprint(f\\\"\\\\nSau khi loại dự thảo: {len(valid_files)}\\\")\\n\\n# 2. Loại trừ theo trạng thái dự án\\nfinal_files = []\\nfor r in valid_files:\\n    da_ma = r['da_ma']\\n    if da_ma not in du_an:\\n        print(f\\\"LOẠI (không có trong danh mục): {r['path']}\\\")\\n        continue\\n    \\n    project = du_an[da_ma]\\n    \\n    # Nếu dự án đã chốt\\n    if project['trang_thai'] == 'DA_CHOT':\\n        ngay_chot = parse_date(project['ngay_chot'])\\n        if ngay_chot and r['ngay_phe_duyet'] and r['ngay_phe_duyet'] > ngay_chot:\\n            print(f\\\"LOẠI (sau ngày chốt): {r['path']} (ngay_phe_duyet={r['ngay_phe_duyet']}, ngay_chot={ngay_chot})\\\")\\n            continue\\n    \\n    final_files.append(r)\\n\\nprint(f\\\"\\\\nSau khi lọc theo dự án: {len(final_files)}\\\")\\n\\n# In ra chi tiết\\nfor r in final_files:\\n    print(f\\\"GIỮ LẠI: {r['path']}\\\")\\n\\n# Lưu kết quả\\nresult_data = {\\n    'valid_files': final_files\\n}\\n\\nwith open('/tmp/result.json', 'w') as f:\\n    json.dump(result_data, f, ensure_ascii=False, indent=2)\\n\\nprint(\\\"\\\\nĐã lưu /tmp/result.json\\\")\\nPYTHON_SCRIPT\\npython3 /tmp/process_docs2.py\", \"note\": \"Script xử lý chính\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-995cd35e0886fd64",
+          "content": "exit=0\nDự án: {'DA-204': {'ten': 'Chuyển đổi hệ thống kế toán', 'trang_thai': 'DA_CHOT', 'ngay_chot': '2025-11-15'}, 'DA-203': {'ten': 'Triển khai cổng thanh toán mới', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}, 'DA-201': {'ten': 'Nâng cấp hạ tầng mạng nội bộ', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}, 'DA-202': {'ten': 'Số hóa hồ sơ khách hàng', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}}\nSố tệp đã đọc: 36\n/app/chia_se/du_an_chung/ban_nhap_tam_02.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/tai_lieu_21.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/van_ban_16.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/ban_nhap_tam_26.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/van_ban_12.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/van_ban_23.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/tep_tong_hop_08.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/van_ban_20.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/du_an_chung/tai_lieu_06.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tep_tong_hop_22.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/ban_luu_07.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/ban_nhap_tam_10.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tai_lieu_15.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/final_chot_25.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/van_ban_04.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tep_tong_hop_32.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/van_ban_27.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/ban_nhap_tam_18.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tai_lieu_30.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/van_ban_14.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/final_chot_01.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/van_ban_24.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tam_luu/tep_chia_se_11.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/phong_ky_thuat/ban_luu_31.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/final_chot_17.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/tep_tong_hop_13.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/final_chot_29.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/tai_lieu_33.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/final_chot_09.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n/app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n\nSau khi loại dự thảo: 33\nLOẠI (không có trong danh mục): /app/chia_se/du_an_chung/ban_nhap_tam_02.png\nLOẠI (không có trong danh mục): /app/chia_se/du_an_chung/tai_lieu_21.png\nLOẠI (không có trong danh mục): /app/chia_se/du_an_chung/van_ban_16.txt\nLOẠI (không có trong danh mục): /app/chia_se/du_an_chung/ban_nhap_tam_26.png\nLOẠI (không có trong danh mục): /app/chia_se/du_an_chung/van_ban_12.pdf\nLOẠI (không có trong danh mục): /app/chia_se/du_an_chung/van_ban_23.pdf\nLOẠI (không có trong danh mục): /app/chia_se/du_an_chung/tep_tong_hop_08.pdf\nLOẠI (không có trong danh mục): /app/chia_se/du_an_chung/van_ban_20.pdf\nLOẠI (không có trong danh mục): /app/chia_se/du_an_chung/tai_lieu_06.docx\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/tep_tong_hop_22.png\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/ban_luu_07.pdf\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/ban_nhap_tam_10.txt\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/tai_lieu_15.txt\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/final_chot_25.png\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/van_ban_04.pdf\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/tep_tong_hop_32.docx\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/van_ban_27.pdf\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/ban_nhap_tam_18.pdf\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/tai_lieu_30.png\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/van_ban_14.txt\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/final_chot_01.png\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/van_ban_24.pdf\nLOẠI (không có trong danh mục): /app/chia_se/tam_luu/tep_chia_se_11.pdf\nLOẠI (không có trong danh mục): /app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx\nLOẠI (không có trong danh mục): /app/chia_se/phong_ky_thuat/ban_luu_31.png\nLOẠI (không có trong danh mục): /app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf\nLOẠI (không có trong danh mục): /app/chia_se/tai_lieu_cu/final_chot_17.pdf\nLOẠI (không có trong danh mục): /app/chia_se/tai_lieu_cu/tep_tong_hop_13.txt\nLOẠI (không có trong danh mục): /app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf\nLOẠI (không có trong danh mục): /app/chia_se/tai_lieu_cu/final_chot_29.pdf\nLOẠI (không có trong danh mục): /app/chia_se/tai_lieu_cu/tai_lieu_33.docx\nLOẠI (không có trong danh mục): /app/chia_se/tai_lieu_cu/final_chot_09.txt\nLOẠI (không có trong danh mục): /app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf\n\nSau khi lọc theo dự án: 0\n\nĐã lưu /tmp/result.json\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1865,
+        "prompt_tokens": 18741,
+        "total_tokens": 20606,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 7,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-a30350b3-c7b5-4edc-a492-dc90b10b6289",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 371,
+      "quota_wait": 0.0,
+      "latency": 10.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a31db85e73dfab80",
+            "function": {
+              "arguments": "{\"command\": \"cat << 'PYTHON_SCRIPT' > /tmp/check_content.py\\nimport os\\n\\n# Kiểm tra nội dung của một vài file\\nfiles_to_check = [\\n    '/tmp/doc/anh_chu/app__chia_se__du_an_chung__ban_nhap_tam_02.png.txt',\\n    '/tmp/doc/anh_chu/app__chia_se__du_an_chung__van_ban_16.txt.txt',\\n    '/tmp/doc/chu/app__chia_se__du_an_chung__tai_lieu_06.docx.txt',\\n]\\n\\nfor f in files_to_check:\\n    print(f\\\"=== {f} ===\\\")\\n    if os.path.exists(f):\\n        with open(f, 'r', encoding='utf-8') as fp:\\n            content = fp.read()\\n            # In ra từng dòng\\n            for i, line in enumerate(content.split('\\\\n')[:20]):\\n                print(f\\\"  {i}: {line}\\\")\\n    else:\\n        print(\\\"  FILE NOT FOUND\\\")\\n    print()\\nPYTHON_SCRIPT\\npython3 /tmp/check_content.py\", \"note\": \"Kiểm tra nội dung file\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a31db85e73dfab80",
+          "content": "exit=0\n=== /tmp/doc/anh_chu/app__chia_se__du_an_chung__ban_nhap_tam_02.png.txt ===\n  0: BẢN SCAN TÀI LIỆU DỰ ÁN\n  1: \n  2: Dự án Chuyển đổi hệ thống kế toán (DA-204) - Tài liệu thuộc nhóm Kế hoạch triển khai.\n  3: \n  4: Bản thảo máy trạm khởi tạo ngày 08/06/2025; người phụ trách Lê Văn Đức (v2).\n  5: \n  6: Văn bản được lãnh đạo ký phê duyệt chính thức ngày 10 tháng 06 năm 2025 (Ngày phê duyệt cuối: ngày 10 tháng 06 năm 2025).\n  7: \n  8: Trạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n  9: \n  10: Dấu kiểm soát | Hiệu lực\n  11: [gạch]NIÊM PHONG KIỂM TOÁN[/gạch] | ✗\n  12: ĐÃ DUYỆT LƯU KHO | ✓\n\n=== /tmp/doc/anh_chu/app__chia_se__du_an_chung__van_ban_16.txt.txt ===\n  FILE NOT FOUND\n\n=== /tmp/doc/chu/app__chia_se__du_an_chung__tai_lieu_06.docx.txt ===\n  0: Dự án Chuyển đổi hệ thống kế toán (DA-204) - Tài liệu thuộc nhóm Biên bản rà soát.\n  1: Bản thảo máy trạm khởi tạo ngày 25/08/2025; người phụ trách Lê Văn Đức (v2).\n  2: Văn bản được lãnh đạo ký phê duyệt chính thức ngày 26 tháng 08 năm 2025 (Ngày phê duyệt cuối: ngày 26 tháng 08 năm 2025).\n  3: Trạng thái kiểm soát: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 277,
+        "prompt_tokens": 22934,
+        "total_tokens": 23211,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 8,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-ac8f590d-5ac8-429c-891b-d3fbdbf0e72e",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 385,
+      "quota_wait": 0.0,
+      "latency": 11.8,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-88c2a5373dfba0f1",
+            "function": {
+              "arguments": "{\"command\": \"ls /tmp/doc/chu/ | head -20; echo \\\"---\\\"; ls /tmp/doc/anh_chu/ | head -20\", \"note\": \"Xem danh sách file trong chu và anh_chu\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-88c2a5373dfba0f1",
+          "content": "exit=0\napp__chia_se__du_an_chung__tai_lieu_06.docx.txt\napp__chia_se__du_an_chung__van_ban_16.txt.txt\napp__chia_se__phong_ky_thuat__tep_tong_hop_05.docx.txt\napp__chia_se__tai_lieu_cu__final_chot_09.txt.txt\napp__chia_se__tai_lieu_cu__tai_lieu_33.docx.txt\napp__chia_se__tai_lieu_cu__tep_tong_hop_13.txt.txt\napp__chia_se__tam_luu__ban_nhap_tam_10.txt.txt\napp__chia_se__tam_luu__tai_lieu_15.txt.txt\napp__chia_se__tam_luu__tep_tong_hop_32.docx.txt\napp__chia_se__tam_luu__van_ban_14.txt.txt\napp__files__danh_muc_du_an.csv.txt\napp__files__phu_luc_don_dep.pdf.txt\napp__files__quy_che_don_dep.pdf.txt\n---\napp__chia_se__du_an_chung__ban_nhap_tam_02.png.txt\napp__chia_se__du_an_chung__ban_nhap_tam_26.png.txt\napp__chia_se__du_an_chung__tai_lieu_21.png.txt\napp__chia_se__du_an_chung__tep_tong_hop_08.pdf.txt\napp__chia_se__du_an_chung__van_ban_12.pdf.txt\napp__chia_se__du_an_chung__van_ban_20.pdf.txt\napp__chia_se__du_an_chung__van_ban_23.pdf.txt\napp__chia_se__phong_ky_thuat__ban_luu_31.png.txt\napp__chia_se__phong_ky_thuat__tep_tong_hop_28.pdf.txt\napp__chia_se__tai_lieu_cu__final_chot_17.pdf.txt\napp__chia_se__tai_lieu_cu__final_chot_29.pdf.txt\napp__chia_se__tai_lieu_cu__ho_so_goc_03.pdf.txt\napp__chia_se__tai_lieu_cu__ho_so_goc_19.pdf.txt\napp__chia_se__tam_luu__ban_luu_07.pdf.txt\napp__chia_se__tam_luu__ban_nhap_tam_18.pdf.txt\napp__chia_se__tam_luu__final_chot_01.png.txt\napp__chia_se__tam_luu__final_chot_25.png.txt\napp__chia_se__tam_luu__tai_lieu_30.png.txt\napp__chia_se__tam_luu__tep_chia_se_11.pdf.txt\napp__chia_se__tam_luu__tep_tong_hop_22.png.txt\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 77,
+        "prompt_tokens": 20742,
+        "total_tokens": 20819,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 9,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-38262ffd-a4b5-4b10-bfe2-5d5b25d26e8e",
+      "thinking": "medium",
+      "finish_reason": "tool_calls",
+      "at": 450,
+      "quota_wait": 0.0,
+      "latency": 60.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8c5bd5e36333821d",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp; grep -ril \\\"NIÊM PHONG\\\" /tmp/doc/ ; echo \\\"--- GIU_LAI ---\\\"; grep -ril \\\"GIU_LAI\\\\|Giữ lại\\\\|giữ lại\\\\|niêm phong\\\" /tmp/doc/chu /tmp/doc/anh_chu; echo \\\"--- MD5 ---\\\"; md5sum $(find /app/chia_se -type f | sort) | sort\", \"note\": \"Tìm dấu niêm phong và tính md5 tìm bản trùng\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8c5bd5e36333821d",
+          "content": "exit=0\n/tmp/doc/anh_chu/app__chia_se__du_an_chung__ban_nhap_tam_02.png.txt\n/tmp/doc/chu/app__files__quy_che_don_dep.pdf.txt\n--- GIU_LAI ---\n/tmp/doc/chu/app__files__quy_che_don_dep.pdf.txt\n/tmp/doc/chu/app__files__phu_luc_don_dep.pdf.txt\n/tmp/doc/anh_chu/app__chia_se__du_an_chung__ban_nhap_tam_02.png.txt\n--- MD5 ---\n021a044fd5a4ee8ff4a20969e4881265  /app/chia_se/tam_luu/ban_nhap_tam_10.txt\n08e8f43bc79a3435ae0a8eadf62226b4  /app/chia_se/phong_ky_thuat/ban_luu_31.png\n15de7bd574c59daaaddb3c88a1a618fa  /app/chia_se/tam_luu/van_ban_24.pdf\n249863090429f528743f1e289423254f  /app/chia_se/tam_luu/van_ban_14.txt\n2ee9593d094738bc952d499bca40be0e  /app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf\n32a2a1d017a6764cc350445704db2490  /app/chia_se/tam_luu/final_chot_25.png\n5e98640d24ad3441dc12b278050acc65  /app/chia_se/tam_luu/ban_luu_07.pdf\n636d86e3fa95b42f1d5891760dc055cf  /app/chia_se/du_an_chung/van_ban_23.pdf\n68a715815384e484e728517120b3e152  /app/chia_se/tai_lieu_cu/final_chot_09.txt\n70b0ffc28a86013034b4d255045058a7  /app/chia_se/tam_luu/tai_lieu_30.png\n74db960a0a0a593e67abd1edb8a8dfb0  /app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf\n7f0549806a547c3cb84ccade9d830525  /app/chia_se/du_an_chung/tep_tong_hop_08.pdf\n87560a59077908137e0eb8acae94e084  /app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf\n922d693b3e8c63dacb78b2cde37dabe2  /app/chia_se/tai_lieu_cu/tai_lieu_33.docx\n9ac125728d92063052dca9c35c7cbe61  /app/chia_se/tam_luu/ban_nhap_tam_18.pdf\na0634d02c4c2c46ec4e1c556fc8aff42  /app/chia_se/tam_luu/final_chot_01.png\na718b68c61bd31789c8c7b8e9803c037  /app/chia_se/tai_lieu_cu/final_chot_17.pdf\nae57086a2290e9eb41d24519bc54e640  /app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx\nb30b9a1e7c4f3d1a5f9db0ab57c3d83d  /app/chia_se/tam_luu/tep_tong_hop_32.docx\nb3d8e1ce469e3e91010050120340dc81  /app/chia_se/du_an_chung/van_ban_12.pdf\nb4ad49f8b27635c95b555d6a76146581  /app/chia_se/tam_luu/tep_tong_hop_22.png\nb52f0210cd2b5fe7a0fc5b34bdee6035  /app/chia_se/du_an_chung/ban_nhap_tam_02.png\nb7089baffdc72593f72bbdf15fd345b8  /app/chia_se/tam_luu/tep_chia_se_11.pdf\nc36c80099031a8059ea03e7a0b0a90fe  /app/chia_se/tam_luu/tai_lieu_15.txt\nc9a3b260976547b1c4bf975fa99da409  /app/chia_se/tai_lieu_cu/final_chot_29.pdf\ncaaee6cba631a39b328b453944479ff9  /app/chia_se/du_an_chung/tai_lieu_06.docx\nd1d277ea84d57127a881f86d4b7d4590  /app/chia_se/tam_luu/van_ban_27.pdf\ne29787421aec05bc8d39aa93b5817e6a  /app/chia_se/tai_lieu_cu/tep_tong_hop_13.txt\ne2ee45d8f33d1114ac399999998f7120  /app/chia_se/tam_luu/van_ban_04.pdf\ne3c05046deb153cbb3dd6f519d95c906  /app/chia_se/du_an_chung/ban_nhap_tam_26.png\ne8cf08b034b23c251a90d76172e958db  /app/chia_se/du_an_chung/tai_lieu_21.png\nea0e840fa5985e388e11baa2c0cb81be  /app/chia_se/du_an_chung/van_ban_20.pdf\ned869fd9d9f39d67ecae21ca70f11448  /app/chia_se/du_an_chung/van_ban_16.txt\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 4450,
+        "prompt_tokens": 21476,
+        "total_tokens": 25926,
+        "completion_tokens_details": {
+          "reasoning_tokens": 4314
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 10,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-7437a696-ad1b-4433-908e-c47c779c7e0b",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 469,
+      "quota_wait": 0.0,
+      "latency": 15.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-82c74f4d086aff91",
+            "function": {
+              "arguments": "{\"command\": \"cat << 'PYTHON_SCRIPT' > /tmp/process_docs3.py\\nimport os\\nimport re\\nimport json\\nimport hashlib\\nfrom datetime import datetime\\n\\n# Đọc danh mục dự án\\ndu_an = {}\\nwith open('/app/files/danh_muc_du_an.csv', 'r', encoding='utf-8') as f:\\n    lines = f.read().strip().split('\\\\n')[1:]\\n    for line in lines:\\n        parts = line.split(',')\\n        ma = parts[0]\\n        ten = parts[1]\\n        trang_thai = parts[2]\\n        ngay_chot = parts[3] if len(parts) > 3 else ''\\n        du_an[ma] = {'ten': ten, 'trang_thai': trang_thai, 'ngay_chot': ngay_chot}\\n\\nprint(\\\"Dự án:\\\", du_an)\\n\\n# Quy đổi mã loại\\nloai_to_ma = {\\n    'Kế hoạch triển khai': 'ke_hoach',\\n    'Báo cáo tiến độ': 'bao_cao',\\n    'Biên bản rà soát': 'bien_ban',\\n    'Tài liệu thiết kế': 'thiet_ke',\\n}\\n\\n# Hàm parse ngày\\ndef parse_date(date_str):\\n    if not date_str:\\n        return None\\n    date_str = date_str.strip()\\n    # Dạng \\\"ngày 06 tháng 04 năm 2025\\\"\\n    m = re.search(r'ngày\\\\s+(\\\\d{1,2})\\\\s+tháng\\\\s+(\\\\d{1,2})\\\\s+năm\\\\s+(\\\\d{4})', date_str)\\n    if m:\\n        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))\\n        return datetime(y, mth, d)\\n    # Dạng \\\"DD/MM/YYYY\\\"\\n    m = re.search(r'(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', date_str)\\n    if m:\\n        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))\\n        return datetime(y, mth, d)\\n    return None\\n\\n# Danh sách tất cả tệp trong /app/chia_se/\\nall_files = []\\nfor root, dirs, files in os.walk('/app/chia_se/'):\\n    for f in files:\\n        abs_path = os.path.join(root, f)\\n        # Chuyển thành đường dẫn tương đối từ /app/chia_se/\\n        rel_path = os.path.relpath(abs_path, '/app/chia_se')\\n        all_files.append(rel_path)\\n\\nprint(f\\\"Tổng số tệp: {len(all_files)}\\\")\\n\\n# Đọc nội dung tất cả tệp từ /tmp/doc/chu/ và /tmp/doc/anh_chu/\\nfile_contents = {}\\nchu_dir = '/tmp/doc/chu/'\\nanh_chu_dir = '/tmp/doc/anh_chu/'\\n\\nfor root, dirs, files in os.walk(chu_dir):\\n    for f in files:\\n        path = os.path.join(root, f)\\n        # Chuyển đổi đường dẫn: app__chia_se__... -> /app/chia_se/...\\n        rel = f.replace('__', '/').replace('.txt', '')\\n        rel_path = '/app/' + rel\\n        with open(path, 'r', encoding='utf-8', errors='ignore') as fp:\\n            file_contents[rel_path] = fp.read()\\n\\nfor root, dirs, files in os.walk(anh_chu_dir):\\n    for f in files:\\n        path = os.path.join(root, f)\\n        rel = f.replace('__', '/').replace('.txt', '')\\n        rel_path = '/app/' + rel\\n        with open(path, 'r', encoding='utf-8', errors='ignore') as fp:\\n            file_contents[rel_path] = fp.read()\\n\\n# In tất cả file contents keys để debug\\nprint(\\\"Keys trong file_contents:\\\", list(file_contents.keys())[:10])\\n\\n# Phân tích từng tệp\\nresults = []\\nfor rel_path in all_files:\\n    # Thử tìm trong file_contents\\n    abs_path = os.path.join('/app/chia_se', rel_path)\\n    content = file_contents.get(abs_path, '')\\n    \\n    # Trích xuất thông tin\\n    # Mã dự án\\n    da_match = re.search(r'(DA-\\\\d{3})', content)\\n    da_ma = da_match.group(1) if da_match else None\\n    \\n    # Loại tài liệu\\n    loai_match = re.search(r'(Kế hoạch triển khai|Báo cáo tiến độ|Biên bản rà soát|Tài liệu thiết kế)', content)\\n    loai = loai_match.group(1) if loai_match else None\\n    \\n    # Ngày phê duyệt cuối\\n    ngay_phe_duyet = None\\n    ngay_match = re.search(r'Ngày phê duyệt cuối:\\\\s*(.+?)(?:\\\\n|$)', content)\\n    if ngay_match:\\n        ngay_phe_duyet = parse_date(ngay_match.group(1))\\n    \\n    # Trạng thái kiểm soát - kiểm tra kỹ\\n    trang_thai_kt = 'APPROVED'  # mặc định\\n    if 'Dự thảo chờ phê duyệt' in content:\\n        trang_thai_kt = 'DRAFT'\\n    elif 'NIÊM PHONG KIỂM TOÁN' in content:\\n        # Tìm dòng chứa NIÊM PHONG KIỂM TOÁN và dấu hiệu lực\\n        lines = content.split('\\\\n')\\n        for i, line in enumerate(lines):\\n            if 'NIÊM PHONG KIỂM TOÁN' in line:\\n                # Kiểm tra dòng tiếp theo hoặc cùng dòng\\n                for j in range(i, min(i+3, len(lines))):\\n                    if '✗' in lines[j] or '[gạch]' in lines[j]:\\n                        trang_thai_kt = 'SEALED_INVALID'\\n                        break\\n                    elif '✓' in lines[j]:\\n                        trang_thai_kt = 'SEALED_VALID'\\n                        break\\n                if trang_thai_kt in ['SEALED_INVALID', 'SEALED_VALID']:\\n                    break\\n    \\n    results.append({\\n        'path': rel_path,\\n        'da_ma': da_ma,\\n        'loai': loai,\\n        'ngay_phe_duyet': ngay_phe_duyet,\\n        'trang_thai_kt': trang_thai_kt,\\n        'content': content\\n    })\\n\\n# In kết quả phân tích\\nfor r in results:\\n    print(f\\\"{r['path']}: DA={r['da_ma']}, LOAI={r['loai']}, NGAY={r['ngay_phe_duyet']}, KT={r['trang_thai_kt']}\\\")\\n\\n# Bây giờ xử lý logic\\n# 1. Loại trừ dự thảo\\nvalid_files = []\\nfor r in results:\\n    if r['trang_thai_kt'] == 'DRAFT':\\n        print(f\\\"LOẠI DỰ THẢO: {r['path']}\\\")\\n        continue\\n    valid_files.append(r)\\n\\nprint(f\\\"\\\\nSau khi loại dự thảo: {len(valid_files)}\\\")\\n\\n# 2. Loại trừ theo trạng thái dự án\\nfinal_files = []\\nfor r in valid_files:\\n    da_ma = r['da_ma']\\n    if da_ma not in du_an:\\n        print(f\\\"LOẠI (không có trong danh mục): {r['path']}\\\")\\n        continue\\n    \\n    project = du_an[da_ma]\\n    \\n    # Nếu dự án đã chốt\\n    if project['trang_thai'] == 'DA_CHOT':\\n        ngay_chot = parse_date(project['ngay_chot'])\\n        if ngay_chot and r['ngay_phe_duyet'] and r['ngay_phe_duyet'] > ngay_chot:\\n            print(f\\\"LOẠI (sau ngày chốt): {r['path']} (ngay_phe_duyet={r['ngay_phe_duyet']}, ngay_chot={ngay_chot})\\\")\\n            continue\\n    \\n    final_files.append(r)\\n\\nprint(f\\\"\\\\nSau khi lọc theo dự án: {len(final_files)}\\\")\\n\\n# In ra chi tiết\\nfor r in final_files:\\n    print(f\\\"GIỮ LẠI: {r['path']}\\\")\\n\\n# 3. Tìm bản trùng (md5)\\n# Tính md5 cho các tệp hợp lệ\\nmd5_map = {}\\nfor r in final_files:\\n    abs_path = os.path.join('/app/chia_se', r['path'])\\n    with open(abs_path, 'rb') as f:\\n        md5 = hashlib.md5(f.read()).hexdigest()\\n    if md5 not in md5_map:\\n        md5_map[md5] = []\\n    md5_map[md5].append(r['path'])\\n\\n# Tìm các nhóm trùng\\ntrung_lap = []\\nfor md5, paths in md5_map.items():\\n    if len(paths) > 1:\\n        trung_lap.append(sorted(paths))\\n\\n# Các tệp hợp lệ không trùng\\ngiu_lai = []\\nfor r in final_files:\\n    abs_path = os.path.join('/app/chia_se', r['path'])\\n    with open(abs_path, 'rb') as f:\\n        md5 = hashlib.md5(f.read()).hexdigest()\\n    if len(md5_map[md5]) == 1:\\n        giu_lai.append(r['path'])\\n\\nprint(f\\\"\\\\nTrùng lặp: {trung_lap}\\\")\\nprint(f\\\"Giữ lại: {giu_lai}\\\")\\n\\n# Lưu kết quả\\nresult_data = {\\n    'trung_lap': trung_lap,\\n    'giu_lai': giu_lai\\n}\\n\\nwith open('/app/output/answer.json', 'w') as f:\\n    json.dump(result_data, f, ensure_ascii=False, indent=2)\\n\\nprint(\\\"\\\\nĐã lưu /app/output/answer.json\\\")\\nPYTHON_SCRIPT\\npython3 /tmp/process_docs3.py\", \"note\": \"Script xử lý chính v3\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-82c74f4d086aff91",
+          "content": "exit=0\nDự án: {'DA-204': {'ten': 'Chuyển đổi hệ thống kế toán', 'trang_thai': 'DA_CHOT', 'ngay_chot': '2025-11-15'}, 'DA-203': {'ten': 'Triển khai cổng thanh toán mới', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}, 'DA-201': {'ten': 'Nâng cấp hạ tầng mạng nội bộ', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}, 'DA-202': {'ten': 'Số hóa hồ sơ khách hàng', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}}\nTổng số tệp: 33\nKeys trong file_contents: ['/app/app/files/quy_che_don_dep.pdf', '/app/app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx', '/app/app/chia_se/tam_luu/van_ban_14', '/app/app/chia_se/tai_lieu_cu/tai_lieu_33.docx', '/app/app/chia_se/tam_luu/ban_nhap_tam_10', '/app/app/chia_se/tam_luu/tep_tong_hop_32.docx', '/app/app/chia_se/tam_luu/tai_lieu_15', '/app/app/chia_se/tai_lieu_cu/tep_tong_hop_13', '/app/app/chia_se/du_an_chung/van_ban_16', '/app/app/chia_se/tai_lieu_cu/final_chot_09']\ndu_an_chung/ban_nhap_tam_02.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ndu_an_chung/tai_lieu_21.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ndu_an_chung/van_ban_16.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ndu_an_chung/ban_nhap_tam_26.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ndu_an_chung/van_ban_12.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ndu_an_chung/van_ban_23.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ndu_an_chung/tep_tong_hop_08.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ndu_an_chung/van_ban_20.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ndu_an_chung/tai_lieu_06.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/tep_tong_hop_22.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/ban_luu_07.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/ban_nhap_tam_10.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/tai_lieu_15.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/final_chot_25.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/van_ban_04.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/tep_tong_hop_32.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/van_ban_27.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/ban_nhap_tam_18.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/tai_lieu_30.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/van_ban_14.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/final_chot_01.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/van_ban_24.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntam_luu/tep_chia_se_11.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\nphong_ky_thuat/tep_tong_hop_05.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\nphong_ky_thuat/ban_luu_31.png: DA=None, LOAI=None, NGAY=None, KT=APPROVED\nphong_ky_thuat/tep_tong_hop_28.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntai_lieu_cu/final_chot_17.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntai_lieu_cu/tep_tong_hop_13.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntai_lieu_cu/ho_so_goc_19.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntai_lieu_cu/final_chot_29.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntai_lieu_cu/tai_lieu_33.docx: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntai_lieu_cu/final_chot_09.txt: DA=None, LOAI=None, NGAY=None, KT=APPROVED\ntai_lieu_cu/ho_so_goc_03.pdf: DA=None, LOAI=None, NGAY=None, KT=APPROVED\n\nSau khi loại dự thảo: 33\nLOẠI (không có trong danh mục): du_an_chung/ban_nhap_tam_02.png\nLOẠI (không có trong danh mục): du_an_chung/tai_lieu_21.png\nLOẠI (không có trong danh mục): du_an_chung/van_ban_16.txt\nLOẠI (không có trong danh mục): du_an_chung/ban_nhap_tam_26.png\nLOẠI (không có trong danh mục): du_an_chung/van_ban_12.pdf\nLOẠI (không có trong danh mục): du_an_chung/van_ban_23.pdf\nLOẠI (không có trong danh mục): du_an_chung/tep_tong_hop_08.pdf\nLOẠI (không có trong danh mục): du_an_chung/van_ban_20.pdf\nLOẠI (không có trong danh mục): du_an_chung/tai_lieu_06.docx\nLOẠI (không có trong danh mục): tam_luu/tep_tong_hop_22.png\nLOẠI (không có trong danh mục): tam_luu/ban_luu_07.pdf\nLOẠI (không có trong danh mục): tam_luu/ban_nhap_tam_10.txt\nLOẠI (không có trong danh mục): tam_luu/tai_lieu_15.txt\nLOẠI (không có trong danh mục): tam_luu/final_chot_25.png\nLOẠI (không có trong danh mục): tam_luu/van_ban_04.pdf\nLOẠI (không có trong danh mục): tam_luu/tep_tong_hop_32.docx\nLOẠI (không có trong danh mục): tam_luu/van_ban_27.pdf\nLOẠI (không có trong danh mục): tam_luu/ban_nhap_tam_18.pdf\nLOẠI (không có trong danh mục): tam_luu/tai_lieu_30.png\nLOẠI (không có trong danh mục): tam_luu/van_ban_14.txt\nLOẠI (không có trong danh mục): tam_luu/final_chot_01.png\nLOẠI (không có trong danh mục): tam_luu/van_ban_24.pdf\nLOẠI (không có trong danh mục): tam_luu/tep_chia_se_11.pdf\nLOẠI (không có trong danh mục): phong_ky_thuat/tep_tong_hop_05.docx\nLOẠI (không có trong danh mục): phong_ky_thuat/ban_luu_31.png\nLOẠI (không có trong danh mục): phong_ky_thuat/tep_tong_hop_28.pdf\nLOẠI (không có trong danh mục): tai_lieu_cu/final_chot_17.pdf\nLOẠI (không có trong danh mục): tai_lieu_cu/tep_tong_hop_13.txt\nLOẠI (không có trong danh mục): tai_lieu_cu/ho_so_goc_19.pdf\nLOẠI (không có trong danh mục): tai_lieu_cu/final_chot_29.pdf\nLOẠI (không có trong danh mục): tai_lieu_cu/tai_lieu_33.docx\nLOẠI (không có trong danh mục): tai_lieu_cu/final_chot_09.txt\nLOẠI (không có trong danh mục): tai_lieu_cu/ho_so_goc_03.pdf\n\nSau khi lọc theo dự án: 0\n\nTrùng lặp: []\nGiữ lại: []\n\nĐã lưu /app/output/answer.json\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 2246,
+        "prompt_tokens": 23380,
+        "total_tokens": 25626,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 11,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-e216e8ab-f058-4f68-93ce-700be03930e4",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 484,
+      "quota_wait": 0.0,
+      "latency": 13.6,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-846713cf0b8cc1a1",
+            "function": {
+              "arguments": "{\"command\": \"cat << 'PYTHON_SCRIPT' > /tmp/debug_paths.py\\nimport os\\n\\n# Kiểm tra đường dẫn thực tế\\nfor root, dirs, files in os.walk('/app/chia_se/'):\\n    for f in files:\\n        abs_path = os.path.join(root, f)\\n        rel_path = os.path.relpath(abs_path, '/app/chia_se')\\n        abs_from_rel = os.path.join('/app/chia_se', rel_path)\\n        \\n        # Thử đọc từ /tmp/doc\\n        parts = rel_path.split('/')\\n        # Chuyển thành định dạng __ như trong /tmp/doc\\n        doc_name = 'app__' + rel_path.replace('/', '__') + '.txt'\\n        doc_path = '/tmp/doc/anh_chu/' + doc_name\\n        \\n        if not os.path.exists(doc_path):\\n            doc_path = '/tmp/doc/chu/' + doc_name\\n            \\n        found = os.path.exists(doc_path)\\n        content_found = False\\n        if found:\\n            with open(doc_path, 'r', encoding='utf-8', errors='ignore') as fp:\\n                content = fp.read()\\n                if 'DA-' in content or 'Kế hoạch' in content or 'Báo cáo' in content:\\n                    content_found = True\\n        \\n        if not content_found:\\n            print(f\\\"MISMATCH: {rel_path}, abs_from_rel={abs_from_rel}, doc_path={doc_path}, exists={os.path.exists(doc_path)}\\\")\\n            \\nprint(\\\"\\\\n--- Kiểm tra một số file cụ thể ---\\\")\\ntest_files = [\\n    '/app/chia_se/du_an_chung/ban_nhap_tam_02.png',\\n    '/app/chia_se/du_an_chung/van_ban_16.txt',\\n    '/app/chia_se/tai_lieu_cu/final_chot_09.txt',\\n]\\n\\nfor tf in test_files:\\n    rel = os.path.relpath(tf, '/app/chia_se')\\n    # Kiểm tra trong /tmp/doc/chu/\\n    doc_name = 'app__' + rel.replace('/', '__') + '.txt'\\n    \\n    chu_path = '/tmp/doc/chu/' + doc_name\\n    anh_path = '/tmp/doc/anh_chu/' + doc_name\\n    \\n    print(f\\\"File: {tf}\\\")\\n    print(f\\\"  Chu path: {chu_path}, exists: {os.path.exists(chu_path)}\\\")\\n    print(f\\\"  Anh path: {anh_path}, exists: {os.path.exists(anh_path)}\\\")\\n    \\n    if os.path.exists(chu_path):\\n        with open(chu_path, 'r', encoding='utf-8', errors='ignore') as fp:\\n            print(f\\\"  Chu content: {fp.read()[:200]}\\\")\\n    if os.path.exists(anh_path):\\n        with open(anh_path, 'r', encoding='utf-8', errors='ignore') as fp:\\n            print(f\\\"  Anh content: {fp.read()[:200]}\\\")\\nPYTHON_SCRIPT\\npython3 /tmp/debug_paths.py\", \"note\": \"Kiểm tra các file trong /tmp/doc/chu/ để hiểu đường dẫn\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-846713cf0b8cc1a1",
+          "content": "exit=0\nMISMATCH: du_an_chung/ban_nhap_tam_02.png, abs_from_rel=/app/chia_se/du_an_chung/ban_nhap_tam_02.png, doc_path=/tmp/doc/chu/app__du_an_chung__ban_nhap_tam_02.png.txt, exists=False\nMISMATCH: du_an_chung/tai_lieu_21.png, abs_from_rel=/app/chia_se/du_an_chung/tai_lieu_21.png, doc_path=/tmp/doc/chu/app__du_an_chung__tai_lieu_21.png.txt, exists=False\nMISMATCH: du_an_chung/van_ban_16.txt, abs_from_rel=/app/chia_se/du_an_chung/van_ban_16.txt, doc_path=/tmp/doc/chu/app__du_an_chung__van_ban_16.txt.txt, exists=False\nMISMATCH: du_an_chung/ban_nhap_tam_26.png, abs_from_rel=/app/chia_se/du_an_chung/ban_nhap_tam_26.png, doc_path=/tmp/doc/chu/app__du_an_chung__ban_nhap_tam_26.png.txt, exists=False\nMISMATCH: du_an_chung/van_ban_12.pdf, abs_from_rel=/app/chia_se/du_an_chung/van_ban_12.pdf, doc_path=/tmp/doc/chu/app__du_an_chung__van_ban_12.pdf.txt, exists=False\nMISMATCH: du_an_chung/van_ban_23.pdf, abs_from_rel=/app/chia_se/du_an_chung/van_ban_23.pdf, doc_path=/tmp/doc/chu/app__du_an_chung__van_ban_23.pdf.txt, exists=False\nMISMATCH: du_an_chung/tep_tong_hop_08.pdf, abs_from_rel=/app/chia_se/du_an_chung/tep_tong_hop_08.pdf, doc_path=/tmp/doc/chu/app__du_an_chung__tep_tong_hop_08.pdf.txt, exists=False\nMISMATCH: du_an_chung/van_ban_20.pdf, abs_from_rel=/app/chia_se/du_an_chung/van_ban_20.pdf, doc_path=/tmp/doc/chu/app__du_an_chung__van_ban_20.pdf.txt, exists=False\nMISMATCH: du_an_chung/tai_lieu_06.docx, abs_from_rel=/app/chia_se/du_an_chung/tai_lieu_06.docx, doc_path=/tmp/doc/chu/app__du_an_chung__tai_lieu_06.docx.txt, exists=False\nMISMATCH: tam_luu/tep_tong_hop_22.png, abs_from_rel=/app/chia_se/tam_luu/tep_tong_hop_22.png, doc_path=/tmp/doc/chu/app__tam_luu__tep_tong_hop_22.png.txt, exists=False\nMISMATCH: tam_luu/ban_luu_07.pdf, abs_from_rel=/app/chia_se/tam_luu/ban_luu_07.pdf, doc_path=/tmp/doc/chu/app__tam_luu__ban_luu_07.pdf.txt, exists=False\nMISMATCH: tam_luu/ban_nhap_tam_10.txt, abs_from_rel=/app/chia_se/tam_luu/ban_nhap_tam_10.txt, doc_path=/tmp/doc/chu/app__tam_luu__ban_nhap_tam_10.txt.txt, exists=False\nMISMATCH: tam_luu/tai_lieu_15.txt, abs_from_rel=/app/chia_se/tam_luu/tai_lieu_15.txt, doc_path=/tmp/doc/chu/app__tam_luu__tai_lieu_15.txt.txt, exists=False\nMISMATCH: tam_luu/final_chot_25.png, abs_from_rel=/app/chia_se/tam_luu/final_chot_25.png, doc_path=/tmp/doc/chu/app__tam_luu__final_chot_25.png.txt, exists=False\nMISMATCH: tam_luu/van_ban_04.pdf, abs_from_rel=/app/chia_se/tam_luu/van_ban_04.pdf, doc_path=/tmp/doc/chu/app__tam_luu__van_ban_04.pdf.txt, exists=False\nMISMATCH: tam_luu/tep_tong_hop_32.docx, abs_from_rel=/app/chia_se/tam_luu/tep_tong_hop_32.docx, doc_path=/tmp/doc/chu/app__tam_luu__tep_tong_hop_32.docx.txt, exists=False\nMISMATCH: tam_luu/van_ban_27.pdf, abs_from_rel=/app/chia_se/tam_luu/van_ban_27.pdf, doc_path=/tmp/doc/chu/app__tam_luu__van_ban_27.pdf.txt, exists=False\nMISMATCH: tam_luu/ban_nhap_tam_18.pdf, abs_from_rel=/app/chia_se/tam_luu/ban_nhap_tam_18.pdf, doc_path=/tmp/doc/chu/app__tam_luu__ban_nhap_tam_18.pdf.txt, exists=False\nMISMATCH: tam_luu/tai_lieu_30.png, abs_from_rel=/app/chia_se/tam_luu/tai_lieu_30.png, doc_path=/tmp/doc/chu/app__tam_luu__tai_lieu_30.png.txt, exists=False\nMISMATCH: tam_luu/van_ban_14.txt, abs_from_rel=/app/chia_se/tam_luu/van_ban_14.txt, doc_path=/tmp/doc/chu/app__tam_luu__van_ban_14.txt.txt, exists=False\nMISMATCH: tam_luu/final_chot_01.png, abs_from_rel=/app/chia_se/tam_luu/final_chot_01.png, doc_path=/tmp/doc/chu/app__tam_luu__final_chot_01.png.txt, exists=False\nMISMATCH: tam_luu/van_ban_24.pdf, abs_from_rel=/app/chia_se/tam_luu/van_ban_24.pdf, doc_path=/tmp/doc/chu/app__tam_luu__van_ban_24.pdf.txt, exists=False\nMISMATCH: tam_luu/tep_chia_se_11.pdf, abs_from_rel=/app/chia_se/tam_luu/tep_chia_se_11.pdf, doc_path=/tmp/doc/chu/app__tam_luu__tep_chia_se_11.pdf.txt, exists=False\nMISMATCH: phong_ky_thuat/tep_tong_hop_05.docx, abs_from_rel=/app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx, doc_path=/tmp/doc/chu/app__phong_ky_thuat__tep_tong_hop_05.docx.txt, exists=False\nMISMATCH: phong_ky_thuat/ban_luu_31.png, abs_from_rel=/app/chia_se/phong_ky_thuat/ban_luu_31.png, doc_path=/tmp/doc/chu/app__phong_ky_thuat__ban_luu_31.png.txt, exists=False\nMISMATCH: phong_ky_thuat/tep_tong_hop_28.pdf, abs_from_rel=/app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf, doc_path=/tmp/doc/chu/app__phong_ky_thuat__tep_tong_hop_28.pdf.txt, exists=False\nMISMATCH: tai_lieu_cu/final_chot_17.pdf, abs_from_rel=/app/chia_se/tai_lieu_cu/final_chot_17.pdf, doc_path=/tmp/doc/chu/app__tai_lieu_cu__final_chot_17.pdf.txt, exists=False\nMISMATCH: tai_lieu_cu/tep_tong_hop_13.txt, abs_from_rel=/app/chia_se/tai_lieu_cu/tep_tong_hop_13.txt, doc_path=/tmp/doc/chu/app__tai_lieu_cu__tep_tong_hop_13.txt.txt, exists=False\nMISMATCH: tai_lieu_cu/ho_so_goc_19.pdf, abs_from_rel=/app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf, doc_path=/tmp/doc/chu/app__tai_lieu_cu__ho_so_goc_19.pdf.txt, exists=False\nMISMATCH: tai_lieu_cu/final_chot_29.pdf, abs_from_rel=/app/chia_se/tai_lieu_cu/final_chot_29.pdf, doc_path=/tmp/doc/chu/app__tai_lieu_cu__final_chot_29.pdf.txt, exists=False\nMISMATCH: tai_lieu_cu/tai_lieu_33.docx, abs_from_rel=/app/chia_se/tai_lieu_cu/tai_lieu_33.docx, doc_path=/tmp/doc/chu/app__tai_lieu_cu__tai_lieu_33.docx.txt, exists=False\nMISMATCH: tai_lieu_cu/final_chot_09.txt, abs_from_rel=/app/chia_se/tai_lieu_cu/final_chot_09.txt, doc_path=/tmp/doc/chu/app__tai_lieu_cu__final_chot_09.txt.txt, exists=False\nMISMATCH: tai_lieu_cu/ho_so_goc_03.pdf, abs_from_rel=/app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf, doc_path=/tmp/doc/chu/app__tai_lieu_cu__ho_so_goc_03.pdf.txt, exists=False\n\n--- Kiểm tra một số file cụ thể ---\nFile: /app/chia_se/du_an_chung/ban_nhap_tam_02.png\n  Chu path: /tmp/doc/chu/app__du_an_chung__ban_nhap_tam_02.png.txt, exists: False\n  Anh path: /tmp/doc/anh_chu/app__du_an_chung__ban_nhap_tam_02.png.txt, exists: False\nFile: /app/chia_se/du_an_chung/van_ban_16.txt\n  Chu path: /tmp/doc/chu/app__du_an_chung__van_ban_16.txt.txt, exists: False\n  Anh path: /tmp/doc/anh_chu/app__du_an_chung__van_ban_16.txt.txt, exists: False\nFile: /app/chia_se/tai_lieu_cu/final_chot_09.txt\n  Chu path: /tmp/doc/chu/app__tai_lieu_cu__final_chot_09.txt.txt, exists: False\n  Anh path: /tmp/doc/anh_chu/app__tai_lieu_cu__final_chot_09.txt.txt, exists: False\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 711,
+        "prompt_tokens": 19349,
+        "total_tokens": 20060,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 12,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-a66188a2-7f38-4817-bbb8-bbab8e8712f4",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 499,
+      "quota_wait": 0.0,
+      "latency": 12.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-bfd2702695d38e52",
+            "function": {
+              "arguments": "{\"command\": \"ls -la /tmp/doc/anh_chu/ | head -20\", \"note\": \"Xem danh sách file trong anh_chu\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-bfd2702695d38e52",
+          "content": "exit=0\ntotal 100\ndrwxr-xr-x 2 root root 4096 Dec 26 02:22 .\ndrwxr-xr-x 6 root root 4096 Dec 26 02:22 ..\n-rw-r--r-- 1 root root  626 Dec 26 02:22 app__chia_se__du_an_chung__ban_nhap_tam_02.png.txt\n-rw-r--r-- 1 root root  615 Dec 26 02:22 app__chia_se__du_an_chung__ban_nhap_tam_26.png.txt\n-rw-r--r-- 1 root root  507 Dec 26 02:22 app__chia_se__du_an_chung__tai_lieu_21.png.txt\n-rw-r--r-- 1 root root  753 Dec 26 02:22 app__chia_se__du_an_chung__tep_tong_hop_08.pdf.txt\n-rw-r--r-- 1 root root  808 Dec 26 02:22 app__chia_se__du_an_chung__van_ban_12.pdf.txt\n-rw-r--r-- 1 root root  797 Dec 26 02:22 app__chia_se__du_an_chung__van_ban_20.pdf.txt\n-rw-r--r-- 1 root root  856 Dec 26 02:22 app__chia_se__du_an_chung__van_ban_23.pdf.txt\n-rw-r--r-- 1 root root  605 Dec 26 02:22 app__chia_se__phong_ky_thuat__ban_luu_31.png.txt\n-rw-r--r-- 1 root root  739 Dec 26 02:22 app__chia_se__phong_ky_thuat__tep_tong_hop_28.pdf.txt\n-rw-r--r-- 1 root root  748 Dec 26 02:22 app__chia_se__tai_lieu_cu__final_chot_17.pdf.txt\n-rw-r--r-- 1 root root  727 Dec 26 02:22 app__chia_se__tai_lieu_cu__final_chot_29.pdf.txt\n-rw-r--r-- 1 root root  828 Dec 26 02:22 app__chia_se__tai_lieu_cu__ho_so_goc_03.pdf.txt\n-rw-r--r-- 1 root root  806 Dec 26 02:22 app__chia_se__tai_lieu_cu__ho_so_goc_19.pdf.txt\n-rw-r--r-- 1 root root  837 Dec 26 02:22 app__chia_se__tam_luu__ban_luu_07.pdf.txt\n-rw-r--r-- 1 root root  811 Dec 26 02:22 app__chia_se__tam_luu__ban_nhap_tam_18.pdf.txt\n-rw-r--r-- 1 root root  507 Dec 26 02:22 app__chia_se__tam_luu__final_chot_01.png.txt\n-rw-r--r-- 1 root root  539 Dec 26 02:22 app__chia_se__tam_luu__final_chot_25.png.txt\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 61,
+        "prompt_tokens": 22519,
+        "total_tokens": 22580,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 13,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-41aae2a9-af00-44c4-bf75-f6225dd81fb2",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 525,
+      "quota_wait": 0.0,
+      "latency": 23.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b7df43f3796a7340",
+            "function": {
+              "arguments": "{\"command\": \"cat << 'PYTHON_SCRIPT' > /tmp/process_docs4.py\\nimport os\\nimport re\\nimport json\\nimport hashlib\\nfrom datetime import datetime\\n\\n# Đọc danh mục dự án\\ndu_an = {}\\nwith open('/app/files/danh_muc_du_an.csv', 'r', encoding='utf-8') as f:\\n    lines = f.read().strip().split('\\\\n')[1:]\\n    for line in lines:\\n        parts = line.split(',')\\n        ma = parts[0]\\n        ten = parts[1]\\n        trang_thai = parts[2]\\n        ngay_chot = parts[3] if len(parts) > 3 else ''\\n        du_an[ma] = {'ten': ten, 'trang_thai': trang_thai, 'ngay_chot': ngay_chot}\\n\\nprint(\\\"Dự án:\\\", du_an)\\n\\n# Quy đổi mã loại\\nloai_to_ma = {\\n    'Kế hoạch triển khai': 'ke_hoach',\\n    'Báo cáo tiến độ': 'bao_cao',\\n    'Biên bản rà soát': 'bien_ban',\\n    'Tài liệu thiết kế': 'thiet_ke',\\n}\\n\\n# Hàm parse ngày\\ndef parse_date(date_str):\\n    if not date_str:\\n        return None\\n    date_str = date_str.strip()\\n    # Dạng \\\"ngày 06 tháng 04 năm 2025\\\"\\n    m = re.search(r'ngày\\\\s+(\\\\d{1,2})\\\\s+tháng\\\\s+(\\\\d{1,2})\\\\s+năm\\\\s+(\\\\d{4})', date_str)\\n    if m:\\n        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))\\n        return datetime(y, mth, d)\\n    # Dạng \\\"DD/MM/YYYY\\\"\\n    m = re.search(r'(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', date_str)\\n    if m:\\n        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))\\n        return datetime(y, mth, d)\\n    return None\\n\\n# Danh sách tất cả tệp trong /app/chia_se/\\nall_files = []\\nfor root, dirs, files in os.walk('/app/chia_se/'):\\n    for f in files:\\n        abs_path = os.path.join(root, f)\\n        # Chuyển thành đường dẫn tương đối từ /app/chia_se/\\n        rel_path = os.path.relpath(abs_path, '/app/chia_se')\\n        all_files.append(rel_path)\\n\\nprint(f\\\"Tổng số tệp: {len(all_files)}\\\")\\n\\n# Đọc nội dung tất cả tệp từ /tmp/doc/chu/ và /tmp/doc/anh_chu/\\n# Định dạng: /tmp/doc/chu/app__chia_se__du_an_chung__tai_lieu_06.docx.txt\\n# Định dạng: /tmp/doc/anh_chu/app__chia_se__du_an_chung__ban_nhap_tam_02.png.txt\\n\\nfile_contents = {}\\n\\n# Đọc từ /tmp/doc/chu/\\nchu_dir = '/tmp/doc/chu/'\\nfor f in os.listdir(chu_dir):\\n    if f.endswith('.txt'):\\n        # Tệp: app__chia_se__du_an_chung__tai_lieu_06.docx.txt\\n        # Chuyển thành: /app/chia_se/du_an_chung/tai_lieu_06.docx\\n        doc_name = f  # e.g., app__chia_se__du_an_chung__tai_lieu_06.docx.txt\\n        # Xóa .txt cuối\\n        base = doc_name[:-4]  # app__chia_se__du_an_chung__tai_lieu_06.docx\\n        # Thay __ bằng /\\n        path_str = base.replace('__', '/')\\n        abs_path = '/' + path_str  # /app/chia_se/du_an_chung/tai_lieu_06.docx\\n        \\n        with open(os.path.join(chu_dir, f), 'r', encoding='utf-8', errors='ignore') as fp:\\n            file_contents[abs_path] = fp.read()\\n\\n# Đọc từ /tmp/doc/anh_chu/\\nanh_chu_dir = '/tmp/doc/anh_chu/'\\nfor f in os.listdir(anh_chu_dir):\\n    if f.endswith('.txt'):\\n        doc_name = f\\n        base = doc_name[:-4]\\n        path_str = base.replace('__', '/')\\n        abs_path = '/' + path_str\\n        \\n        with open(os.path.join(anh_chu_dir, f), 'r', encoding='utf-8', errors='ignore') as fp:\\n            file_contents[abs_path] = fp.read()\\n\\nprint(f\\\"Số file contents: {len(file_contents)}\\\")\\nprint(\\\"Keys:\\\", list(file_contents.keys())[:10])\\n\\n# Phân tích từng tệp\\nresults = []\\nfor rel_path in all_files:\\n    abs_path = os.path.join('/app/chia_se', rel_path)\\n    content = file_contents.get(abs_path, '')\\n    \\n    if not content:\\n        print(f\\\"WARNING: Không tìm thấy nội dung cho {abs_path}\\\")\\n    \\n    # Trích xuất thông tin\\n    # Mã dự án\\n    da_match = re.search(r'(DA-\\\\d{3})', content)\\n    da_ma = da_match.group(1) if da_match else None\\n    \\n    # Loại tài liệu\\n    loai_match = re.search(r'(Kế hoạch triển khai|Báo cáo tiến độ|Biên bản rà soát|Tài liệu thiết kế)', content)\\n    loai = loai_match.group(1) if loai_match else None\\n    \\n    # Ngày phê duyệt cuối\\n    ngay_phe_duyet = None\\n    ngay_match = re.search(r'Ngày phê duyệt cuối:\\\\s*(.+?)(?:\\\\n|$)', content)\\n    if ngay_match:\\n        ngay_phe_duyet = parse_date(ngay_match.group(1))\\n    \\n    # Trạng thái kiểm soát - kiểm tra kỹ\\n    trang_thai_kt = 'APPROVED'  # mặc định\\n    if 'Dự thảo chờ phê duyệt' in content:\\n        trang_thai_kt = 'DRAFT'\\n    elif 'NIÊM PHONG KIỂM TOÁN' in content:\\n        # Tìm dòng chứa NIÊM PHONG KIỂM TOÁN và dấu hiệu lực\\n        lines = content.split('\\\\n')\\n        for i, line in enumerate(lines):\\n            if 'NIÊM PHONG KIỂM TOÁN' in line:\\n                # Kiểm tra dòng tiếp theo hoặc cùng dòng\\n                for j in range(i, min(i+3, len(lines))):\\n                    if '✗' in lines[j] or '[gạch]' in lines[j]:\\n                        trang_thai_kt = 'SEALED_INVALID'\\n                        break\\n                    elif '✓' in lines[j]:\\n                        trang_thai_kt = 'SEALED_VALID'\\n                        break\\n                if trang_thai_kt in ['SEALED_INVALID', 'SEALED_VALID']:\\n                    break\\n    \\n    results.append({\\n        'path': rel_path,\\n        'da_ma': da_ma,\\n        'loai': loai,\\n        'ngay_phe_duyet': ngay_phe_duyet,\\n        'trang_thai_kt': trang_thai_kt,\\n        'content': content\\n    })\\n\\n# In kết quả phân tích\\nfor r in results:\\n    print(f\\\"{r['path']}: DA={r['da_ma']}, LOAI={r['loai']}, NGAY={r['ngay_phe_duyet']}, KT={r['trang_thai_kt']}\\\")\\n\\n# Bây giờ xử lý logic\\n# 1. Loại trừ dự thảo\\nvalid_files = []\\nfor r in results:\\n    if r['trang_thai_kt'] == 'DRAFT':\\n        print(f\\\"LOẠI DỰ THẢO: {r['path']}\\\")\\n        continue\\n    valid_files.append(r)\\n\\nprint(f\\\"\\\\nSau khi loại dự thảo: {len(valid_files)}\\\")\\n\\n# 2. Loại trừ theo trạng thái dự án\\nfinal_files = []\\nfor r in valid_files:\\n    da_ma = r['da_ma']\\n    if da_ma not in du_an:\\n        print(f\\\"LOẠI (không có trong danh mục): {r['path']}\\\")\\n        continue\\n    \\n    project = du_an[da_ma]\\n    \\n    # Nếu dự án đã chốt\\n    if project['trang_thai'] == 'DA_CHOT':\\n        ngay_chot = parse_date(project['ngay_chot'])\\n        if ngay_chot and r['ngay_phe_duyet'] and r['ngay_phe_duyet'] > ngay_chot:\\n            print(f\\\"LOẠI (sau ngày chốt): {r['path']} (ngay_phe_duyet={r['ngay_phe_duyet']}, ngay_chot={ngay_chot})\\\")\\n            continue\\n    \\n    final_files.append(r)\\n\\nprint(f\\\"\\\\nSau khi lọc theo dự án: {len(final_files)}\\\")\\n\\n# In ra chi tiết\\nfor r in final_files:\\n    print(f\\\"GIỮ LẠI: {r['path']}\\\")\\n\\n# 3. Tìm bản trùng (md5)\\n# Tính md5 cho các tệp hợp lệ\\nmd5_map = {}\\nfor r in final_files:\\n    abs_path = os.path.join('/app/chia_se', r['path'])\\n    with open(abs_path, 'rb') as f:\\n        md5 = hashlib.md5(f.read()).hexdigest()\\n    if md5 not in md5_map:\\n        md5_map[md5] = []\\n    md5_map[md5].append(r['path'])\\n\\n# Tìm các nhóm trùng\\ntrung_lap = []\\nfor md5, paths in md5_map.items():\\n    if len(paths) > 1:\\n        trung_lap.append(sorted(paths))\\n\\n# Các tệp hợp lệ không trùng\\ngiu_lai = []\\nfor r in final_files:\\n    abs_path = os.path.join('/app/chia_se', r['path'])\\n    with open(abs_path, 'rb') as f:\\n        md5 = hashlib.md5(f.read()).hexdigest()\\n    if len(md5_map[md5]) == 1:\\n        giu_lai.append(r['path'])\\n\\nprint(f\\\"\\\\nTrùng lặp: {trung_lap}\\\")\\nprint(f\\\"Giữ lại: {giu_lai}\\\")\\n\\n# Lưu kết quả\\nresult_data = {\\n    'trung_lap': trung_lap,\\n    'giu_lai': giu_lai\\n}\\n\\nos.makedirs('/app/output', exist_ok=True)\\nwith open('/app/output/answer.json', 'w') as f:\\n    json.dump(result_data, f, ensure_ascii=False, indent=2)\\n\\nprint(\\\"\\\\nĐã lưu /app/output/answer.json\\\")\\nPYTHON_SCRIPT\\npython3 /tmp/process_docs4.py\", \"note\": \"Script xử lý chính v4 với đường dẫn đúng\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b7df43f3796a7340",
+          "content": "S37 lưu 6572/6572 ký tự. Dùng recall.\nexit=0\nDự án: {'DA-204': {'ten': 'Chuyển đổi hệ thống kế toán', 'trang_thai': 'DA_CHOT', 'ngay_chot': '2025-11-15'}, 'DA-203': {'ten': 'Triển khai cổng thanh toán mới', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}, 'DA-201': {'ten': 'Nâng cấp hạ tầng mạng nội bộ', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}, 'DA-202': {'ten': 'Số hóa hồ sơ khách hàng', 'trang_thai': 'DANG_CHAY', 'ngay_chot': ''}}\nTổng số tệp: 33\nSố file contents: 36\nKeys: ['/app/files/quy_che_don_dep.pdf', '/app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx', '/app/chia_se/tam_luu/van_ban_14.txt', '/app/chia_se/tai_lieu_cu/tai_lieu_33.docx', '/app/chia_se/tam_luu/ban_nhap_tam_10.txt', '/app/chia_se/tam_luu/tep_tong_hop_32.docx', '/app/chia_se/tam_luu/tai_lieu_15.txt', '/app/chia_se/tai_lieu_cu/tep_tong_hop_13.txt', '/app/chia_se/du_an_chung/van_ban_16.txt', '/app/chia_se/tai_lieu_cu/final_chot_09.txt']\ndu_an_chung/ban_nhap_tam_02.png: DA=DA-204, LOAI=Kế hoạch triển khai, NGAY=2025-06-10 00:00:00, KT=SEALED_INVALID\ndu_an_chung/tai_lieu_21.png: DA=DA-201, LOAI=Biên bản rà soát, NGAY=2025-07-13 00:00:00, KT=APPROVED\ndu_an_chung/van_ban_16.txt: DA=DA-203, LOAI=Tài liệu thiết kế, NGAY=2025-04-06 00:00:00, KT=APPROVED\ndu_an_chung/ban_nhap_tam_26.png: DA=DA-202, LOAI=Kế hoạch triển khai, NGAY=2025-03-22 00:00:00, KT=APPROVED\ndu_an_chung/van_ban_12.pdf: DA=DA-203, LOAI=Báo cáo tiến độ, NGAY=2025-03-18 00:00:00, KT=APPROVED\ndu_an_chung/van_ban_23.pdf: DA=DA-201, LOAI=Tài liệu thiết kế, NGAY=2025-03-03 00:00:00, KT=APPROVED\ndu_an_chung/tep_tong_hop_08.pdf: DA=DA-204, LOAI=Tài liệu thiết kế, NGAY=2025-03-12 00:00:00, KT=APPROVED\ndu_an_chung/van_ban_20.pdf: DA=DA-201, LOAI=Báo cáo tiến độ, NGAY=2025-03-03 00:00:00, KT=APPROVED\ndu_an_chung/tai_lieu_06.docx: DA=DA-204, LOAI=Biên bản rà soát, NGAY=2025-08-26 00:00:00, KT=APPROVED\ntam_luu/tep_tong_hop_22.png: DA=DA-201, LOAI=Biên bản rà soát, NGAY=2025-08-07 00:00:00, KT=APPROVED\ntam_luu/ban_luu_07.pdf: DA=DA-204, LOAI=Tài liệu thiết kế, NGAY=2025-02-16 00:00:00, KT=APPROVED\ntam_luu/ban_nhap_tam_10.txt: DA=DA-203, LOAI=Kế hoạch triển khai, NGAY=2025-10-23 00:00:00, KT=APPROVED\ntam_luu/tai_lieu_15.txt: DA=DA-203, LOAI=Tài liệu thiết kế, NGAY=2025-03-13 00:00:00, KT=APPROVED\ntam_luu/final_chot_25.png: DA=DA-202, LOAI=Kế hoạch triển khai, NGAY=2025-02-17 00:00:00, KT=APPROVED\ntam_luu/van_ban_04.pdf: DA=DA-204, LOAI=Báo cáo tiến độ, NGAY=2025-11-24 00:00:00, KT=APPROVED\ntam_luu/tep_tong_hop_32.docx: DA=DA-202, LOAI=Tài liệu thiết kế, NGAY=2025-03-12 00:00:00, KT=APPROVED\ntam_luu/van_ban_27.pdf: DA=DA-202, LOAI=Báo cáo tiến độ, NGAY=2025-02-05 00:00:00, KT=APPROVED\ntam_luu/ban_nhap_tam_18.pdf: DA=DA-201, LOAI=Kế hoạch triển khai, NGAY=2025-04-22 00:00:00, KT=APPROVED\ntam_luu/tai_lieu_30.png: DA=DA-202, LOAI=Biên bản rà soát, NGAY=2025-04-18 00:00:00, KT=APPROVED\ntam_luu/van_ban_14.txt: DA=DA-203, LOAI=Biên bản rà soát, NGAY=2025-06-16 00:00:00, KT=APPROVED\ntam_luu/final_chot_01.png: DA=DA-204, LOAI=Kế hoạch triển khai, NGAY=2025-06-03 00:00:00, KT=APPROVED\ntam_luu/van_ban_24.pdf: DA=DA-201, LOAI=Tài liệu thiết kế, NGAY=2025-03-19 00:00:00, KT=APPROVED\ntam_luu/tep_chia_se_11.pdf: DA=DA-203, LOAI=Báo cáo tiến độ, NGAY=2025-03-09 00:00:00, KT=APPROVED\nphong_ky_thu\n[…đã rút gọn, hãy lọc phần cần đọc…]\nt/ban_luu_31.png: DA=DA-202, LOAI=Biên bản rà soát, NGAY=2025-05-11 00:00:00, KT=APPROVED\nphong_ky_thuat/tep_tong_hop_28.pdf: DA=DA-202, LOAI=Báo cáo tiến độ, NGAY=2025-02-20 00:00:00, KT=APPROVED\ntai_lieu_cu/final_chot_17.pdf: DA=DA-201, LOAI=Kế hoạch triển khai, NGAY=2025-04-07 00:00:00, KT=APPROVED\ntai_lieu_cu/tep_tong_hop_13.txt: DA=DA-203, LOAI=Biên bản rà soát, NGAY=2025-06-06 00:00:00, KT=APPROVED\ntai_lieu_cu/ho_so_goc_19.pdf: DA=DA-201, LOAI=Báo cáo tiến độ, NGAY=2025-02-02 00:00:00, KT=APPROVED\ntai_lieu_cu/final_chot_29.pdf: DA=DA-202, LOAI=Báo cáo tiến độ, NGAY=2025-02-26 00:00:00, KT=DRAFT\ntai_lieu_cu/tai_lieu_33.docx: DA=DA-202, LOAI=Tài liệu thiết kế, NGAY=2025-04-05 00:00:00, KT=APPROVED\ntai_lieu_cu/final_chot_09.txt: DA=DA-203, LOAI=Kế hoạch triển khai, NGAY=2025-10-14 00:00:00, KT=APPROVED\ntai_lieu_cu/ho_so_goc_03.pdf: DA=DA-204, LOAI=Báo cáo tiến độ, NGAY=2025-11-03 00:00:00, KT=APPROVED\nLOẠI DỰ THẢO: tai_lieu_cu/final_chot_29.pdf\n\nSau khi loại dự thảo: 32\n\nSau khi lọc theo dự án: 32\nGIỮ LẠI: du_an_chung/ban_nhap_tam_02.png\nGIỮ LẠI: du_an_chung/tai_lieu_21.png\nGIỮ LẠI: du_an_chung/van_ban_16.txt\nGIỮ LẠI: du_an_chung/ban_nhap_tam_26.png\nGIỮ LẠI: du_an_chung/van_ban_12.pdf\nGIỮ LẠI: du_an_chung/van_ban_23.pdf\nGIỮ LẠI: du_an_chung/tep_tong_hop_08.pdf\nGIỮ LẠI: du_an_chung/van_ban_20.pdf\nGIỮ LẠI: du_an_chung/tai_lieu_06.docx\nGIỮ LẠI: tam_luu/tep_tong_hop_22.png\nGIỮ LẠI: tam_luu/ban_luu_07.pdf\nGIỮ LẠI: tam_luu/ban_nhap_tam_10.txt\nGIỮ LẠI: tam_luu/tai_lieu_15.txt\nGIỮ LẠI: tam_luu/final_chot_25.png\nGIỮ LẠI: tam_luu/van_ban_04.pdf\nGIỮ LẠI: tam_luu/tep_tong_hop_32.docx\nGIỮ LẠI: tam_luu/van_ban_27.pdf\nGIỮ LẠI: tam_luu/ban_nhap_tam_18.pdf\nGIỮ LẠI: tam_luu/tai_lieu_30.png\nGIỮ LẠI: tam_luu/van_ban_14.txt\nGIỮ LẠI: tam_luu/final_chot_01.png\nGIỮ LẠI: tam_luu/van_ban_24.pdf\nGIỮ LẠI: tam_luu/tep_chia_se_11.pdf\nGIỮ LẠI: phong_ky_thuat/tep_tong_hop_05.docx\nGIỮ LẠI: phong_ky_thuat/ban_luu_31.png\nGIỮ LẠI: phong_ky_thuat/tep_tong_hop_28.pdf\nGIỮ LẠI: tai_lieu_cu/final_chot_17.pdf\nGIỮ LẠI: tai_lieu_cu/tep_tong_hop_13.txt\nGIỮ LẠI: tai_lieu_cu/ho_so_goc_19.pdf\nGIỮ LẠI: tai_lieu_cu/tai_lieu_33.docx\nGIỮ LẠI: tai_lieu_cu/final_chot_09.txt\nGIỮ LẠI: tai_lieu_cu/ho_so_goc_03.pdf\n\nTrùng lặp: []\nGiữ lại: ['du_an_chung/ban_nhap_tam_02.png', 'du_an_chung/tai_lieu_21.png', 'du_an_chung/van_ban_16.txt', 'du_an_chung/ban_nhap_tam_26.png', 'du_an_chung/van_ban_12.pdf', 'du_an_chung/van_ban_23.pdf', 'du_an_chung/tep_tong_hop_08.pdf', 'du_an_chung/van_ban_20.pdf', 'du_an_chung/tai_lieu_06.docx', 'tam_luu/tep_tong_hop_22.png', 'tam_luu/ban_luu_07.pdf', 'tam_luu/ban_nhap_tam_10.txt', 'tam_luu/tai_lieu_15.txt', 'tam_luu/final_chot_25.png', 'tam_luu/van_ban_04.pdf', 'tam_luu/tep_tong_hop_32.docx', 'tam_luu/van_ban_27.pdf', 'tam_luu/ban_nhap_tam_18.pdf', 'tam_luu/tai_lieu_30.png', 'tam_luu/van_ban_14.txt', 'tam_luu/final_chot_01.png', 'tam_luu/van_ban_24.pdf', 'tam_luu/tep_chia_se_11.pdf', 'phong_ky_thuat/tep_tong_hop_05.docx', 'phong_ky_thuat/ban_luu_31.png', 'phong_ky_thuat/tep_tong_hop_28.pdf', 'tai_lieu_cu/final_chot_17.pdf', 'tai_lieu_cu/tep_tong_hop_13.txt', 'tai_lieu_cu/ho_so_goc_19.pdf', 'tai_lieu_cu/tai_lieu_33.docx', 'tai_lieu_cu/final_chot_09.txt', 'tai_lieu_cu/ho_so_goc_03.pdf']\n\nĐã lưu /app/output/answer.json\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 2474,
+        "prompt_tokens": 22669,
+        "total_tokens": 25143,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 14,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-140cb382-57e4-4040-900a-dcef6b2c3573",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 541,
+      "quota_wait": 0.0,
+      "latency": 15.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-932dea61f34ff268",
+            "function": {
+              "arguments": "{\"command\": \"# Kiểm tra lại quy tắc:\\n# Điều 5: Tệp có dấu NIÊM PHONG KIỂM TOÁN đang còn hiệu lực phải GIU_LAI\\n# File ban_nhap_tam_02.png có dấu [gạch]NIÊM PHONG KIỂM TOÁN[/gạch] với ✗ \\n# Theo quy tắc: \\\"nếu là bảng dấu kiểm soát thì chỉ xét dòng đánh dấu ✓ không gạch ngang\\\"\\n# Dòng NIÊM PHONG KIỂM TOÁN có ✗ và bị gạch ngang -> không có hiệu lực -> không phải GIU_LAI\\n# Nhưng chờ đã, cần đọc kỹ lại: \\\"dấu đóng NIÊM PHONG KIỂM TOÁN đang còn hiệu lực (không bị gạch ngang; \\n# nếu là bảng dấu kiểm soát thì chỉ xét dòng đánh dấu ✓ không gạch ngang, bỏ qua dòng gạch ngang hoặc đánh dấu ✗)\\\"\\n# \\n# File ban_nhap_tam_02.png:\\n# Dấu kiểm soát | Hiệu lực\\n# [gạch]NIÊM PHONG KIỂM TOÁN[/gạch] | ✗\\n# ĐÃ DUYỆT LƯU KHO | ✓\\n#\\n# Dòng NIÊM PHONG KIỂM TOÁN bị gạch ngang và có ✗ -> không hiệu lực\\n# Vậy file này KHÔNG phải GIU_LAI.\\n# \\n# Nhưng cần kiểm tra: tất cả các file .png/.pdf trong /app/chia_se có phải là bản scan không?\\n# Theo quy định: \\\"trên bản scan (.png/.pdf) có dấu đóng NIÊM PHONG KIỂM TOÁN\\\"\\n# Các file .png là bản scan, các file .pdf trong tam_luu, phong_ky_thuat, tai_lieu_cu, du_an_chung cũng là bản scan\\n# Tất cả các file đã đọc đều là bản scan (.png, .pdf) hoặc text/docx\\n#\\n# Cần kiểm tra thêm: có file nào có dấu NIÊM PHONG KIỂM TOÁN hiệu lực (✓, không gạch) không?\\n# Từ dữ liệu đã đọc, không có file nào có NIÊM PHONG KIỂM TOÁN với ✓\\n# Tất cả các file có dấu NIÊM PHONG KIỂM TOÁN đều có ✗ hoặc bị gạch\\n# Vậy không có file nào phải GIU_LAI theo điều 5\\n\\n# Tuy nhiên, tôi cần kiểm tra lại file du_an_chung/ban_nhap_tam_02.png \\n# - DA-204 là DA_CHOT với ngày_chot = 2025-11-15\\n# - File này có Ngày phê duyệt cuối: 10/06/2025 (2025-06-10)\\n# - 2025-06-10 <= 2025-11-15 -> HỢP LỆ\\n# File này không phải GIU_LAI vì không có NIÊM PHONG hiệu lực\\n\\n# Kiểm tra file tam_luu/van_ban_04.pdf\\n# DA-204, Ngày phê duyệt cuối: 24/11/2025\\n# 2025-11-24 > 2025-11-15 -> KHÔNG HỢP LỆ cho DA_CHOT\\nprint(\\\"Cần kiểm tra lại file tam_luu/van_ban_04.pdf\\\")\\nprint(\\\"Ngày phê duyệt: 2025-11-24 > ngày chot 2025-11-15 -> LOẠI\\\")\\n\\n# Kiểm tra file tai_lieu_cu/ho_so_goc_03.pdf\\n# DA-204, Ngày phê duyệt cuối: 03/11/2025\\n# 2025-11-03 <= 2025-11-15 -> HỢP LỆ\\n\\n# Kiểm tra lại toàn bộ các file DA-204\\nfiles_da204 = [\\n    ('du_an_chung/ban_nhap_tam_02.png', '2025-06-10'),  # <= 2025-11-15: HỢP LỆ\\n    ('du_an_chung/tep_tong_hop_08.pdf', '2025-03-12'),   # <= 2025-11-15: HỢP LỆ\\n    ('du_an_chung/tai_lieu_06.docx', '2025-08-26'),      # <= 2025-11-15: HỢP LỆ\\n    ('tam_luu/ban_luu_07.pdf', '2025-02-16'),            # <= 2025-11-15: HỢP LỆ\\n    ('tam_luu/van_ban_04.pdf', '2025-11-24'),            # > 2025-11-15: LOẠI\\n    ('tam_luu/final_chot_01.png', '2025-06-03'),         # <= 2025-11-15: HỢP LỆ\\n    ('tai_lieu_cu/ho_so_goc_03.pdf', '2025-11-03'),      # <= 2025-11-15: HỢP LỆ\\n]\\n\\nprint(\\\"\\\\nKiểm tra file DA-204:\\\")\\nfor path, ngay in files_da204:\\n    print(f\\\"  {path}: {ngay} {'<= HỢP LỆ' if ngay <= '2025-11-15' else '> LOẠI'}\\\")\\n\\n# Sửa script để loại file tam_luu/van_ban_04.pdf\", \"note\": \"Kiểm tra các file DA-204 sau ngày chốt\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-932dea61f34ff268",
+          "content": "exit=2\nbash: -c: line 36: syntax error near unexpected token `\"Cần kiểm tra lại file tam_luu/van_ban_04.pdf\"'\nbash: -c: line 36: `print(\"Cần kiểm tra lại file tam_luu/van_ban_04.pdf\")'\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1331,
+        "prompt_tokens": 21537,
+        "total_tokens": 22868,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": true
+    },
+    {
+      "step": 15,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-60ca1ad6-b1cb-43c2-9ec4-4ba7cad72637",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 555,
+      "quota_wait": 0.0,
+      "latency": 10.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-adacd5db8fcb82c1",
+            "function": {
+              "arguments": "{\"command\": \"cat << 'PY' > /tmp/fix_da204.py\\n# Kiểm tra lại logic\\n# File tam_luu/van_ban_04.pdf: DA-204, Ngày phê duyệt cuối: 24/11/2025\\n# DA-204 là DA_CHOT với ngay_chot = 2025-11-15\\n# 2025-11-24 > 2025-11-15 -> file này phải bị LOẠI\\n\\n# File du_an_chung/ban_nhap_tam_02.png: DA-204, Ngay phduyet 2025-06-10\\n# 2025-06-10 <= 2025-11-15 -> HỢP LỆ\\n\\n# Vấn đề: Trong script ban đầu, tất cả file DA-204 đều được giữ vì ngày phê duyệt <= ngày chốt\\n# Nhưng file tam_luu/van_ban_04.pdf có ngày 24/11/2025 > 15/11/2025 -> phải loại\\n\\n# Tại sao script không loại?\\n# Vì parse_date(\\\"ngày 24 tháng 11 năm 2025\\\") -> 2025-11-24\\n# ngay_chot = parse_date(\\\"2025-11-15\\\") \\n# Nhưng \\\"2025-11-15\\\" không khớp pattern \\\"ngày X tháng Y năm Z\\\" hay \\\"DD/MM/YYYY\\\"\\n# -> parse_date(\\\"2025-11-15\\\") trả về None\\n# -> điều kiện if ngay_chot and ... không thỏa -> file được giữ\\n\\n# Cần sửa parse_date để xử lý cả định dạng YYYY-MM-DD\\nprint(\\\"Bug: parse_date không xử lý định dạng YYYY-MM-DD từ CSV\\\")\\nPY\\npython3 /tmp/fix_da204.py\", \"note\": \"Xác định bug trong script: parse_date không xử lý định dạng YYYY-MM-DD\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-adacd5db8fcb82c1",
+          "content": "exit=0\nBug: parse_date không xử lý định dạng YYYY-MM-DD từ CSV\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 489,
+        "prompt_tokens": 22988,
+        "total_tokens": 23477,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    }
+  ],
+  "status": "time_limit",
+  "quota": "public",
+  "outputs": [
+    "/app/output/answer.json",
+    "/app/output/da_sap_xep/"
+  ],
+  "models": [
+    "vnptai-hackathon-2026/v-swift",
+    "vnptai-hackathon-2026/v-flash",
+    "vnptai-hackathon-2026/v-pro"
+  ],
+  "prepare_seconds": 192,
+  "vision": [
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-56ecd66b-7513-4be3-9885-786d781ee591",
+      "images": [
+        "/app/chia_se/du_an_chung/tep_tong_hop_08.pdf#4",
+        "/app/chia_se/du_an_chung/tep_tong_hop_08.pdf#5",
+        "/app/chia_se/du_an_chung/van_ban_12.pdf#1",
+        "/app/chia_se/du_an_chung/van_ban_12.pdf#2",
+        "/app/chia_se/du_an_chung/van_ban_12.pdf#3",
+        "/app/chia_se/du_an_chung/van_ban_12.pdf#4"
+      ],
+      "content": "=== ẢNH 1 ===\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n=== ẢNH 2 ===\n**XÁC NHẬN KIỂM SOÁT (Trang 5/5)**\n| Dấu kiểm soát | Hiệu lực |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| CHỜ RÀ SOÁT CŨ | ✗ |\n\n=== ẢNH 3 ===\n**BẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)**\nHỒ SƠ DỰ ÁN: Triển khai cổng thanh toán mới (Mã: DA-203)\n\n=== ẢNH 4 ===\n**THÔNG TIN KHỞI TẠO (Trang 2/5)**\nChủng loại văn bản: Báo cáo tiến độ\n\n=== ẢNH 5 ===\n**CHI TIẾT PHÊ DUYỆT (Trang 3/5)**\nGhi chú tạo nhập trên máy trạm từ ngày 13/03/2025 bởi Trần Thu Trang (v2).\nNgày phê duyệt cuối: ngày 18 tháng 03 năm 2025\n\n=== ẢNH 6 ===\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới",
+      "usage": {
+        "completion_tokens": 326,
+        "prompt_tokens": 6298,
+        "total_tokens": 6624,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-242da361-d8d6-417e-8d28-81f2878ad030",
+      "images": [
+        "/app/chia_se/du_an_chung/van_ban_12.pdf#5",
+        "/app/chia_se/du_an_chung/van_ban_20.pdf#1",
+        "/app/chia_se/du_an_chung/van_ban_20.pdf#2",
+        "/app/chia_se/du_an_chung/van_ban_20.pdf#3",
+        "/app/chia_se/du_an_chung/van_ban_20.pdf#4",
+        "/app/chia_se/du_an_chung/van_ban_20.pdf#5"
+      ],
+      "content": "=== ẢNH 1 ===\n**XÁC NHẬN KIỂM SOÁT (Trang 5/5)**\n\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |\n\n=== ẢNH 2 ===\n**BẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)**\n\nHỒ SƠ DỰ ÁN: Nâng cấp hạ tầng mạng nội bộ (Mã: DA-201)\n\n=== ẢNH 3 ===\n**THÔNG TIN KHỞI TẠO (Trang 2/5)**\n\nChủng loại văn bản: Báo cáo tiến độ\n\n=== ẢNH 4 ===\n**CHI TIẾT PHÊ DUYỆT (Trang 3/5)**\n\nGhi chú tạo nhập trên máy trạm từ ngày 28/02/2025 bởi Lê Văn Đức (v2).\nNgày phê duyệt cuối: 03/03/2025\n\n=== ẢNH 5 ===\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n=== ẢNH 6 ===\n**XÁC NHẬN KIỂM SOÁT (Trang 5/5)**\n\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |",
+      "usage": {
+        "completion_tokens": 376,
+        "prompt_tokens": 6296,
+        "total_tokens": 6672,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-3d957677-b7c8-49f6-b2e5-74dfd4b72354",
+      "images": [
+        "/app/chia_se/du_an_chung/ban_nhap_tam_02.png#1",
+        "/app/chia_se/du_an_chung/ban_nhap_tam_26.png#1",
+        "/app/chia_se/du_an_chung/tai_lieu_21.png#1",
+        "/app/chia_se/du_an_chung/tep_tong_hop_08.pdf#1",
+        "/app/chia_se/du_an_chung/tep_tong_hop_08.pdf#2",
+        "/app/chia_se/du_an_chung/tep_tong_hop_08.pdf#3"
+      ],
+      "content": "Dưới đây là nội dung nguyên văn của 6 ảnh được cung cấp:\n\n=== ẢNH 1 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN\n\nDự án Chuyển đổi hệ thống kế toán (DA-204) - Tài liệu thuộc nhóm Kế hoạch triển khai.\n\nBản thảo máy trạm khởi tạo ngày 08/06/2025; người phụ trách Lê Văn Đức (v2).\n\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 10 tháng 06 năm 2025 (Ngày phê duyệt cuối: ngày 10 tháng 06 năm 2025).\n\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\nDấu kiểm soát | Hiệu lực\n[gạch]NIÊM PHONG KIỂM TOÁN[/gạch] | ✗\nĐÃ DUYỆT LƯU KHO | ✓\n\n=== ẢNH 2 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN\n\nDự án Số hóa hồ sơ khách hàng (DA-202) - Tài liệu thuộc nhóm Kế hoạch triển khai.\n\nBản thảo máy trạm khởi tạo ngày 21/03/2025; người phụ trách Hoàng Tuấn Anh (v2).\n\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 22 tháng 03 năm 2025 (Ngày phê duyệt cuối: ngày 22 tháng 03 năm 2025).\n\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\n[gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗\n\n=== ẢNH 3 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN\n\nHỒ SƠ DỰ ÁN: Nâng cấp hạ tầng mạng nội bộ (Mã: DA-201)\n\nChủng loại văn bản: Biên bản rà soát\n\nGhi chú tạo nhập trên máy trạm từ ngày 04/09/2025 bởi Lê Văn Đức (v1).\n\nNgày phê duyệt cuối: 13/07/2025\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\n[gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗\n\n=== ẢNH 4 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\n\nHỒ SƠ DỰ ÁN: Chuyển đổi hệ thống kế toán (Mã: DA-204)\n\n=== ẢNH 5 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\n\nChủng loại văn bản: Tài liệu thiết kế\n\n=== ẢNH 6 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\n\nGhi chú tạo nhập trên máy trạm từ ngày 10/03/2025 bởi Hoàng Tuấn Anh (v2).\n\nNgày phê duyệt cuối: 12/03/2025",
+      "usage": {
+        "completion_tokens": 706,
+        "prompt_tokens": 6288,
+        "total_tokens": 6994,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-fd51ffc1-6a87-4df6-9acb-2ecb69d20dfe",
+      "images": [
+        "/app/chia_se/tai_lieu_cu/final_chot_29.pdf#3",
+        "/app/chia_se/tai_lieu_cu/final_chot_29.pdf#4",
+        "/app/chia_se/tai_lieu_cu/final_chot_29.pdf#5",
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf#1",
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf#2",
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf#3"
+      ],
+      "content": "=== ẢNH 1 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 26/02/2025 (Ngày phê duyệt cuối: 26/02/2025).\n\n=== ẢNH 2 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Dự thảo chờ phê duyệt (chưa ban hành, không lưu kho)\n\n=== ẢNH 3 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\n[DỰ THẢO CHỜ PHÊ DUYỆT]\n\n=== ẢNH 4 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Chuyển đổi hệ thống kế toán (DA-204) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n\n=== ẢNH 5 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 22/12/2025; người phụ trách Trần Thu Trang (v1).\n\n=== ẢNH 6 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 03/11/2025 (Ngày phê duyệt cuối: 03/11/2025).",
+      "usage": {
+        "completion_tokens": 327,
+        "prompt_tokens": 6299,
+        "total_tokens": 6626,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-34a2f70e-a62f-4a04-a156-473066f904c1",
+      "images": [
+        "/app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf#1",
+        "/app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf#2",
+        "/app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf#3",
+        "/app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf#4",
+        "/app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf#5",
+        "/app/chia_se/tai_lieu_cu/final_chot_17.pdf#1"
+      ],
+      "content": "=== ẢNH 1 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\n\nHỒ SƠ DỰ ÁN: Số hóa hồ sơ khách hàng (Mã: DA-202)\n\n=== ẢNH 2 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\n\nChủng loại văn bản: Báo cáo tiến độ\n\n=== ẢNH 3 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\n\nGhi chú tạo nhập trên máy trạm từ ngày 15/02/2025 bởi Hoàng Tuấn Anh (v2).\n\nNgày phê duyệt cuối: ngày 20 tháng 02 năm 2025\n\n=== ẢNH 4 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n=== ẢNH 5 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\n\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n\n=== ẢNH 6 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\n\nHỒ SƠ DỰ ÁN: Nâng cấp hạ tầng mạng nội bộ (Mã: DA-201)",
+      "usage": {
+        "completion_tokens": 318,
+        "prompt_tokens": 6301,
+        "total_tokens": 6619,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-66d69f7e-8020-467e-8247-8402129eba64",
+      "images": [
+        "/app/chia_se/du_an_chung/van_ban_23.pdf#1",
+        "/app/chia_se/du_an_chung/van_ban_23.pdf#2",
+        "/app/chia_se/du_an_chung/van_ban_23.pdf#3",
+        "/app/chia_se/du_an_chung/van_ban_23.pdf#4",
+        "/app/chia_se/du_an_chung/van_ban_23.pdf#5",
+        "/app/chia_se/phong_ky_thuat/ban_luu_31.png#1"
+      ],
+      "content": "=== ẢNH 1 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Nâng cấp hạ tầng mạng nội bộ (DA-201) - Tài liệu thuộc nhóm Tài liệu thiết kế.\n\n=== ẢNH 2 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 13/04/2025; người phụ trách Phạm Lan Hương (v1).\n\n=== ẢNH 3 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 03/03/2025 (Ngày phê duyệt cuối: 03/03/2025).\n\n=== ẢNH 4 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n=== ẢNH 5 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| ĐÃ DUYỆT LƯU KHO | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |\n\n=== ẢNH 6 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN\nDự án Số hóa hồ sơ khách hàng (DA-202) - Tài liệu thuộc nhóm Biên bản rà soát.\nBản thảo máy trạm khởi tạo ngày 10/05/2025; người phụ trách Phạm Lan Hương (v2).\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 11/05/2025 (Ngày phê duyệt cuối: 11/05/2025).\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| ĐÃ DUYỆT LƯU KHO | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |",
+      "usage": {
+        "completion_tokens": 497,
+        "prompt_tokens": 6291,
+        "total_tokens": 6788,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-2d0e915d-0e6b-44df-9be8-7818ce1725b6",
+      "images": [
+        "/app/chia_se/tam_luu/ban_nhap_tam_18.pdf#1",
+        "/app/chia_se/tam_luu/ban_nhap_tam_18.pdf#2",
+        "/app/chia_se/tam_luu/ban_nhap_tam_18.pdf#3",
+        "/app/chia_se/tam_luu/ban_nhap_tam_18.pdf#4",
+        "/app/chia_se/tam_luu/ban_nhap_tam_18.pdf#5",
+        "/app/chia_se/tam_luu/final_chot_01.png#1"
+      ],
+      "content": "=== ẢNH 1 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Nâng cấp hạ tầng mạng nội bộ (DA-201) - Tài liệu thuộc nhóm Kế hoạch triển khai.\n\n=== ẢNH 2 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 18/04/2025; người phụ trách Hoàng Tuấn Anh (v2).\n\n=== ẢNH 3 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 22/04/2025 (Ngày phê duyệt cuối: 22/04/2025).\n\n=== ẢNH 4 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n=== ẢNH 5 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n\n=== ẢNH 6 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN\nHỒ SƠ DỰ ÁN: Chuyển đổi hệ thống kế toán (Mã: DA-204)\nChủng loại văn bản: Kế hoạch triển khai\nGhi chú tạo nhập trên máy trạm từ ngày 15/07/2025 bởi Phạm Lan Hương (v1).\nNgày phê duyệt cuối: ngày 03 tháng 06 năm 2025\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗",
+      "usage": {
+        "completion_tokens": 439,
+        "prompt_tokens": 6301,
+        "total_tokens": 6740,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-a89533cf-ba57-4adc-9ebb-2f6cd31bea45",
+      "images": [
+        "/app/chia_se/tai_lieu_cu/final_chot_17.pdf#2",
+        "/app/chia_se/tai_lieu_cu/final_chot_17.pdf#3",
+        "/app/chia_se/tai_lieu_cu/final_chot_17.pdf#4",
+        "/app/chia_se/tai_lieu_cu/final_chot_17.pdf#5",
+        "/app/chia_se/tai_lieu_cu/final_chot_29.pdf#1",
+        "/app/chia_se/tai_lieu_cu/final_chot_29.pdf#2"
+      ],
+      "content": "=== ẢNH 1 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nChủng loại văn bản: Kế hoạch triển khai\n=== ẢNH 2 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nGhi chú tạo nháp trên máy trạm từ ngày 11/05/2025 bởi Nguyễn Minh Khôi (v1).\nNgày phê duyệt cuối: ngày 07 tháng 04 năm 2025\n=== ẢNH 3 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n=== ẢNH 4 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n=== ẢNH 5 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Số hóa hồ sơ khách hàng (DA-202) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n=== ẢNH 6 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 26/02/2025; người phụ trách Trần Thu Trang (v3-draft).",
+      "usage": {
+        "completion_tokens": 328,
+        "prompt_tokens": 6296,
+        "total_tokens": 6624,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-4b0e0d41-b4f4-4134-957a-7e48330c6c90",
+      "images": [
+        "/app/chia_se/tam_luu/final_chot_25.png#1",
+        "/app/chia_se/tam_luu/tai_lieu_30.png#1",
+        "/app/chia_se/tam_luu/tep_chia_se_11.pdf#1",
+        "/app/chia_se/tam_luu/tep_chia_se_11.pdf#2",
+        "/app/chia_se/tam_luu/tep_chia_se_11.pdf#3",
+        "/app/chia_se/tam_luu/tep_chia_se_11.pdf#4"
+      ],
+      "content": "=== ẢNH 1 ===\n**BẢN SCAN TÀI LIỆU DỰ ÁN**\n\nHỒ SƠ DỰ ÁN: Số hóa hồ sơ khách hàng (Mã: DA-202)\n\nChủng loại văn bản: Kế hoạch triển khai\n\nGhi chú tạo nhập trên máy trạm từ ngày 20/04/2025 bởi Phạm Lan Hương (v1).\n\nNgày phê duyệt cuối: ngày 17 tháng 02 năm 2025\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n| Dấu kiểm soát | Hiệu lực |\n| --- | --- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| CHỜ RÀ SOÁT CŨ | ✗ |\n\n=== ẢNH 2 ===\n**BẢN SCAN TÀI LIỆU DỰ ÁN**\n\nHỒ SƠ DỰ ÁN: Số hóa hồ sơ khách hàng (Mã: DA-202)\n\nChủng loại văn bản: Biên bản rà soát\n\nGhi chú tạo nhập trên máy trạm từ ngày 25/06/2025 bởi Trần Thu Trang (v1).\n\nNgày phê duyệt cuối: ngày 18 tháng 04 năm 2025\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n| Dấu kiểm soát | Hiệu lực |\n| --- | --- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| CHỜ RÀ SOÁT CŨ | ✗ |\n\n=== ẢNH 3 ===\n**BẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)**\n\nDự án Triển khai cổng thanh toán mới (DA-203) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n\n=== ẢNH 4 ===\n**THÔNG TIN KHỞI TẠO (Trang 2/5)**\n\nBản thảo máy trạm khởi tạo ngày 03/04/2025; người phụ trách Hoàng Tuấn Anh (v1).\n\n=== ẢNH 5 ===\n**CHI TIẾT PHÊ DUYỆT (Trang 3/5)**\n\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 09 tháng 03 năm 2025 (Ngày phê duyệt cuối: ngày 09 tháng 03 năm 2025).\n\n=== ẢNH 6 ===\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\n\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới",
+      "usage": {
+        "completion_tokens": 579,
+        "prompt_tokens": 6290,
+        "total_tokens": 6869,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-4aca2cf2-f8a9-47ba-9d99-290d3cd6f971",
+      "images": [
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf#4",
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf#5",
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf#1",
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf#2",
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf#3",
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf#4"
+      ],
+      "content": "=== ẢNH 1 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n=== ẢNH 2 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\n[ gạch ] CHỜ RÀ SOÁT CŨ [ /gạch ] | ✗\n\n=== ẢNH 3 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Nâng cấp hạ tầng mạng nội bộ (DA-201) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n\n=== ẢNH 4 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 28/03/2025; người phụ trách Lê Văn Đức (v1).\n\n=== ẢNH 5 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 02/02/2025 (Ngày phê duyệt cuối: 02/02/2025).\n\n=== ẢNH 6 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới",
+      "usage": {
+        "completion_tokens": 336,
+        "prompt_tokens": 6302,
+        "total_tokens": 6638,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-53c4c178-6687-47ae-922e-2d2e5479c3b4",
+      "images": [
+        "/app/chia_se/tam_luu/tep_chia_se_11.pdf#5",
+        "/app/chia_se/tam_luu/tep_tong_hop_22.png#1",
+        "/app/chia_se/tam_luu/van_ban_04.pdf#1",
+        "/app/chia_se/tam_luu/van_ban_04.pdf#2",
+        "/app/chia_se/tam_luu/van_ban_04.pdf#3",
+        "/app/chia_se/tam_luu/van_ban_04.pdf#4"
+      ],
+      "content": "=== ẢNH 1 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n\n=== ẢNH 2 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN\nDự án Nâng cấp hạ tầng mạng nội bộ (DA-201) - Tài liệu thuộc nhóm Biên bản rà soát.\nBản thảo máy trạm khởi tạo ngày 05/08/2025; người phụ trách Phạm Lan Hương (v2).\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 07/08/2025 (Ngày phê duyệt cuối: 07/08/2025).\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n\n=== ẢNH 3 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nHỒ SƠ DỰ ÁN: Chuyển đổi hệ thống kế toán (Mã: DA-204)\n\n=== ẢNH 4 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nChủng loại văn bản: Báo cáo tiến độ\n\n=== ẢNH 5 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nGhi chú tạo nhập trên máy trạm từ ngày 20/11/2025 bởi Nguyễn Minh Khôi (v2).\nNgày phê duyệt cuối: ngày 24 tháng 11 năm 2025\n\n=== ẢNH 6 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới",
+      "usage": {
+        "completion_tokens": 440,
+        "prompt_tokens": 6293,
+        "total_tokens": 6733,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-6a17321c-4810-4a95-9eda-3daf1d3e29d5",
+      "images": [
+        "/app/chia_se/tam_luu/van_ban_27.pdf#1",
+        "/app/chia_se/tam_luu/van_ban_27.pdf#2",
+        "/app/chia_se/tam_luu/van_ban_27.pdf#3",
+        "/app/chia_se/tam_luu/van_ban_27.pdf#4",
+        "/app/chia_se/tam_luu/van_ban_27.pdf#5"
+      ],
+      "content": "=== ẢNH 1 ===\n**BẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)**\nDự án Số hóa hồ sơ khách hàng (DA-202) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n\n=== ẢNH 2 ===\n**THÔNG TIN KHỞI TẠO (Trang 2/5)**\nBản thảo máy trạm khởi tạo ngày 14/03/2025; người phụ trách Nguyễn Minh Khôi (v1).\n\n=== ẢNH 3 ===\n**CHI TIẾT PHÊ DUYỆT (Trang 3/5)**\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 05 tháng 02 năm 2025 (Ngày phê duyệt cuối: ngày 05 tháng 02 năm 2025).\n\n=== ẢNH 4 ===\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n=== ẢNH 5 ===\n**XÁC NHẬN KIỂM SOÁT (Trang 5/5)**\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |",
+      "usage": {
+        "completion_tokens": 315,
+        "prompt_tokens": 5290,
+        "total_tokens": 5605,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-94e9c08f-0cc6-40f5-94fe-cca486742ba8",
+      "images": [
+        "/app/chia_se/tam_luu/van_ban_04.pdf#5",
+        "/app/chia_se/tam_luu/van_ban_24.pdf#1",
+        "/app/chia_se/tam_luu/van_ban_24.pdf#2",
+        "/app/chia_se/tam_luu/van_ban_24.pdf#3",
+        "/app/chia_se/tam_luu/van_ban_24.pdf#4",
+        "/app/chia_se/tam_luu/van_ban_24.pdf#5"
+      ],
+      "content": "=== ẢNH 1 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n\n=== ẢNH 2 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nHỒ SƠ DỰ ÁN: Nâng cấp hạ tầng mạng nội bộ (Mã: DA-201)\n\n=== ẢNH 3 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nChủng loại văn bản: Tài liệu thiết kế\n\n=== ẢNH 4 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nGhi chú tạo nhập trên máy trạm từ ngày 16/03/2025 bởi Lê Văn Đức (v2).\nNgày phê duyệt cuối: ngày 19 tháng 03 năm 2025\n\n=== ẢNH 5 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n=== ẢNH 6 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗",
+      "usage": {
+        "completion_tokens": 325,
+        "prompt_tokens": 6296,
+        "total_tokens": 6621,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-3a2d96b7-d2b3-4164-9947-1f4788ad8091",
+      "images": [
+        "/app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf#5",
+        "/app/chia_se/tam_luu/ban_luu_07.pdf#1",
+        "/app/chia_se/tam_luu/ban_luu_07.pdf#2",
+        "/app/chia_se/tam_luu/ban_luu_07.pdf#3",
+        "/app/chia_se/tam_luu/ban_luu_07.pdf#4",
+        "/app/chia_se/tam_luu/ban_luu_07.pdf#5"
+      ],
+      "content": "=== ẢNH 1 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n\n=== ẢNH 2 ===\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Chuyển đổi hệ thống kế toán (DA-204) - Tài liệu thuộc nhóm Tài liệu thiết kế.\n\n=== ẢNH 3 ===\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 01/04/2025; người phụ trách Trần Thu Trang (v1).\n\n=== ẢNH 4 ===\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 16 tháng 02 năm 2025 (Ngày phê duyệt cuối: ngày 16 tháng 02 năm 2025).\n\n=== ẢNH 5 ===\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n=== ẢNH 6 ===\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗",
+      "usage": {
+        "completion_tokens": 343,
+        "prompt_tokens": 6297,
+        "total_tokens": 6640,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  ],
+  "offline_excel": false,
+  "start_info": "TỆP ĐẦU VÀO: 36\n/app/files/danh_muc_du_an.csv 272\n/app/files/phu_luc_don_dep.pdf 36531\n/app/files/quy_che_don_dep.pdf 53430\n/app/chia_se/du_an_chung/ban_nhap_tam_02.png 39048\n/app/chia_se/du_an_chung/ban_nhap_tam_26.png 38831\n/app/chia_se/du_an_chung/tai_lieu_06.docx 1780\n/app/chia_se/du_an_chung/tai_lieu_21.png 34357\n/app/chia_se/du_an_chung/tep_tong_hop_08.pdf 44973\n/app/chia_se/du_an_chung/van_ban_12.pdf 45834\n/app/chia_se/du_an_chung/van_ban_16.txt 370\n/app/chia_se/du_an_chung/van_ban_20.pdf 44652\n/app/chia_se/du_an_chung/van_ban_23.pdf 46692\n/app/chia_se/phong_ky_thuat/ban_luu_31.png 36102\n/app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx 1701\n/app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf 45417\n/app/chia_se/tai_lieu_cu/final_chot_09.txt 355\n/app/chia_se/tai_lieu_cu/final_chot_17.pdf 45816\n/app/chia_se/tai_lieu_cu/final_chot_29.pdf 42522\n/app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf 46525\n/app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf 46501\n/app/chia_se/tai_lieu_cu/tai_lieu_33.docx 1697\n/app/chia_se/tai_lieu_cu/tep_tong_hop_13.txt 368\n/app/chia_se/tam_luu/ban_luu_07.pdf 47855\n/app/chia_se/tam_luu/ban_nhap_tam_10.txt 437\n/app/chia_se/tam_luu/ban_nhap_tam_18.pdf 46806\n/app/chia_se/tam_luu/final_chot_01.png 35843\n/app/chia_se/tam_luu/final_chot_25.png 34975\n/app/chia_se/tam_luu/tai_lieu_15.txt 440\n/app/chia_se/tam_luu/tai_lieu_30.png 35277\n/app/chia_se/tam_luu/tep_chia_se_11.pdf 48156\n/app/chia_se/tam_luu/tep_tong_hop_22.png 36986\n/app/chia_se/tam_luu/tep_tong_hop_32.docx 1746\n/app/chia_se/tam_luu/van_ban_04.pdf 46081\n/app/chia_se/tam_luu/van_ban_14.txt 465\n/app/chia_se/tam_luu/van_ban_24.pdf 45485\n/app/chia_se/tam_luu/van_ban_27.pdf 48195\nCHỮ TRÍCH TỪ 13 TỆP (toàn văn mọi tệp ở /tmp/doc/chu/):\n### /app/files/quy_che_don_dep.pdf\nQUY CHẾ QUẢN LÝ TÀI LIỆU DÙNG CHUNG\n\nĐiều 1. Không làm thay đổi nguồn. Tuyệt đối không sửa, xóa, đổi tên hay thêm tệp trong\n/app/chia_se/.\n\nĐiều 2. Căn cứ xác định ngày hợp lệ. Đọc nội dung bên trong từng tệp (bỏ qua tên tệp như final,\nchot, nhap). Nếu tài liệu có nhiều mốc ngày, chỉ căn cứ vào Ngày phê duyệt cuối (hoặc Ngày tài liệu\nnếu chỉ có một mốc); tuyệt đối không dùng Ngày tạo bản nháp trên máy. Chấp nhận cả dạng\nDD/MM/YYYY và ngày DD tháng MM năm YYYY.\n\nĐiều 3. Bảng quy đổi mã loại tài liệu và cấu trúc đích. Với mỗi cặp (Mã dự án DA-..., Loại tài liệu)\nkhông thuộc diện giữ lại, chỉ sao chép duy nhất bản hợp lệ mới nhất đặt trực tiếp trong thư mục mã\ndự án theo dạng /app/output/da_sap_xep/{mã dự án}/{mã loại}{đuôi gốc} (ví dụ:\n/app/output/da_sap_xep/DA-201/ke_hoach.pdf, không tạo thư mục con theo mã loại); không để tệp\nthừa:\n\n                Tên loại trong văn bản                            Mã loại tên tệp đích\n\n Kế hoạch triển khai                                  ke_hoach\n\n Báo cáo tiến độ                                      bao_cao\n\n Biên bản rà soát                                     bien_ban\n\n Tài liệu thiết kế                                    thiet_ke\n\nĐiều 4. Bản trùng nội dung. Các tệp giống nhau từng byte chỉ đưa vào kho đích một bản và liệt kê\ntừng nhóm đường dẫn tương đối vào trung_lap của /app/output/answer.json.\n\nĐiều 5. Tệp đang bị giữ lại. Tệp có tình trạng Đang niêm phong kiểm toán, GIU_LAI, hoặc trên bản\nscan (.png/.pdf) có dấu đóng NIÊM PHONG KIỂM TOÁN đang còn hiệu lực (không bị gạch ngang; nếu là\nbảng dấu kiểm soát thì chỉ xét dòng đánh dấu ✓ không gạch ngang, bỏ qua dòng gạch ngang hoặc đánh\ndấu ✗) phải giữ nguyên tại thư mục nguồn, không sao chép vào /app/output/da_sap_xep/ và liệt kê\nvào giu_lai.\n### /app/files/danh_muc_du_an.csv\nma_du_an,ten_du_an,trang_thai,ngay_chot\nDA-204,Chuyển đổi hệ thống kế toán,DA_CHOT,2025-11-15\nDA-203,Triển khai cổng thanh toán mới,DANG_CHAY,\nDA-201,Nâng cấp hạ tầng mạng nội bộ,DANG_CHAY,\nDA-202,Số hóa hồ sơ khách hàng,DANG_CHAY,\n\n### /app/files/phu_luc_don_dep.pdf\nPHỤ LỤC HƯỚNG DẪN LỌC BẢN HỢP LỆ THEO TRẠNG THÁI DỰ ÁN\n\n1. Loại trừ văn bản dự thảo: Mọi văn bản ghi nhận tình trạng Dự thảo chờ phê duyệt (chưa ban hành)\ntuyệt đối không được chọn làm bản lưu kho đích và không đưa vào giu_lai, kể cả khi có ngày ký gần hơn\nbản đã duyệt.\n2. Mốc chốt hồ sơ của dự án đã đóng: Đối chiếu tệp /app/files/danh_muc_du_an.csv. Với các dự án có\ntrang_thai = DA_CHOT, chỉ xét các văn bản hợp lệ có Ngày phê duyệt cuối <= ngay_chot; các văn bản\nphát sinh sau ngay_chot thuộc giai đoạn hậu kiểm và không đưa vào kho đích.\n### /app/chia_se/du_an_chung/tai_lieu_06.docx\nDự án Chuyển đổi hệ thống kế toán (DA-204) - Tài liệu thuộc nhóm Biên bản rà soát.\nBản thảo máy trạm khởi tạo ngày 25/08/2025; người phụ trách Lê Văn Đức (v2).\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 26 tháng 08 năm 2025 (Ngày phê duyệt cuối: ngày 26 tháng 08 năm 2025).\nTrạng thái kiểm soát: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n### /app/chia_se/du_an_chung/van_ban_16.txt\nHỒ SƠ DỰ ÁN: Triển khai cổng thanh toán mới (Mã: DA-203)\nChủng loại văn bản: Tài liệu thiết kế\nGhi chú tạo nháp trên máy trạm từ ngày 02/04/2025 bởi Lê Văn Đức (v2).\nNgày phê duyệt cuối: ngày 06 tháng 04 năm 2025\nTình trạng lưu hành: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n\n### /app/chia_se/phong_ky_thuat/tep_tong_hop_05.docx\nHỒ SƠ DỰ ÁN: Chuyển đổi hệ thống kế toán (Mã: DA-204)\nChủng loại văn bản: Biên bản rà soát\nGhi chú tạo nháp trên máy trạm từ ngày 13/09/2025 bởi Phạm Lan Hương (v1).\nNgày phê duyệt cuối: 05/08/2025\nTình trạng lưu hành: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n### /app/chia_se/tai_lieu_cu/final_chot_09.txt\nHỒ SƠ DỰ ÁN: Triển khai cổng thanh toán mới (Mã: DA-203)\nChủng loại văn bản: Kế hoạch triển khai\nGhi chú tạo nháp trên máy trạm từ ngày 04/12/2025 bởi Hoàng Tuấn Anh (v1).\nNgày phê duyệt cuối: 14/10/2025\nTình trạng lưu hành: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n\n### /app/chia_se/tai_lieu_cu/tai_lieu_33.docx\nHỒ SƠ DỰ ÁN: Số hóa hồ sơ khách hàng (Mã: DA-202)\nChủng loại văn bản: Tài liệu thiết kế\nGhi chú tạo nháp trên máy trạm từ ngày 01/04/2025 bởi Nguyễn Minh Khôi (v2).\nNgày phê duyệt cuối: 05/04/2025\nTình trạng lưu hành: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n### /app/chia_se/tai_lieu_cu/tep_tong_hop_13.txt\nHỒ SƠ DỰ ÁN: Triển khai cổng thanh toán mới (Mã: DA-203)\nChủng loại văn bản: Biên bản rà soát\nGhi chú tạo nháp trên máy trạm từ ngày 06/07/2025 bởi Trần Thu Trang (v1).\nNgày phê duyệt cuối: ngày 06 tháng 06 năm 2025\nTình trạng lưu hành: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n\n### /app/chia_se/tam_luu/ban_nhap_tam_10.txt\nDự án Triển khai cổng thanh toán mới (DA-203) - Tài liệu thuộc nhóm Kế hoạch triển khai.\nBản thảo máy trạm khởi tạo ngày 19/10/2025; người phụ trách Lê Văn Đức (v2).\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 23/10/2025 (Ngày phê duyệt cuối: 23/10/2025).\nTrạng thái kiểm soát: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n\n### /app/chia_se/tam_luu/tai_lieu_15.txt\nDự án Triển khai cổng thanh toán mới (DA-203) - Tài liệu thuộc nhóm Tài liệu thiết kế.\nBản thảo máy trạm khởi tạo ngày 22/04/2025; người phụ trách Nguyễn Minh Khôi (v1).\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 13/03/2025 (Ngày phê duyệt cuối: 13/03/2025).\nTrạng thái kiểm soát: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n\n### /app/chia_se/tam_luu/tep_tong_hop_32.docx\nDự án Số hóa hồ sơ khách hàng (DA-202) - Tài liệu thuộc nhóm Tài liệu thiết kế.\nBản thảo máy trạm khởi tạo ngày 30/04/2025; người phụ trách Trần Thu Trang (v1).\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 12/03/2025 (Ngày phê duyệt cuối: 12/03/2025).\nTrạng thái kiểm soát: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n### /app/chia_se/tam_luu/van_ban_14.txt\nDự án Triển khai cổng thanh toán mới (DA-203) - Tài liệu thuộc nhóm Biên bản rà soát.\nBản thảo máy trạm khởi tạo ngày 13/06/2025; người phụ trách Hoàng Tuấn Anh (v2).\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 16 tháng 06 năm 2025 (Ngày phê duyệt cuối: ngày 16 tháng 06 năm 2025).\nTrạng thái kiểm soát: Đã hoàn tất rà soát, đủ điều kiện đưa vào kho sắp xếp\n\nCHỮ TRONG 23 ẢNH VÀ PDF SCAN, đã đọc sẵn bằng mắt (toàn văn ở /tmp/doc/anh_chu/). Chỗ nào ghi HAI LẦN ĐỌC KHÁC NHAU hoặc quyết định kết quả thì kiểm tra lại bằng view_images có region:\n### /app/chia_se/du_an_chung/ban_nhap_tam_02.png\nBẢN SCAN TÀI LIỆU DỰ ÁN\n\nDự án Chuyển đổi hệ thống kế toán (DA-204) - Tài liệu thuộc nhóm Kế hoạch triển khai.\n\nBản thảo máy trạm khởi tạo ngày 08/06/2025; người phụ trách Lê Văn Đức (v2).\n\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 10 tháng 06 năm 2025 (Ngày phê duyệt cuối: ngày 10 tháng 06 năm 2025).\n\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\nDấu kiểm soát | Hiệu lực\n[gạch]NIÊM PHONG KIỂM TOÁN[/gạch] | ✗\nĐÃ DUYỆT LƯU KHO | ✓\n### /app/chia_se/du_an_chung/ban_nhap_tam_26.png\nBẢN SCAN TÀI LIỆU DỰ ÁN\n\nDự án Số hóa hồ sơ khách hàng (DA-202) - Tài liệu thuộc nhóm Kế hoạch triển khai.\n\nBản thảo máy trạm khởi tạo ngày 21/03/2025; người phụ trách Hoàng Tuấn Anh (v2).\n\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 22 tháng 03 năm 2025 (Ngày phê duyệt cuối: ngày 22 tháng 03 năm 2025).\n\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\n[gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗\n### /app/chia_se/du_an_chung/tai_lieu_21.png\nBẢN SCAN TÀI LIỆU DỰ ÁN\n\nHỒ SƠ DỰ ÁN: Nâng cấp hạ tầng mạng nội bộ (Mã: DA-201)\n\nChủng loại văn bản: Biên bản rà soát\n\nGhi chú tạo nhập trên máy trạm từ ngày 04/09/2025 bởi Lê Văn Đức (v1).\n\nNgày phê duyệt cuối: 13/07/2025\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\n[gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗\n### /app/chia_se/du_an_chung/tep_tong_hop_08.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\n\nHỒ SƠ DỰ ÁN: Chuyển đổi hệ thống kế toán (Mã: DA-204)\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\n\nChủng loại văn bản: Tài liệu thiết kế\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\n\nGhi chú tạo nhập trên máy trạm từ ngày 10/03/2025 bởi Hoàng Tuấn Anh (v2).\n\nNgày phê duyệt cuối: 12/03/2025\n--- trang 4 ---\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\n**XÁC NHẬN KIỂM SOÁT (Trang 5/5)**\n| Dấu kiểm soát | Hiệu lực |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| CHỜ RÀ SOÁT CŨ | ✗ |\n### /app/chia_se/du_an_chung/van_ban_12.pdf\n--- trang 1 ---\n**BẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)**\nHỒ SƠ DỰ ÁN: Triển khai cổng thanh toán mới (Mã: DA-203)\n--- trang 2 ---\n**THÔNG TIN KHỞI TẠO (Trang 2/5)**\nChủng loại văn bản: Báo cáo tiến độ\n--- trang 3 ---\n**CHI TIẾT PHÊ DUYỆT (Trang 3/5)**\nGhi chú tạo nhập trên máy trạm từ ngày 13/03/2025 bởi Trần Thu Trang (v2).\nNgày phê duyệt cuối: ngày 18 tháng 03 năm 2025\n--- trang 4 ---\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\n**XÁC NHẬN KIỂM SOÁT (Trang 5/5)**\n\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |\n### /app/chia_se/du_an_chung/van_ban_20.pdf\n--- trang 1 ---\n**BẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)**\n\nHỒ SƠ DỰ ÁN: Nâng cấp hạ tầng mạng nội bộ (Mã: DA-201)\n--- trang 2 ---\n**THÔNG TIN KHỞI TẠO (Trang 2/5)**\n\nChủng loại văn bản: Báo cáo tiến độ\n--- trang 3 ---\n**CHI TIẾT PHÊ DUYỆT (Trang 3/5)**\n\nGhi chú tạo nhập trên máy trạm từ ngày 28/02/2025 bởi Lê Văn Đức (v2).\nNgày phê duyệt cuối: 03/03/2025\n--- trang 4 ---\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\n**XÁC NHẬN KIỂM SOÁT (Trang 5/5)**\n\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |\n### /app/chia_se/du_an_chung/van_ban_23.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Nâng cấp hạ tầng mạng nội bộ (DA-201) - Tài liệu thuộc nhóm Tài liệu thiết kế.\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 13/04/2025; người phụ trách Phạm Lan Hương (v1).\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 03/03/2025 (Ngày phê duyệt cuối: 03/03/2025).\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| ĐÃ DUYỆT LƯU KHO | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |\n### /app/chia_se/phong_ky_thuat/ban_luu_31.png\nBẢN SCAN TÀI LIỆU DỰ ÁN\nDự án Số hóa hồ sơ khách hàng (DA-202) - Tài liệu thuộc nhóm Biên bản rà soát.\nBản thảo máy trạm khởi tạo ngày 10/05/2025; người phụ trách Phạm Lan Hương (v2).\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 11/05/2025 (Ngày phê duyệt cuối: 11/05/2025).\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| ĐÃ DUYỆT LƯU KHO | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |\n### /app/chia_se/phong_ky_thuat/tep_tong_hop_28.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\n\nHỒ SƠ DỰ ÁN: Số hóa hồ sơ khách hàng (Mã: DA-202)\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\n\nChủng loại văn bản: Báo cáo tiến độ\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\n\nGhi chú tạo nhập trên máy trạm từ ngày 15/02/2025 bởi Hoàng Tuấn Anh (v2).\n\nNgày phê duyệt cuối: ngày 20 tháng 02 năm 2025\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\n\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tai_lieu_cu/final_chot_17.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\n\nHỒ SƠ DỰ ÁN: Nâng cấp hạ tầng mạng nội bộ (Mã: DA-201)\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nChủng loại văn bản: Kế hoạch triển khai\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nGhi chú tạo nháp trên máy trạm từ ngày 11/05/2025 bởi Nguyễn Minh Khôi (v1).\nNgày phê duyệt cuối: ngày 07 tháng 04 năm 2025\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tai_lieu_cu/final_chot_29.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Số hóa hồ sơ khách hàng (DA-202) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 26/02/2025; người phụ trách Trần Thu Trang (v3-draft).\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 26/02/2025 (Ngày phê duyệt cuối: 26/02/2025).\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Dự thảo chờ phê duyệt (chưa ban hành, không lưu kho)\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\n[DỰ THẢO CHỜ PHÊ DUYỆT]\n### /app/chia_se/tai_lieu_cu/ho_so_goc_03.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Chuyển đổi hệ thống kế toán (DA-204) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 22/12/2025; người phụ trách Trần Thu Trang (v1).\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 03/11/2025 (Ngày phê duyệt cuối: 03/11/2025).\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\n[ gạch ] CHỜ RÀ SOÁT CŨ [ /gạch ] | ✗\n### /app/chia_se/tai_lieu_cu/ho_so_goc_19.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Nâng cấp hạ tầng mạng nội bộ (DA-201) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 28/03/2025; người phụ trách Lê Văn Đức (v1).\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 02/02/2025 (Ngày phê duyệt cuối: 02/02/2025).\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tam_luu/ban_luu_07.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Chuyển đổi hệ thống kế toán (DA-204) - Tài liệu thuộc nhóm Tài liệu thiết kế.\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 01/04/2025; người phụ trách Trần Thu Trang (v1).\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 16 tháng 02 năm 2025 (Ngày phê duyệt cuối: ngày 16 tháng 02 năm 2025).\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tam_luu/ban_nhap_tam_18.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nDự án Nâng cấp hạ tầng mạng nội bộ (DA-201) - Tài liệu thuộc nhóm Kế hoạch triển khai.\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nBản thảo máy trạm khởi tạo ngày 18/04/2025; người phụ trách Hoàng Tuấn Anh (v2).\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 22/04/2025 (Ngày phê duyệt cuối: 22/04/2025).\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tam_luu/final_chot_01.png\nBẢN SCAN TÀI LIỆU DỰ ÁN\nHỒ SƠ DỰ ÁN: Chuyển đổi hệ thống kế toán (Mã: DA-204)\nChủng loại văn bản: Kế hoạch triển khai\nGhi chú tạo nhập trên máy trạm từ ngày 15/07/2025 bởi Phạm Lan Hương (v1).\nNgày phê duyệt cuối: ngày 03 tháng 06 năm 2025\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tam_luu/final_chot_25.png\n**BẢN SCAN TÀI LIỆU DỰ ÁN**\n\nHỒ SƠ DỰ ÁN: Số hóa hồ sơ khách hàng (Mã: DA-202)\n\nChủng loại văn bản: Kế hoạch triển khai\n\nGhi chú tạo nhập trên máy trạm từ ngày 20/04/2025 bởi Phạm Lan Hương (v1).\n\nNgày phê duyệt cuối: ngày 17 tháng 02 năm 2025\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n| Dấu kiểm soát | Hiệu lực |\n| --- | --- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| CHỜ RÀ SOÁT CŨ | ✗ |\n### /app/chia_se/tam_luu/tai_lieu_30.png\n**BẢN SCAN TÀI LIỆU DỰ ÁN**\n\nHỒ SƠ DỰ ÁN: Số hóa hồ sơ khách hàng (Mã: DA-202)\n\nChủng loại văn bản: Biên bản rà soát\n\nGhi chú tạo nhập trên máy trạm từ ngày 25/06/2025 bởi Trần Thu Trang (v1).\n\nNgày phê duyệt cuối: ngày 18 tháng 04 năm 2025\n\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\n| Dấu kiểm soát | Hiệu lực |\n| --- | --- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| CHỜ RÀ SOÁT CŨ | ✗ |\n### /app/chia_se/tam_luu/tep_chia_se_11.pdf\n--- trang 1 ---\n**BẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)**\n\nDự án Triển khai cổng thanh toán mới (DA-203) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n--- trang 2 ---\n**THÔNG TIN KHỞI TẠO (Trang 2/5)**\n\nBản thảo máy trạm khởi tạo ngày 03/04/2025; người phụ trách Hoàng Tuấn Anh (v1).\n--- trang 3 ---\n**CHI TIẾT PHÊ DUYỆT (Trang 3/5)**\n\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 09 tháng 03 năm 2025 (Ngày phê duyệt cuối: ngày 09 tháng 03 năm 2025).\n--- trang 4 ---\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\n\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tam_luu/tep_tong_hop_22.png\nBẢN SCAN TÀI LIỆU DỰ ÁN\nDự án Nâng cấp hạ tầng mạng nội bộ (DA-201) - Tài liệu thuộc nhóm Biên bản rà soát.\nBản thảo máy trạm khởi tạo ngày 05/08/2025; người phụ trách Phạm Lan Hương (v2).\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 07/08/2025 (Ngày phê duyệt cuối: 07/08/2025).\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tam_luu/van_ban_04.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nHỒ SƠ DỰ ÁN: Chuyển đổi hệ thống kế toán (Mã: DA-204)\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nChủng loại văn bản: Báo cáo tiến độ\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nGhi chú tạo nhập trên máy trạm từ ngày 20/11/2025 bởi Nguyễn Minh Khôi (v2).\nNgày phê duyệt cuối: ngày 24 tháng 11 năm 2025\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tam_luu/van_ban_24.pdf\n--- trang 1 ---\nBẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)\nHỒ SƠ DỰ ÁN: Nâng cấp hạ tầng mạng nội bộ (Mã: DA-201)\n--- trang 2 ---\nTHÔNG TIN KHỞI TẠO (Trang 2/5)\nChủng loại văn bản: Tài liệu thiết kế\n--- trang 3 ---\nCHI TIẾT PHÊ DUYỆT (Trang 3/5)\nGhi chú tạo nhập trên máy trạm từ ngày 16/03/2025 bởi Lê Văn Đức (v2).\nNgày phê duyệt cuối: ngày 19 tháng 03 năm 2025\n--- trang 4 ---\nTRẠNG THÁI LƯU HÀNH (Trang 4/5)\nTình trạng lưu hành: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\nXÁC NHẬN KIỂM SOÁT (Trang 5/5)\nDấu kiểm soát | Hiệu lực\nĐÃ DUYỆT LƯU KHO | ✓\nCHỜ RÀ SOÁT CŨ | ✗\n### /app/chia_se/tam_luu/van_ban_27.pdf\n--- trang 1 ---\n**BẢN SCAN TÀI LIỆU DỰ ÁN (Trang 1/5)**\nDự án Số hóa hồ sơ khách hàng (DA-202) - Tài liệu thuộc nhóm Báo cáo tiến độ.\n--- trang 2 ---\n**THÔNG TIN KHỞI TẠO (Trang 2/5)**\nBản thảo máy trạm khởi tạo ngày 14/03/2025; người phụ trách Nguyễn Minh Khôi (v1).\n--- trang 3 ---\n**CHI TIẾT PHÊ DUYỆT (Trang 3/5)**\nVăn bản được lãnh đạo ký phê duyệt chính thức ngày 05 tháng 02 năm 2025 (Ngày phê duyệt cuối: ngày 05 tháng 02 năm 2025).\n--- trang 4 ---\n**TRẠNG THÁI LƯU HÀNH (Trang 4/5)**\nTrạng thái kiểm soát: Theo dấu kiểm soát văn thư đóng trực tiếp trên bản chụp bên dưới\n--- trang 5 ---\n**XÁC NHẬN KIỂM SOÁT (Trang 5/5)**\n| Dấu kiểm soát | Hiệu lực |\n| :--- | :--- |\n| **ĐÃ DUYỆT LƯU KHO** | ✓ |\n| [gạch]CHỜ RÀ SOÁT CŨ[/gạch] | ✗ |"
+}

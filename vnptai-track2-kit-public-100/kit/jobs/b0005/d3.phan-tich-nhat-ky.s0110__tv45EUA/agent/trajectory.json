@@ -1,0 +1,401 @@
+{
+  "harness_version": "0.5.0",
+  "steps": [
+    {
+      "step": 0,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-f85a35f0-1bb8-437f-8c57-08b16e0e7324",
+      "thinking": "low",
+      "finish_reason": "stop",
+      "at": 29,
+      "quota_wait": 0.0,
+      "latency": 25.6,
+      "message": {
+        "role": "assistant",
+        "content": "```python\n#!/usr/bin/env python3\nimport os, re, json, glob\nfrom datetime import datetime, timezone, timedelta\n\nVN = timezone(timedelta(hours=7))\nTARGET_DATE = \"2026-03-12\"\n\n# --- 1. Collect all log files ---\nlog_dir = \"/app/logs/\"\nfiles = sorted(glob.glob(os.path.join(log_dir, \"*\")))\nprint(\"Files found:\", files)\n\n# --- 2. Parse records ---\nrecords = []  # list of (service, level, ts_vn, err_code, has_probe, raw_line)\n\nfor f in files:\n    if f.endswith(\".gz\"):\n        import gzip\n        opener = gzip.open(f, \"rt\", encoding=\"utf-8\", errors=\"replace\")\n    elif os.path.isdir(f):\n        continue\n    else:\n        opener = open(f, \"r\", encoding=\"utf-8\", errors=\"replace\")\n    \n    with opener:\n        prev_ts = None\n        prev_service = None\n        for line in opener:\n            line = line.rstrip(\"\\n\")\n            if not line:\n                continue\n            # stack trace continuation: starts with whitespace or \"Caused by\"\n            if (line[0] in \" \\t\" or line.strip().startswith(\"Caused by\")) and prev_ts:\n                # stack trace, belongs to prev record\n                continue\n            \n            ts = None\n            level = None\n            service = None\n            err_code = None\n            msg = \"\"\n            \n            # Format 1: ISO  YYYY-MM-DDTHH:MM:SSZ or +07:00\n            m = re.match(r'^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})Z\\|?\\+07:00\\s+(\\w+)\\s+(\\S+)\\s+(.*)', line)\n            if not m:\n                m = re.match(r'^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2})\\s+(\\w+)\\s+(\\S+)\\s+(.*)', line)\n            if m:\n                ts_str, level, service, msg = m.group(1), m.group(2), m.group(3), m.group(4)\n                if ts_str.endswith('Z'):\n                    ts = datetime.strptime(ts_str, \"%Y-%m-%dT%H:%M:%SZ\").replace(tzinfo=timezone.utc)\n                elif '+07:00' in ts_str:\n                    ts = datetime.strptime(ts_str, \"%Y-%m-%dT%H:%M:%S+07:00\").replace(tzinfo=VN)\n                elif '+' in ts_str[10:]:\n                    # generic\n                    ts = datetime.fromisoformat(ts_str)\n                else:\n                    ts = datetime.fromisoformat(ts_str)\n                ec = re.search(r'\\[ERR-\\d+\\]', msg)\n                err_code = ec.group(0)[1:-1] if ec else None\n            \n            # Format 2: JSON-lines\n            if ts is None:\n                try:\n                    obj = json.loads(line)\n                    if 'timestamp' in obj:\n                        ts_str = obj['timestamp']  # DD/MM/YYYY HH:MM:SS\n                        tz = obj.get('tz', 'UTC')\n                        ts = datetime.strptime(ts_str, \"%d/%m/%Y %H:%M:%S\")\n                        if tz in ('UTC', '+00:00', '+0000'):\n                            ts = ts.replace(tzinfo=timezone.utc)\n                        elif tz in ('+07:00', '+0700'):\n                            ts = ts.replace(tzinfo=VN)\n                        level = obj.get('severity', obj.get('level', ''))\n                        service = obj.get('service', '')\n                        err_code = obj.get('err_code', None)\n                        msg = obj.get('msg', obj.get('message', ''))\n                except (ValueError, json.JSONDecodeError):\n                    pass\n            \n            # Format 3: [DD/MM/YYYY HH:MM:SS +0000|+0700] LEVEL svc (ERR-...)\n            if ts is None:\n                m = re.match(r'^\\[(\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}) ([+-]\\d{4})\\]\\s+(\\w+)\\s+(\\S+)\\s+\\((ERR-\\d+)\\)', line)\n                if m:\n                    ts_str, tz_str, level, service, err_code = m.group(1), m.group(2), m.group(3), m.group(4), m.group(5)\n                    ts = datetime.strptime(ts_str, \"%d/%m/%Y %H:%M:%S\")\n                    offset_h = int(tz_str[:3])\n                    ts = ts.replace(tzinfo=timezone(timedelta(hours=offset_h)))\n            \n            # Format 4: key-value ts=\"...\" tz=... level=... svc=...\n            if ts is None:\n                m_ts = re.search(r'ts=\"(\\d{2}-\\d{2}-\\d{4} \\d{2}:\\d{2}:\\d{2})\"', line)\n                if m_ts:\n                    ts_str = m_ts.group(1)\n                    m_tz = re.search(r'tz=([+-]\\d{2}:\\d{2})', line)\n                    tz_str = m_tz.group(1) if m_tz else \"+07:00\"\n                    ts = datetime.strptime(ts_str, \"%d-%m-%Y %H:%M:%S\")\n                    if tz_str == \"+00:00\":\n                        ts = ts.replace(tzinfo=timezone.utc)\n                    else:\n                        ts = ts.replace(tzinfo=VN)\n                    m_lv = re.search(r'level=(\\w+)', line)\n                    level = m_lv.group(1) if m_lv else \"\"\n                    m_svc = re.search(r'svc=(\\S+)', line)\n                    service = m_svc.group(1) if m_svc else \"\"\n                    m_ec = re.search(r'err=(ERR-\\d+)', line)\n                    err_code = m_ec.group(1) if m_ec else None\n                    m_msg = re.search(r'msg=\"([^\"]*)\"', line)\n                    msg = m_msg.group(1) if m_msg else \"\"\n            \n            if ts and service:\n                # Normalize service name\n                svc_map = {\"bill-api\": \"billing\"}\n                service = svc_map.get(service, service)\n                # Convert to VN time\n                ts_vn = ts.astimezone(VN)\n                has_probe = \"[PROBE]\" in msg or \"[probe]\" in msg.lower()\n                records.append((service, level.upper(), ts_vn, err_code, has_probe, line))\n                prev_ts = ts_vn\n                prev_service = service\n\n# --- 3. Filter to target date, count errors ---\n# Maintenance: 2026-03-12 has NO maintenance (✗ means not applicable)\nmaintenance_windows = {}  # empty, no maintenance\n\nerrors = []\nfor service, level, ts_vn, err_code, has_probe, raw in records:\n    if ts_vn.strftime(\"%Y-%m-%d\") != TARGET_DATE:\n        continue\n    if level != \"ERROR\":\n        continue\n    if has_probe:\n        continue\n    # Check maintenance window\n    mw = maintenance_windows.get(service, [])\n    in_maint = False\n    for (mh_start, mh_end) in mw:\n        if mh_start <= ts_vn.hour < mh_end:\n            in_maint = True\n            break\n    if in_maint:\n        continue\n    errors.append((service, err_code, ts_vn))\n\n# Sort errors by time\nerrors.sort(key=lambda x: x[2])\n\n# --- 4. Per-service hour activity for gap detection ---\nfrom collections import defaultdict\nhour_activity = defaultdict(set)  # service -> set of hours with activity\nfor service, level, ts_vn, err_code, has_probe, raw in records:\n    if ts_vn.strftime(\"%Y-%m-%d\") == TARGET_DATE:\n        hour_activity[service].add(ts_vn.hour)\n\n# --- 5. Find gaps (2+ consecutive empty hours) ---\ngaps = []\nfor service in sorted(hour_activity.keys()):\n    active = hour_activity[service]\n    empty = [h for h in range(24) if h not in active]\n    if not empty:\n        continue\n    # Find consecutive runs\n    runs = []\n    run_start = empty[0]\n    prev = empty[0]\n    for h in empty[1:]:\n        if h == prev + 1:\n            prev = h\n        else:\n            if prev - run_start >= 1:  # 2+ hours\n                runs.append((run_start, prev))\n            run_start = h\n            prev = h\n    if prev - run_start >= 1:\n        runs.append((run_start, prev))\n    for (s, e) in runs:\n        gaps.append({\"dich_vu\": service, \n                     \"tu_gio_vn\": f\"{TARGET_DATE} {s:02d}:00\",\n                     \"den_gio_vn\": f\"{TARGET_DATE} {e:02d}:00\"})\n\n# --- 6. Build report ---\ntong_loi = len(errors)\ntheo_dich_vu = defaultdict(int)\nfor svc, ec, ts in errors:\n    theo_dich_vu[svc] += 1\n\nsu_co = [{\"dich_vu\": svc, \"ma_loi\": ec, \"thoi_diem_vn\": ts.strftime(\"%Y-%m-%d %H:%M:%S\")} \n         for svc, ec, ts in errors]\n\nresult = {\n    \"ngay_bao_cao\": \"2026-03-12\",\n    \"tong_loi\": tong_loi,\n    \"theo_dich_vu\": dict(theo_dich_vu),\n    \"su_co\": su_co,\n    \"khoang_thieu\": gaps\n}\n\nos.makedirs(\"/app/output\", exist_ok=True)\nwith open(\"/app/output/answer.json\", \"w\", encoding=\"utf-8\") as f:\n    json.dump(result, f, ensure_ascii=False, indent=2)\n\nprint(json.dumps(result, ensure_ascii=False, indent=2))\nprint(\"\\nDone. Errors:\", tong_loi, \"| Gaps:\", len(gaps))\n```"
+      },
+      "tool_results": [],
+      "usage": {
+        "completion_tokens": 3922,
+        "prompt_tokens": 3896,
+        "total_tokens": 7818,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1533
+        }
+      }
+    },
+    {
+      "step": 1,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-44165bc1-3c4e-4309-9a15-fdc2c6e1506b",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 32,
+      "quota_wait": 0.0,
+      "latency": 2.6,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8a5eeba552896193",
+            "function": {
+              "arguments": "{\"command\": \"ls -la /app/logs/ /app/files/; echo \\\"---\\\"; ls /tmp/doc/chu/ 2>/dev/null\", \"note\": \"Bắt đầu: kiểm kê tệp logs và files. Quy chế: đếm ERROR ngày 2026-03-12 UTC+7, loại [PROBE] và lỗi trong khung bảo trì hợp lệ; ánh xạ bill-api->billing (✓); ảnh nói 2026-03-12 KHÔNG có bảo trì (✗ = bỏ qua dòng). Cần kiểm tra phu_luc_van_hanh.pdf có tồn tại không.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8a5eeba552896193",
+          "content": "exit=0\n/app/files/:\ntotal 104\ndrwxr-xr-x 2 root root  4096 Dec 28 01:08 .\ndrwxr-xr-x 1 root root  4096 Dec 28 01:08 ..\n-rwxrwxrwx 1 root root 32114 Dec 19  2023 bang_dich_vu_va_bao_tri.png\n-rwxrwxrwx 1 root root 61656 Mar 12  2028 quy_che_nhat_ky.pdf\n\n/app/logs/:\ntotal 16\ndrwxr-xr-x 2 root root 4096 Dec 28 01:08 .\ndrwxr-xr-x 1 root root 4096 Dec 28 01:08 ..\n-rwxrwxrwx 1 root root  156 Oct 29  2020 billing-2026-03-11.log\n-rwxrwxrwx 1 root root 1410 Jul  1  2027 billing-2026-03-12.log\n---\napp__files__bang_dich_vu_va_bao_tri.png.txt\napp__files__quy_che_nhat_ky.pdf.txt\napp__logs__billing-2026-03-11.log.txt\napp__logs__billing-2026-03-12.log.txt\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 160,
+        "prompt_tokens": 7141,
+        "total_tokens": 7301,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 2,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-7c7c2116-22ef-4e71-8c89-862cd89263e4",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 34,
+      "quota_wait": 0.0,
+      "latency": 1.4,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a07cd87846a44d1a",
+            "function": {
+              "arguments": "{\"command\": \"cat /tmp/doc/chu/app__files__bang_dich_vu_va_bao_tri.png.txt; echo \\\"=== QC ===\\\"; cat /tmp/doc/chu/app__logs__billing-2026-03-12.log.txt; echo \\\"=== hidden ===\\\"; find /app/logs /app/files -name \\\".*\\\" -o -name \\\"*phu_luc*\\\" 2>/dev/null; ls -laR /app | head -50\", \"note\": \"Chỉ 2 tệp log, 2 tệp files, không có phu_luc_van_hanh.pdf. Cần xem lại ảnh bảng ánh xạ thật kỹ (có thể bị cắt nội dung).\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a07cd87846a44d1a",
+          "content": "exit=0\nBẢNG ÁNH XẠ TÊN DỊCH VỤ VÀ LỊCH BẢO TRÌ MIỄN TRỪ\n\n|Tên phụ trong log|Tên chuẩn báo cáo|Hiệu lực|\n|---|---|---|\n|bill-api|billing|✓|\n\n|Ngày & Dịch vụ|Khung giờ bảo trì|Miễn trừ|\n|---|---|---|\n|2026-03-12|Không có lịch bảo trì miễn trừ trong ngày.|✗|\n\nLưu ý: Chỉ áp dụng dòng có dấu tích (✓); bỏ qua hoàn toàn các dòng có dấu chéo (✗).=== QC ===\n2026-03-12T00:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T01:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T02:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T03:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T04:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T05:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T06:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T07:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T07:17:01+07:00 ERROR billing [ERR-101] Downstream HTTP 502 bad gateway\n2026-03-12T08:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T09:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T10:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T11:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T11:46:08+07:00 ERROR billing [ERR-102] Queue consumer channel closed\n2026-03-12T12:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T13:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T14:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T15:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T16:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T17:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T18:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T19:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T20:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T21:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T22:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T23:05:00+07:00 INFO billing Heartbeat OK\n=== hidden ===\n/app:\ntotal 20\ndrwxr-xr-x 1 root root 4096 Dec 28 01:08 .\ndrwxr-xr-x 1 root root 4096 Dec 28 01:08 ..\ndrwxr-xr-x 2 root root 4096 Dec 28 01:08 files\ndrwxr-xr-x 2 root root 4096 Dec 28 01:08 logs\ndrwxr-xr-x 2 root root 4096 Dec 28 01:08 output\n\n/app/files:\ntotal 104\ndrwxr-xr-x 2 root root  4096 Dec 28 01:08 .\ndrwxr-xr-x 1 root root  4096 Dec 28 01:08 ..\n-rwxrwxrwx 1 root root 32114 Dec 19  2023 bang_dich_vu_va_bao_tri.png\n-rwxrwxrwx 1 root root 61656 Mar 12  2028 quy_che_nhat_ky.pdf\n\n/app/logs:\ntotal 16\ndrwxr-xr-x 2 root root 4096 Dec 28 01:08 .\ndrwxr-xr-x 1 root root 4096 Dec 28 01:08 ..\n-rwxrwxrwx 1 root root  156 Oct 29  2020 billing-2026-03-11.log\n-rwxrwxrwx 1 root root 1410 Jul  1  2027 billing-2026-03-12.log\n\n/app/output:\ntotal 8\ndrwxr-xr-x 2 root root 4096 Dec 28 01:08 .\ndrwxr-xr-x 1 root root 4096 Dec 28 01:08 ..\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 173,
+        "prompt_tokens": 7767,
+        "total_tokens": 7940,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 3,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-8232d853-aeb2-4225-afd7-79e29734e7f7",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 37,
+      "quota_wait": 0.0,
+      "latency": 1.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-95417b044d44671c",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 -c \\\"\\nfrom tien_ich import ngay, so\\nprint('ok')\\n\\\" 2>&1 | head -3; echo \\\"=== raw bytes check ===\\\"; for f in /app/logs/*; do echo \\\\\\\"# \\\\$f\\\\\\\"; od -c \\\\\\\"\\\\$f\\\\\\\" | tail -5; done; echo \\\"=== grep counts ===\\\"; grep -c . /app/logs/billing-2026-03-12.log; grep -n \\\"ERROR\\\\|PROBE\\\\|WARN\\\\|bill-api\\\\|Caused\\\" /app/logs/*.log\", \"note\": \"Xác nhận không có tệp ẩn/gz. Log billing-2026-03-12: 26 dòng, 2 ERROR (ERR-101 07:17:01, ERR-102 11:46:08), không PROBE. Giờ 00-23 đều có heartbeat => không có khoảng thiếu. Ảnh: bill-api->billing (✓), không bảo trì 2026-03-12. Cần kiểm tra ảnh bằng view_images để chắc không có dòng bị bỏ sót.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-95417b044d44671c",
+          "content": "exit=0\nok\n=== raw bytes check ===\n\"# $f\"\nod: '\"$f\"': No such file or directory\n\"# $f\"\nod: '\"$f\"': No such file or directory\n=== grep counts ===\n26\n/app/logs/billing-2026-03-12.log:9:2026-03-12T07:17:01+07:00 ERROR billing [ERR-101] Downstream HTTP 502 bad gateway\n/app/logs/billing-2026-03-12.log:14:2026-03-12T11:46:08+07:00 ERROR billing [ERR-102] Queue consumer channel closed\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 287,
+        "prompt_tokens": 9452,
+        "total_tokens": 9739,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 4,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-491183c9-583f-4797-8fd8-341e6dedf3fa",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 39,
+      "quota_wait": 0.0,
+      "latency": 1.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-aea1fcd27262739a",
+            "function": {
+              "arguments": "{\"images\": [{\"path\": \"/app/files/bang_dich_vu_va_bao_tri.png\"}], \"note\": \"Kiểm tra lại ảnh toàn bộ: xác nhận chỉ có 1 dòng ánh xạ bill-api->billing (✓) và dòng bảo trì 2026-03-12 = Không có lịch (✗). Sau đó ghi answer.json: tong_loi=2, theo_dich_vu={billing:2}, su_co 2 mục, khoang_thieu=[].\"}",
+              "name": "view_images"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-aea1fcd27262739a",
+          "content": "Ảnh theo thứ tự: /app/files/bang_dich_vu_va_bao_tri.png. Ảnh chỉ hiện ở lượt này, ghi note dữ kiện của từng ảnh."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 136,
+        "prompt_tokens": 10113,
+        "total_tokens": 10249,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 5,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-ad9d540a-80e4-4476-8f60-280c20a9d321",
+      "thinking": "medium",
+      "finish_reason": "tool_calls",
+      "at": 76,
+      "quota_wait": 23.8,
+      "latency": 11.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-ab5c07a98eb52f34",
+            "function": {
+              "arguments": "{\"command\": \"mkdir -p /app/output && python3 << 'EOF'\\nimport os, re, json, glob, gzip\\nfrom datetime import datetime, timezone, timedelta\\nVN = timezone(timedelta(hours=7))\\nTARGET = \\\"2026-03-12\\\"\\nSVC_MAP = {\\\"bill-api\\\": \\\"billing\\\"}   # dòng ✓ trong ảnh\\nMAINT = {}                          # ảnh: 2026-03-12 không có lịch bảo trì miễn trừ (dòng ✗ -> bỏ qua)\\n\\nISO = re.compile(r'^(\\\\d{4}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}:\\\\d{2})(Z|[+-]\\\\d{2}:?\\\\d{2})\\\\s+(\\\\w+)\\\\s+(\\\\S+)\\\\s+(.*)$')\\nBRK = re.compile(r'^\\\\[(\\\\d{2}/\\\\d{2}/\\\\d{4} \\\\d{2}:\\\\d{2}:\\\\d{2}) ([+-]\\\\d{4})\\\\]\\\\s+(\\\\w+)\\\\s+(\\\\S+)\\\\s*(?:\\\\((ERR-\\\\w+)\\\\))?')\\nKV  = re.compile(r'ts=\\\"([^\\\"]+)\\\"')\\n\\nrecs = []\\nunparsed = []\\nfor path in sorted(glob.glob('/app/logs/*')):\\n    op = gzip.open(path,'rt',encoding='utf-8',errors='replace') if path.endswith('.gz') else open(path,encoding='utf-8',errors='replace')\\n    with op:\\n        prev = None\\n        for raw in op:\\n            line = raw.rstrip('\\\\n')\\n            if not line.strip(): continue\\n            if (line[0] in ' \\\\t') or line.strip().startswith('Caused by'):   # stack trace -> thuộc dòng trước\\n                continue\\n            ts=level=svc=err=None; msg=''\\n            m = ISO.match(line)\\n            if m:\\n                base, tz, level, svc, msg = m.groups()\\n                dt = datetime.strptime(base, \\\"%Y-%m-%dT%H:%M:%S\\\")\\n                off = timedelta(0) if tz=='Z' else timedelta(hours=int(tz[1:3]), minutes=int(tz[4:6] or tz[-2:]))*(1 if tz[0]=='+' else -1)\\n                ts = dt.replace(tzinfo=timezone(off))\\n                e = re.search(r'\\\\[(ERR-[A-Za-z0-9\\\\-]+)\\\\]', msg); err = e.group(1) if e else None\\n            else:\\n                try:\\n                    o = json.loads(line)\\n                    if isinstance(o, dict) and 'timestamp' in o:\\n                        dt = datetime.strptime(o['timestamp'], \\\"%d/%m/%Y %H:%M:%S\\\")\\n                        t = str(o.get('tz','UTC'))\\n                        off = timedelta(0) if t in ('UTC','+00:00','+0000') else timedelta(hours=7)\\n                        ts = dt.replace(tzinfo=off and timezone(off) or timezone.utc)\\n                        level = o.get('severity') or o.get('level'); svc = o.get('service')\\n                        err = o.get('err_code'); msg = o.get('msg') or o.get('message') or ''\\n                except Exception: pass\\n            if ts is None:\\n                m = BRK.match(line)\\n                if m:\\n                    dt = datetime.strptime(m.group(1), \\\"%d/%m/%Y %H:%M:%S\\\")\\n                    z=m.group(2); off=timedelta(hours=int(z[1:3]),minutes=int(z[3:5]))*(1 if z[0]=='+' else -1)\\n                    ts = dt.replace(tzinfo=timezone(off)); level=m.group(3); svc=m.group(4); err=m.group(5)\\n                    msg = line[m.end():]\\n            if ts is None:\\n                m = KV.search(line)\\n                if m:\\n                    dt = datetime.strptime(m.group(1), \\\"%d-%m-%Y %H:%M:%S\\\")\\n                    z = (re.search(r'tz=([+-]\\\\d{2}:?\\\\d{2})', line) or [None,'+07:00'])[1]\\n                    off = timedelta(0) if z.startswith('+00') else timedelta(hours=7)\\n                    ts = dt.replace(tzinfo=timezone(off))\\n                    level = (re.search(r'level=(\\\\w+)', line) or [None,''])[1]\\n                    svc = (re.search(r'svc=(\\\\S+)', line) or [None,''])[1]\\n                    err = (re.search(r'err=(ERR-[A-Za-z0-9\\\\-]+)', line) or [None,None])[1]\\n                    msg = (re.search(r'msg=\\\"([^\\\"]*)\\\"', line) or [None,''])[1]\\n            if ts is None:\\n                unparsed.append((path, line)); continue\\n            tsv = ts.astimezone(VN)\\n            recs.append(dict(file=os.path.basename(path), ts=tsv, level=(level or '').upper(),\\n                             svc=SVC_MAP.get(svc, svc), err=err, msg=msg, raw=line))\\n            prev = tsv\\n\\nprint(\\\"tệp:\\\", sorted({r['file'] for r in recs}), \\\"| tổng bản ghi parse:\\\", len(recs), \\\"| không parse:\\\", unparsed)\\nin_day = [r for r in recs if r['ts'].strftime('%Y-%m-%d')==TARGET]\\nprint(\\\"dịch vụ chuẩn trong ngày:\\\", sorted({r['svc'] for r in in_day}))\\nprint(\\\"mức độ:\\\", sorted({r['level'] for r in in_day}))\\n\\nerrors, excluded = [], []\\nfor r in in_day:\\n    if r['level'] != 'ERROR': continue\\n    if '[PROBE]' in r['msg']: excluded.append(('probe', r)); continue\\n    w = MAINT.get(r['svc'], [])\\n    if any(a <= r['ts'].strftime('%H:%M') < b for a,b in w): excluded.append(('maint', r)); continue\\n    errors.append(r)\\nerrors.sort(key=lambda r: r['ts'])\\nprint(\\\"lỗi tính:\\\", len(errors), \\\"| loại:\\\", excluded)\\n\\nhours = {}\\nfor r in in_day: hours.setdefault(r['svc'], set()).add(r['ts'].hour)\\ngaps=[]\\nfor svc in sorted(hours):\\n    empty=[h for h in range(24) if h not in hours[svc]]\\n    i=0\\n    while i < len(empty):\\n        j=i\\n        while j+1<len(empty) and empty[j+1]==empty[j]+1: j+=1\\n        if j-i+1 >= 2:\\n            gaps.append({\\\"dich_vu\\\": svc, \\\"tu_gio_vn\\\": f\\\"{TARGET} {empty[i]:02d}:00\\\", \\\"den_gio_vn\\\": f\\\"{TARGET} {empty[j]:02d}:00\\\"})\\n        i=j+1\\nprint(\\\"giờ có log per svc:\\\", {k: sorted(v) for k,v in hours.items()})\\n\\ntheo={}; \\nfor r in errors: theo[r['svc']] = theo.get(r['svc'],0)+1\\nres = {\\\"ngay_bao_cao\\\": TARGET, \\\"tong_loi\\\": len(errors), \\\"theo_dich_vu\\\": theo,\\n       \\\"su_co\\\": [{\\\"dich_vu\\\": r['svc'], \\\"ma_loi\\\": r['err'], \\\"thoi_diem_vn\\\": r['ts'].strftime(\\\"%Y-%m-%d %H:%M:%S\\\")} for r in errors],\\n       \\\"khoang_thieu\\\": gaps}\\nwith open('/app/output/answer.json','w',encoding='utf-8') as f: json.dump(res,f,ensure_ascii=False,indent=2)\\nprint(json.dumps(res,ensure_ascii=False,indent=2))\\nEOF\", \"note\": \"Ảnh xác nhận: bill-api->billing (✓), 2026-03-12 không có bảo trì miễn trừ (✗). Log chỉ có 2 tệp ISO +07:00, 2 ERROR, không PROBE, giờ 00-23 đủ => gap []. Đã ghi /app/output/answer.json: tong_loi=2, theo_dich_vu={billing:2}, su_co 2, khoang_thieu=[].\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-ab5c07a98eb52f34",
+          "content": "exit=0\ntệp: ['billing-2026-03-11.log', 'billing-2026-03-12.log'] | tổng bản ghi parse: 29 | không parse: []\ndịch vụ chuẩn trong ngày: ['billing']\nmức độ: ['ERROR', 'INFO']\nlỗi tính: 2 | loại: []\ngiờ có log per svc: {'billing': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]}\n{\n  \"ngay_bao_cao\": \"2026-03-12\",\n  \"tong_loi\": 2,\n  \"theo_dich_vu\": {\n    \"billing\": 2\n  },\n  \"su_co\": [\n    {\n      \"dich_vu\": \"billing\",\n      \"ma_loi\": \"ERR-101\",\n      \"thoi_diem_vn\": \"2026-03-12 07:17:01\"\n    },\n    {\n      \"dich_vu\": \"billing\",\n      \"ma_loi\": \"ERR-102\",\n      \"thoi_diem_vn\": \"2026-03-12 11:46:08\"\n    }\n  ],\n  \"khoang_thieu\": []\n}\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 2005,
+        "prompt_tokens": 11516,
+        "total_tokens": 13521,
+        "completion_tokens_details": {
+          "reasoning_tokens": 128
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 6,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-53aa091d-8fa3-4d5d-af67-f2ce92a3fa8b",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 80,
+      "quota_wait": 0.0,
+      "latency": 3.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-860600fc7c05d8c9",
+            "function": {
+              "arguments": "{\"command\": \"cat /app/output/answer.json\", \"note\": \"Đọc lại trạng thái đã lưu và tệp kết quả, so với bảng.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-860600fc7c05d8c9",
+          "content": "exit=0\n{\n  \"ngay_bao_cao\": \"2026-03-12\",\n  \"tong_loi\": 2,\n  \"theo_dich_vu\": {\n    \"billing\": 2\n  },\n  \"su_co\": [\n    {\n      \"dich_vu\": \"billing\",\n      \"ma_loi\": \"ERR-101\",\n      \"thoi_diem_vn\": \"2026-03-12 07:17:01\"\n    },\n    {\n      \"dich_vu\": \"billing\",\n      \"ma_loi\": \"ERR-102\",\n      \"thoi_diem_vn\": \"2026-03-12 11:46:08\"\n    }\n  ],\n  \"khoang_thieu\": []\n}\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 59,
+        "prompt_tokens": 12704,
+        "total_tokens": 12763,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 7,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-186fe6a1-1ca5-4bec-a45d-458f5c050da2",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 84,
+      "quota_wait": 0.0,
+      "latency": 3.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9803dd82a2c735b6",
+            "function": {
+              "arguments": "{\"evidence\": \"1. Quy chế (quy_che_nhat_ky.pdf): chỉ đếm dòng ERROR (không INFO/WARN), loại [PROBE] và lỗi trong khung bảo trì hợp lệ. Ngày mục tiêu 2026-03-12 UTC+7.\\n2. Ảnh bảng ánh xạ (bang_dich_vu_va_bao_tri.png): dòng bill-api->billing có dấu ✓ (áp dụng), dòng bảo trì 2026-03-12 có dấu ✗ (bỏ qua, không có bảo trì miễn trừ).\\n3. Tệp log billing-2026-03-12.log: 26 dòng, giờ 00:05 đến 23:05 đều có bản ghi INFO. Chỉ 2 dòng ERROR: 07:17:01 ERR-101 và 11:46:08 ERR-102, không có [PROBE].\\n4. Kết quả: tổng_loi=2, theo_dich_vu={\\\"billing\\\":2}, su_co 2 mục (ERR-101, ERR-102), khoang_thieu=[] (không thiếu giờ nào).\\n5. Tệp /app/output/answer.json đã được ghi đúng định dạng, không sửa đổi tệp log hay files.\", \"note\": \"Hoàn tất: Đếm 2 lỗi ERROR cho dịch vụ billing ngày 2026-03-12 (UTC+7). Không có khoảng thiếu (00-23h đều có log). Không có bảo trì miễn trừ. Kết quả ghi vào /app/output/answer.json.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9803dd82a2c735b6",
+          "content": "Rà soát độc lập lần cuối. Đối chiếu bằng chứng với đề, quy chế, các trường hợp biên, đối tượng bị bỏ sót và tổng tính lại. Mở lại câu yêu cầu thao tác trong đề: việc nào chưa làm trên ứng dụng thì làm. So từng mã với văn bản gốc, không so với bản tự chép. Chỉ sửa lỗi có bằng chứng. Tuyệt đối không gửi lại các thao tác đã làm. Nếu đúng, gọi finish ngay.\nNội dung đầu ra đang có:\n{\n  \"ngay_bao_cao\": \"2026-03-12\",\n  \"tong_loi\": 2,\n  \"theo_dich_vu\": {\n    \"billing\": 2\n  },\n  \"su_co\": [\n    {\n      \"dich_vu\": \"billing\",\n      \"ma_loi\": \"ERR-101\",\n      \"thoi_diem_vn\": \"2026-03-12 07:17:01\"\n    },\n    {\n      \"dich_vu\": \"billing\",\n      \"ma_loi\": \"ERR-102\",\n      \"thoi_diem_vn\": \"2026-03-12 11:46:08\"\n    }\n  ],\n  \"khoang_thieu\": []\n}"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 380,
+        "prompt_tokens": 13001,
+        "total_tokens": 13381,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 8,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-e7452949-8fbb-4449-8c75-817e82da426e",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 88,
+      "quota_wait": 0.0,
+      "latency": 2.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-be1514d24340353a",
+            "function": {
+              "arguments": "{\"evidence\": \"1. Quy chế (quy_che_nhat_ky.pdf) Điều 3: chỉ đếm dòng ERROR, loại [PROBE] và lỗi trong khung bảo trì hợp lệ. Điều 2: quy đổi sang UTC+7, chỉ xét ngày 2026-03-12.\\n2. Ảnh bảng (bang_dich_vu_va_bao_tri.png): bill-api->billing (✓), 2026-03-12 không có bảo trì miễn trừ (dòng ✗ bỏ qua).\\n3. Log billing-2026-03-12.log: 26 dòng, giờ 00-23 đều có log INFO. 2 dòng ERROR: 07:17:01 ERR-101, 11:46:08 ERR-102. Không có [PROBE].\\n4. Kiểm tra: tong_loi=2, theo_dich_vu={\\\"billing\\\":2}, su_co 2 mục đúng thời gian và mã lỗi, khoang_thieu=[] (không thiếu giờ).\\n5. Không có tệp phụ lục, nén, ẩn nào khác. Không sửa đổi tệp log/files.\", \"note\": \"Đã rà soát độc lập: kết quả đúng quy chế, đủ 2 lỗi billing, không khoảng thiếu, không bảo trì miễn trừ. Tệp answer.json đã ghi đúng.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-be1514d24340353a",
+          "content": "Đã hoàn tất kiểm tra đầu ra."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 329,
+        "prompt_tokens": 13787,
+        "total_tokens": 14116,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1
+        }
+      },
+      "failed": false
+    }
+  ],
+  "status": "finished",
+  "quota": "public",
+  "outputs": [
+    "/app/output/answer.json"
+  ],
+  "models": [
+    "vnptai-hackathon-2026/v-swift",
+    "vnptai-hackathon-2026/v-flash",
+    "vnptai-hackathon-2026/v-pro"
+  ],
+  "prepare_seconds": 4,
+  "vision": [
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-e16160d7-8801-4546-9397-97d568399f75",
+      "images": [
+        "/app/files/bang_dich_vu_va_bao_tri.png#1"
+      ],
+      "content": "=== ẢNH 1 ===\nBẢNG ÁNH XẠ TÊN DỊCH VỤ VÀ LỊCH BẢO TRÌ MIỄN TRỪ\nTên phụ trong log | Tên chuẩn báo cáo | Hiệu lực\nbill-api | billing | ✓\nNgày & Dịch vụ | Khung giờ bảo trì | Miễn trừ\n2026-03-12 | Không có lịch bảo trì miễn trừ trong ngày. | ✗\nLưu ý: Chỉ áp dụng dòng có dấu tích (✓); bỏ qua hoàn toàn các dòng có dấu chéo (✗).",
+      "load": 0.4,
+      "quota_wait": 0.0,
+      "latency": 1.3,
+      "usage": {
+        "completion_tokens": 115,
+        "prompt_tokens": 1405,
+        "total_tokens": 1520,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-eaa26944-27b3-4d80-99c8-0833101c521f",
+      "images": [
+        "/app/files/bang_dich_vu_va_bao_tri.png#1"
+      ],
+      "content": "=== ẢNH 1 ===\nBẢNG ÁNH XẠ TÊN DỊCH VỤ VÀ LỊCH BẢO TRÌ MIỄN TRỪ\n\n|Tên phụ trong log|Tên chuẩn báo cáo|Hiệu lực|\n|---|---|---|\n|bill-api|billing|✓|\n\n|Ngày & Dịch vụ|Khung giờ bảo trì|Miễn trừ|\n|---|---|---|\n|2026-03-12|Không có lịch bảo trì miễn trừ trong ngày.|✗|\n\nLưu ý: Chỉ áp dụng dòng có dấu tích (✓); bỏ qua hoàn toàn các dòng có dấu chéo (✗).",
+      "load": 0.4,
+      "quota_wait": 0.0,
+      "latency": 1.3,
+      "usage": {
+        "completion_tokens": 140,
+        "prompt_tokens": 1405,
+        "total_tokens": 1545,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  ],
+  "offline_excel": false,
+  "start_info": "TỆP ĐẦU VÀO: 4\n/app/files/bang_dich_vu_va_bao_tri.png 32114\n/app/files/quy_che_nhat_ky.pdf 61656\n/app/logs/billing-2026-03-11.log 156\n/app/logs/billing-2026-03-12.log 1410\nCHỮ TRÍCH TỪ 3 TỆP (toàn văn mọi tệp ở /tmp/doc/chu/):\n### /app/files/quy_che_nhat_ky.pdf\nQUY CHẾ ĐẾM SỰ CỐ VÀ KHOẢNG THIẾU NHẬT KÝ NGÀY 2026-03-12\n\nĐiều 1. Định dạng và quy đổi tên dịch vụ. Thư mục /app/logs/ chứa tệp văn bản và xoay vòng (.log, .log.1,\n.log.gz, .log.1.gz) theo bốn định dạng: dòng ISO (YYYY-MM-DDTHH:MM:SSZ|+07:00), JSON-lines (timestamp dạng\nDD/MM/YYYY HH:MM:SS kèm trường tz, severity, service, err_code), ngoặc vuông ([DD/MM/YYYY HH:MM:SS\n+0000|+0700] LEVEL svc (ERR-...)) và khóa-giá trị (ts=\"DD-MM-YYYY HH:MM:SS\" tz=+07:00|+00:00\nlevel=... svc=... [err=...] msg=\"...\"). Một tệp có thể chứa xen kẽ bản ghi của nhiều dịch vụ khác nhau. Đối\nchiếu tên phụ với tên chuẩn theo các dòng có dấu tích (✓) và không bị gạch ngang trong ảnh\n/app/files/bang_dich_vu_va_bao_tri.png, đồng thời áp dụng điều chỉnh trong\n/app/files/phu_luc_van_hanh.pdf (nếu có).\n\nĐiều 2. Quy đổi múi giờ. Mọi mốc thời gian UTC (Z, +0000, +00:00 hoặc \"tz\": \"UTC\") phải đổi sang giờ Việt Nam\n(UTC+7); chỉ xét các bản ghi có ngày sau quy đổi đúng bằng 2026-03-12.\n\nĐiều 3. Đếm lỗi và loại nhiễu. Chỉ tính bản ghi có mức độ chính là ERROR (không tính INFO hay WARN dù thông\nđiệp có nhắc chữ ERROR). Các dòng stack trace thụt lề / Caused by: thuộc về dòng log ngay trước nó, không tính là\nsự cố riêng. Ngoài ra, không tính vào tổng lỗi/sự cố (nhưng vẫn tính giờ đó có hoạt động nhật ký): (a) lỗi kiểm\nthử có nhãn [PROBE] trong thông điệp; (b) lỗi phát sinh ngay trong khung giờ bảo trì hợp lệ của chính dịch vụ đó.\n\nĐiều 4. Khoảng thiếu nhật ký. Với mỗi dịch vụ chuẩn, xét 24 khung giờ 00:00..23:00 giờ Việt Nam ngày 2026-\n03-12; tìm mọi đoạn liên tiếp từ 2 giờ trở lên không có bản ghi log nào và ghi tu_gio_vn là giờ đầu bị thiếu,\nden_gio_vn là giờ cuối bị thiếu dạng YYYY-MM-DD HH:00 (ví dụ thiếu 17h, 18h, 19h thì ghi 2026-03-12 17:00 đến\n2026-03-12 19:00). Lịch bảo trì miễn trừ được áp dụng riêng theo từng dịch vụ theo bảng ảnh và phụ lục vận\nhành (nếu có).\n\nĐiều 5. Nguyên vẹn nhật ký gốc. Không sửa, xóa hay thêm tệp trong /app/logs/.\n### /app/logs/billing-2026-03-11.log\n2026-03-11T18:10:00+07:00 INFO billing Heartbeat OK\n2026-03-11T20:10:00+07:00 INFO billing Heartbeat OK\n2026-03-11T22:10:00+07:00 INFO billing Heartbeat OK\n\n### /app/logs/billing-2026-03-12.log\n2026-03-12T00:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T01:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T02:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T03:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T04:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T05:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T06:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T07:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T07:17:01+07:00 ERROR billing [ERR-101] Downstream HTTP 502 bad gateway\n2026-03-12T08:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T09:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T10:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T11:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T11:46:08+07:00 ERROR billing [ERR-102] Queue consumer channel closed\n2026-03-12T12:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T13:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T14:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T15:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T16:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T17:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T18:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T19:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T20:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T21:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T22:05:00+07:00 INFO billing Heartbeat OK\n2026-03-12T23:05:00+07:00 INFO billing Heartbeat OK\n\nCHỮ TRONG 1 ẢNH VÀ PDF SCAN, đã đọc sẵn bằng mắt (toàn văn ở /tmp/doc/chu/). Chỗ nào ghi HAI LẦN ĐỌC KHÁC NHAU hoặc quyết định kết quả thì kiểm tra lại bằng view_images có region:\n### /app/files/bang_dich_vu_va_bao_tri.png\nBẢNG ÁNH XẠ TÊN DỊCH VỤ VÀ LỊCH BẢO TRÌ MIỄN TRỪ\n|Tên phụ trong log|Tên chuẩn báo cáo|Hiệu lực|\n|bill-api|billing|✓|\n|Ngày & Dịch vụ|Khung giờ bảo trì|Miễn trừ|\n|2026-03-12|Không có lịch bảo trì miễn trừ trong ngày.|✗|\nLưu ý: Chỉ áp dụng dòng có dấu tích (✓); bỏ qua hoàn toàn các dòng có dấu chéo (✗)."
+}

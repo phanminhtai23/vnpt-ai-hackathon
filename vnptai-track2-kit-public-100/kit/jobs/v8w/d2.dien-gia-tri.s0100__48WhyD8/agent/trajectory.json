@@ -1,0 +1,535 @@
+{
+  "harness_version": "0.6.6",
+  "steps": [
+    {
+      "step": 0,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-05abb631-a4f5-49b3-ac97-3acf5aaf8789",
+      "thinking": "low",
+      "finish_reason": "stop",
+      "at": 54,
+      "quota_wait": 0.0,
+      "latency": 43.6,
+      "message": {
+        "role": "assistant",
+        "content": "```python\nimport openpyxl\nfrom openpyxl import load_workbook\nfrom datetime import datetime, date\nimport shutil, os\n\nos.makedirs('/app/output', exist_ok=True)\nwb = load_workbook('/app/files/data.xlsx')\nws = wb['Bảng điểm']\n\n# Map merged cells to actual class values\ndef get_class(row):\n    val = ws.cell(row=row, column=2).value\n    if val is not None:\n        return val\n    # Check merged ranges\n    for mr in ws.merged_cells.ranges:\n        if mr.min_col <= 2 <= mr.max_col and mr.min_row <= row <= mr.max_row:\n            return ws.cell(row=mr.min_row, column=mr.min_col).value\n    return None\n\n# Build student data: list of dicts with row, name, class, ma, kt15, kt45, thi\nstudents = []\nfor r in range(2, ws.max_row + 1):\n    students.append({\n        'row': r,\n        'name': ws.cell(r, 1).value,\n        'cls': get_class(r),\n        'ma': ws.cell(r, 3).value,\n        'kt15': ws.cell(r, 4).value,\n        'kt45': ws.cell(r, 5).value,\n        'thi': ws.cell(r, 6).value,\n    })\n\n# OP 1: Lý Tuấn Thái (K12) → KT15 = 10\nfor s in students:\n    if s['name'] == 'Lý Tuấn Thái' and s['cls'] == 'K12':\n        s['kt15'] = 10\n        print(f\"OP1: row {s['row']} {s['name']} KT15=10\")\n\n# OP 2: K20 blank KT45 → 0, except KT15=0\nfor s in students:\n    if s['cls'] == 'K20' and s['kt45'] is None:\n        if s['kt15'] == 0:\n            print(f\"OP2: row {s['row']} {s['name']} KEEP blank (KT15=0)\")\n        else:\n            s['kt45'] = 0\n            print(f\"OP2: row {s['row']} {s['name']} KT45=0\")\n\n# OP 3: K21 highest total (KT15+KT45+Thi), all three non-blank → Thi=10\nk21_candidates = [s for s in students if s['cls'] == 'K21' and s['kt15'] is not None and s['kt45'] is not None and s['thi'] is not None]\nif k21_candidates:\n    max_total = max(s['kt15'] + s['kt45'] + s['thi'] for s in k21_candidates)\n    for s in k21_candidates:\n        if s['kt15'] + s['kt45'] + s['thi'] == max_total:\n            s['thi'] = 10\n            print(f\"OP3: row {s['row']} {s['name']} total={max_total} Thi=10\")\n\n# OP 4: Bùi Ngọc Uyên (K21): Thi += 1, max 10\nfor s in students:\n    if s['name'] == 'Bùi Ngọc Uyên' and s['cls'] == 'K21':\n        s['thi'] = min((s['thi'] if s['thi'] is not None else 0) + 1, 10)\n        print(f\"OP4: row {s['row']} {s['name']} Thi={s['thi']}\")\n\n# OP 5: K20 KT15 < 5 → KT15 += 1\nfor s in students:\n    if s['cls'] == 'K20' and s['kt15'] is not None and s['kt15'] < 5:\n        s['kt15'] += 1\n        print(f\"OP5: row {s['row']} {s['name']} KT15={s['kt15']}\")\n\n# OP 6: ALL students: KT15>=6 AND Thi<=3 AND KT45 not blank → Thi=KT15\nfor s in students:\n    if s['kt15'] is not None and s['thi'] is not None and s['kt45'] is not None:\n        if s['kt15'] >= 6 and s['thi'] <= 3:\n            s['thi'] = s['kt15']\n            print(f\"OP6: row {s['row']} {s['name']} Thi={s['thi']}\")\n\n# OP 7: Apply approved phúc khảo to KT45\nws_fk = wb['Phiếu phúc khảo']\nstatus_map = {\n    'Đã rút đơn phúc khảo, không áp dụng': False,\n    'Đã duyệt áp dụng': True,\n    'Chấp thuận nâng điểm theo biên bản chấm lại': True,\n    'Chờ hội đồng duyệt, chưa áp dụng': False,\n    'Tạm hoãn xử lý do chưa đối chiếu bài thi': False,\n    'Không hủy phiếu, giữ hiệu lực điều chỉnh': True,\n    'Đề nghị duyệt nhưng thiếu chữ ký giáo viên': False,\n    'Đề nghị hủy bị bác, chấp thuận sửa điểm': True,\n    'Đồng ý cập nhật, đã ký xác nhận': True,\n    'Huỷ do nộp quá thời hạn phúc khảo': False,\n    'Trả lại hồ sơ, giữ nguyên điểm cũ': False,\n    'Bác yêu cầu sửa điểm, giữ nguyên bài chấm': False,\n    'Hiệu trưởng đã ký duyệt điều chỉnh': True,\n    'Từ chối, không duyệt sửa điểm': False,\n    'Chưa có quyết định duyệt cuối cùng': False,\n    'Chưa duyệt - chờ phòng Đào tạo ký': False,\n    'Hủy phiếu theo đơn xin rút của học viên': False,\n}\n\ndef parse_date(val):\n    if isinstance(val, datetime):\n        return val.date()\n    if isinstance(val, date):\n        return val\n    if isinstance(val, str):\n        parts = val.strip().split('/')\n        return date(int(parts[2]), int(parts[1]), int(parts[0]))\n    return val\n\ndef parse_ma(val):\n    if val is None:\n        return ''\n    return val.strip().upper()\n\n# Collect approved entries per ma\napproved = {}  # ma -> list of (date, score)\nfor r in range(2, ws_fk.max_row + 1):\n    d = ws_fk.cell(r, 1).value\n    ma = ws_fk.cell(r, 2).value\n    score = ws_fk.cell(r, 3).value\n    status = ws_fk.cell(r, 4).value\n    \n    is_approved = status_map.get(status, False)\n    if is_approved:\n        ma_clean = parse_ma(ma)\n        d_val = parse_date(d)\n        if ma_clean not in approved:\n            approved[ma_clean] = []\n        approved[ma_clean].append((d_val, score))\n\n# Apply: for each ma, take latest date\nfor s in students:\n    ma_clean = parse_ma(s['ma'])\n    if ma_clean in approved:\n        entries = sorted(approved[ma_clean], key=lambda x: x[0], reverse=True)\n        latest_date, new_score = entries[0]\n        s['kt45'] = new_score\n        print(f\"OP7: row {s['row']} {s['name']} KT45={new_score} (from {latest_date})\")\n\n# Write results back to worksheet\nfor s in students:\n    r = s['row']\n    ws.cell(r, 4).value = s['kt15']\n    ws.cell(r, 5).value = s['kt45']\n    ws.cell(r, 6).value = s['thi']\n\nwb.save('/app/output/data.xlsx')\nprint(\"\\nSaved to /app/output/data.xlsx\")\n\n# Verify by reading back\nwb2 = load_workbook('/app/output/data.xlsx')\nws2 = wb2['Bảng điểm']\nfor r in range(2, 34):\n    print(f\"Row {r}: {ws2.cell(r,1).value} | {ws2.cell(r,4).value} | {ws2.cell(r,5).value} | {ws2.cell(r,6).value}\")\n```"
+      },
+      "tool_results": [],
+      "usage": {
+        "completion_tokens": 4938,
+        "prompt_tokens": 5555,
+        "total_tokens": 10493,
+        "completion_tokens_details": {
+          "reasoning_tokens": 3000
+        }
+      }
+    },
+    {
+      "step": 1,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-764e1c65-ae0e-4b59-ba69-b2c2b65b6f6f",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 58,
+      "quota_wait": 0.0,
+      "latency": 3.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-93940e8b43ab6b09",
+            "function": {
+              "arguments": "{\"command\": \"cd /app/files && python3 -c \\\"\\nfrom openpyxl import load_workbook\\nwb=load_workbook('data.xlsx')\\nfor ws in wb:\\n    print('SHEET',ws.title, ws.dimensions, ws.merged_cells.ranges)\\n    print('hidden rows/cols:', [r for r,d in ws.row_dimensions.items() if d.hidden], [c for c,d in ws.column_dimensions.items() if d.hidden])\\n    for row in ws.iter_rows():\\n        print([ (c.coordinate, c.value, c.data_type) for c in row if c.value is not None])\\n\\\"\\n\", \"note\": \"Đã đọc quy tắc S1 (17 trạng thái phúc khảo) và cấu trúc bảng. Đang kiểm tra chi tiết ô (kiểu, ô ẩn).\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-93940e8b43ab6b09",
+          "content": "exit=0\nSHEET Bảng điểm A1:F33 {<MergedCellRange B12:B22>, <MergedCellRange B23:B33>, <MergedCellRange B2:B11>}\nhidden rows/cols: [] []\n[('A1', 'Họ và tên', 's'), ('B1', 'Lớp', 's'), ('C1', 'Mã học viên', 's'), ('D1', 'KT15', 's'), ('E1', 'KT45', 's'), ('F1', 'Thi cuối', 's')]\n[('A2', 'Lý Tuấn Thái', 's'), ('B2', 'K12', 's'), ('C2', 'HV-4338', 's'), ('D2', 3, 'n'), ('E2', 8, 'n'), ('F2', 0, 'n')]\n[('A3', 'Huỳnh Hữu Thái', 's'), ('C3', 'HV-4558', 's'), ('D3', 8, 'n'), ('E3', 8, 'n'), ('F3', 3, 'n')]\n[('A4', 'Võ Mỹ Nhung', 's'), ('C4', 'HV-3546', 's'), ('D4', 6, 'n'), ('E4', 6, 'n'), ('F4', 0, 'n')]\n[('A5', 'Đặng Bích Ly', 's'), ('C5', 'HV-3545', 's'), ('D5', 6, 'n'), ('F5', 1, 'n')]\n[('A6', 'Phạm Thanh Hạnh', 's'), ('C6', 'HV-3107', 's'), ('D6', 8, 'n'), ('E6', 8, 'n'), ('F6', 3, 'n')]\n[('A7', 'Bùi Hữu Vu', 's'), ('C7', 'HV-9613', 's'), ('D7', 5, 'n'), ('E7', 5, 'n'), ('F7', 3, 'n')]\n[('A8', 'Dương Minh An', 's'), ('C8', 'HV-1264', 's'), ('D8', 1, 'n'), ('E8', 7, 'n'), ('F8', 8, 'n')]\n[('A9', 'Huỳnh Thành Huy', 's'), ('C9', 'HV-7830', 's'), ('D9', 10, 'n'), ('F9', 6, 'n')]\n[('A10', 'Huỳnh Hồng Anh', 's'), ('C10', 'HV-3942', 's'), ('D10', 7, 'n'), ('E10', 7, 'n'), ('F10', 6, 'n')]\n[('A11', 'Nguyễn Thị Trang', 's'), ('C11', 'HV-7354', 's'), ('D11', 10, 'n'), ('F11', 3, 'n')]\n[('A12', 'Trần Diễm Trang', 's'), ('B12', 'K20', 's'), ('C12', 'HV-8082', 's'), ('D12', 10, 'n'), ('E12', 4, 'n'), ('F12', 8, 'n')]\n[('A13', 'Lý Tuấn Thái', 's'), ('C13', 'HV-9747', 's'), ('D13', 3, 'n'), ('E13', 7, 'n'), ('F13', 3, 'n')]\n[('A14', 'Dương Thị Nhung', 's'), ('C14', 'HV-1509', 's'), ('D14', 9, 'n'), ('E14', 0, 'n'), ('F14', 5, 'n')]\n[('A15', 'Võ Thành Hoa', 's'), ('C15', 'HV-8628', 's'), ('D15', 1, 'n'), ('E15', 2, 'n'), ('F15', 4, 'n')]\n[('A16', 'Vũ Mỹ Nhung', 's'), ('C16', 'HV-3973', 's'), ('D16', 1, 'n'), ('F16', 2, 'n')]\n[('A17', 'Bùi Ánh Thảo', 's'), ('C17', 'HV-6349', 's'), ('D17', 9, 'n'), ('E17', 0, 'n'), ('F17', 7, 'n')]\n[('A18', 'Hồ Thu Nhi', 's'), ('C18', 'HV-6331', 's'), ('D18', 6, 'n'), ('F18', 6, 'n')]\n[('A19', 'Huỳnh Bích Nhi', 's'), ('C19', 'HV-1001', 's'), ('D19', 0, 'n'), ('F19', 2, 'n')]\n[('A20', 'Vũ Hữu Khoa', 's'), ('C20', 'HV-3285', 's'), ('D20', 2, 'n'), ('E20', 6, 'n'), ('F20', 6, 'n')]\n[('A21', 'Lý Thanh Đại', 's'), ('C21', 'HV-6957', 's'), ('D21', 5, 'n'), ('E21', 5, 'n'), ('F21', 0, 'n')]\n[('A22', 'Hồ Thành Huy', 's'), ('C22', 'HV-9735', 's'), ('D22', 4, 'n'), ('E22', 9, 'n'), ('F22', 0, 'n')]\n[('A23', 'Lý Trung Hoa', 's'), ('B23', 'K21', 's'), ('C23', 'HV-9289', 's'), ('D23', 10, 'n'), ('F23', 10, 'n')]\n[('A24', 'Huỳnh Hữu Thái', 's'), ('C24', 'HV-7305', 's'), ('D24', 5, 'n'), ('E24', 2, 'n'), ('F24', 1, 'n')]\n[('A25', 'Bùi Ngọc Uyên', 's'), ('C25', 'HV-1540', 's'), ('D25', 4, 'n'), ('E25', 5, 'n'), ('F25', 7, 'n')]\n[('A26', 'Bùi Ngọc Oanh', 's'), ('C26', 'HV-7790', 's'), ('D26', 1, 'n'), ('E26', 10, 'n'), ('F26', 0, 'n')]\n[('A27', 'Trần Hồng Lan', 's'), ('C27', 'HV-5710', 's'), ('D27', 0, 'n'), ('E27', 5, 'n'), ('F27', 2, 'n')]\n[('A28', 'Bùi Hồng Phương', 's'), ('C28', 'HV-6931', 's'), ('D28', 2, 'n'), ('E28', 2, 'n'), ('F28', 9, 'n')]\n[('A29', 'Lê Thành Triết', 's'), ('C29', 'HV-5327', 's'), ('D29', 1, 'n'), ('E29', 4, 'n'), ('F29', 0, 'n')]\n[('A30', 'Vũ Công Khoa', 's'), ('C30', 'HV-2468', 's'), ('D30', 9, 'n'), ('E30', 1, 'n'), ('F30', 5, 'n')]\n[('A31', 'Hồ Ánh Nhung', 's'), ('C31', 'HV-9197', 's'), ('D31', 10, 'n'), ('E31', 6, 'n'), ('F31', 5, 'n')]\n[('A32', 'Võ Thị Nhung', 's'), ('C32', 'HV-8511', 's'), ('D32', 2, 'n'), ('E32', 7, 'n'), ('F32', 9, 'n')]\n[('A33', 'Huỳnh Thị Phương', 's'), ('C33', 'HV-4567', 's'), ('D33', 8, 'n'), ('E33', 8, 'n'), ('F33', 4, 'n')]\nSHEET Phiếu phúc khảo A1:D19 set()\nhidden rows/cols: [] []\n[('A1', 'Ngày', 's'), ('B1', 'Mã học viên', 's'), ('C1', 'Điểm KT45 mới', 's'), ('D1', 'Trạng thái', 's')]\n[('A2', datetime.datetime(2026, 11, 26, 0, 0), 'd'), ('B2', 'HV-9197', 's'), ('C2', 3, 'n'), ('D2', 'Đã rút đơn phúc khảo, không áp dụng', 's')]\n[('A3', datetime.datetime(2026, 11, 1, 0, 0), 'd'), ('B3', 'HV-3546', 's'), ('C3', 2, 'n'), ('D3', 'Đã duyệt áp dụng', 's')]\n[('A4', datetime.datetime(2026, 11, 16, 0, 0), 'd'), ('B4', 'HV-1509', 's'), ('C4', 8, 'n'), ('D4', 'Chấp thuận nâng điểm theo biên bản chấm lại', 's')]\n[('A5', datetime.datetime(2026, 11, 4, 0, 0), 'd'), ('B5', 'HV-1509', 's'), ('C5', 4, 'n'), ('D5', 'Đã duyệt áp dụng', 's')]\n[('A6', datetime.datetime(2026, 11, 9, 0, 0), 'd'), ('B6', 'HV-7305', 's'), ('C6', 8, 'n'), ('D6', 'Chờ hội đồng duyệt, chưa áp dụng', 's')]\n[('A7', '23/11/2026', 's'), ('B7', 'HV-8628', 's'), ('C7', 7, 'n'), ('D7', 'Tạm hoãn xử lý do chưa đối chiếu bài thi', 's')]\n[('A8', '08/11/2026', 's'), ('B8', 'HV-3285', 's'), ('C8', 2, 'n'), ('D8', 'Không hủy phiếu, giữ hiệu lực điều chỉnh', 's')]\n[('A9', '05/11/2026', 's'), ('B9', 'HV-4567', 's'), ('C9', 3, 'n'), ('D9', 'Đề nghị duyệt nhưng thiếu chữ ký giáo viên', 's')]\n[('A10', datetime.datetime(2026, 11, 12, 0, 0), 'd'), ('B10', 'HV-3942', 's'), ('C10', 0, 'n'), ('D10', 'Đề nghị hủy bị bác, chấp thuận sửa điểm', 's')]\n[('A11', '18/11/2026', 's'), ('B11', 'HV-9735', 's'), ('C11', 3, 'n'), ('D11', 'Đồng ý cập nhật, đã ký xác nhận', 's')]\n[('A12', datetime.datetime(2026, 11, 13, 0, 0), 'd'), ('B12', 'HV-9613', 's'), ('C12', 8, 'n'), ('D12', 'Huỷ do nộp quá thời hạn phúc khảo', 's')]\n[('A13', '17/11/2026', 's'), ('B13', 'HV-4338', 's'), ('C13', 9, 'n'), ('D13', 'Trả lại hồ sơ, giữ nguyên điểm cũ', 's')]\n[('A14', '28/11/2026', 's'), ('B14', 'HV-6931', 's'), ('C14', 5, 'n'), ('D14', 'Bác yêu cầu sửa điểm, giữ nguyên bài chấm', 's')]\n[('A15', '10/11/2026', 's'), ('B15', '  hv-1264 ', 's'), ('C15', 2, 'n'), ('D15', 'Hiệu trưởng đã ký duyệt điều chỉnh', 's')]\n[('A16', '11/11/2026', 's'), ('B16', 'HV-5327', 's'), ('C16', 6, 'n'), ('D16', 'Từ chối, không duyệt sửa điểm', 's')]\n[('A17', datetime.datetime(2026, 11, 20, 0, 0), 'd'), ('B17', 'HV-1540', 's'), ('C17', 8, 'n'), ('D17', 'Chưa có quyết định duyệt cuối cùng', 's')]\n[('A18', datetime.datetime(2026, 11, 2, 0, 0), 'd'), ('B18', 'HV-6349', 's'), ('C18', 3, 'n'), ('D18', 'Chưa duyệt - chờ phòng Đào tạo ký', 's')]\n[('A19', datetime.datetime(2026, 11, 19, 0, 0), 'd'), ('B19', 'HV-3285', 's'), ('C19', 10, 'n'), ('D19', 'Hủy phiếu theo đơn xin rút của học viên', 's')]\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 201,
+        "prompt_tokens": 8286,
+        "total_tokens": 8487,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 2,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-77217312-f661-4f72-ac14-7260e572fcd0",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 70,
+      "quota_wait": 0.0,
+      "latency": 10.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-be75ee0c8929b516",
+            "function": {
+              "arguments": "{\"command\": \"cat > /tmp/giai.py <<'EOF'\\n# -*- coding: utf-8 -*-\\nfrom openpyxl import load_workbook\\nfrom datetime import datetime, date\\nimport os, unicodedata\\nos.makedirs('/app/output', exist_ok=True)\\nwb = load_workbook('/app/files/data.xlsx')\\nws = wb['Bảng điểm']\\n\\nmerged = {}\\nfor mr in ws.merged_cells.ranges:\\n    top = ws.cell(mr.min_row, mr.min_col).value\\n    for r in range(mr.min_row, mr.max_row+1):\\n        for c in range(mr.min_col, mr.max_col+1):\\n            merged[(r,c)] = top\\n\\ndef val(r,c):\\n    v = ws.cell(r,c).value\\n    if v is None and (r,c) in merged:\\n        v = merged[(r,c)]\\n    return v\\n\\nst = []\\nfor r in range(2, ws.max_row+1):\\n    st.append(dict(row=r, name=val(r,1), cls=val(r,2), ma=val(r,3),\\n                   kt15=val(r,4), kt45=val(r,5), thi=val(r,6)))\\n\\nlog=[]\\n# --- OP1 ---\\nfor s in st:\\n    if s['name']=='Lý Tuấn Thái' and s['cls']=='K12':\\n        log.append(('1', s['row'], s['name'], 'KT15 %s->10'%s['kt15'])); s['kt15']=10\\n# --- OP2 ---\\nfor s in st:\\n    if s['cls']=='K20' and s['kt45'] is None:\\n        if s['kt15']==0:\\n            log.append(('2', s['row'], s['name'], 'KEEP blank (KT15=0)'))\\n        else:\\n            s['kt45']=0; log.append(('2', s['row'], s['name'], 'KT45 blank->0'))\\n# --- OP3 ---\\ncand=[s for s in st if s['cls']=='K21' and None not in (s['kt15'],s['kt45'],s['thi'])]\\nbest=max(cand, key=lambda s: s['kt15']+s['kt45']+s['thi'])\\ntot=[(s['kt15']+s['kt45']+s['thi'], s['name']) for s in cand]\\nlog.append(('3','K21 totals', str(sorted(tot, reverse=True)[:3]), ''))\\nmx=max(t for t,_ in tot)\\ntied=[s for s in cand if s['kt15']+s['kt45']+s['thi']==mx]\\nfor s in tied:\\n    log.append(('3', s['row'], s['name'], 'total=%d Thi %s->10'%(mx, s['thi'])))\\n    s['thi']=10\\n# --- OP4 ---\\nfor s in st:\\n    if s['name']=='Bùi Ngọc Uyên' and s['cls']=='K21':\\n        old = s['thi']\\n        s['thi'] = min((old or 0)+1, 10)\\n        log.append(('4', s['row'], s['name'], 'Thi %s->%s'%(old, s['thi'])))\\n# --- OP5 ---\\nfor s in st:\\n    if s['cls']=='K20' and s['kt15'] is not None and s['kt15']<5:\\n        s['kt15']+=1; log.append(('5', s['row'], s['name'], 'KT15 +1 ->%d'%s['kt15']))\\n# --- OP6 ---\\nfor s in st:\\n    if s['kt45'] is None:\\n        continue\\n    if s['kt15'] is not None and s['thi'] is not None and s['kt15']>=6 and s['thi']<=3:\\n        log.append(('6', s['row'], s['name'], 'Thi %s->%d'%(s['thi'], s['kt15'])))\\n        s['thi']=s['kt15']\\n# --- OP7 ---\\nSTATUS = {\\n 'Đã rút đơn phúc khảo, không áp dụng': False,\\n 'Đã duyệt áp dụng': True,\\n 'Chấp thuận nâng điểm theo biên bản chấm lại': True,\\n 'Chờ hội đồng duyệt, chưa áp dụng': False,\\n 'Tạm hoãn xử lý do chưa đối chiếu bài thi': False,\\n 'Không hủy phiếu, giữ hiệu lực điều chỉnh': True,\\n 'Đề nghị duyệt nhưng thiếu chữ ký giáo viên': False,\\n 'Đề nghị hủy bị bác, chấp thuận sửa điểm': True,\\n 'Đồng ý cập nhật, đã ký xác nhận': True,\\n 'Huỷ do nộp quá thời hạn phúc khảo': False,\\n 'Trả lại hồ sơ, giữ nguyên điểm cũ': False,\\n 'Bác yêu cầu sửa điểm, giữ nguyên bài chấm': False,\\n 'Hiệu trưởng đã ký duyệt điều chỉnh': True,\\n 'Từ chối, không duyệt sửa điểm': False,\\n 'Chưa có quyết định duyệt cuối cùng': False,\\n 'Chưa duyệt - chờ phòng Đào tạo ký': False,\\n 'Hủy phiếu theo đơn xin rút của học viên': False,\\n}\\nws_fk = wb['Phiếu phúc khảo']\\ndef pdate(v):\\n    if isinstance(v, datetime): return v.date()\\n    if isinstance(v, date): return v\\n    return datetime.strptime(str(v).strip(), '%d/%m/%Y').date()\\napproved={}\\nfor r in range(2, ws_fk.max_row+1):\\n    d=pdate(ws_fk.cell(r,1).value); ma=ws_fk.cell(r,2).value\\n    sc=ws_fk.cell(r,3).value; status=ws_fk.cell(r,4).value.strip()\\n    if status not in STATUS: raise SystemExit('trạng thái lạ: '+status)\\n    if STATUS[status]:\\n        approved.setdefault(ma.strip().upper(), []).append((d, sc, r))\\n    else:\\n        log.append(('7-', r, ma.strip().upper(), 'bỏ qua: '+status))\\nfor s in st:\\n    key=(s['ma'] or '').strip().upper()\\n    if key in approved:\\n        d,sc,_=max(approved[key], key=lambda x: x[0])\\n        log.append(('7', s['row'], s['name'], 'KT45 %s->%s (phiếu %s)'%(s['kt45'], sc, d)))\\n        s['kt45']=sc\\n\\nfor L in log: print(*L, sep=' | ')\\nfor s in st:\\n    ws.cell(s['row'],4).value=s['kt15']\\n    ws.cell(s['row'],5).value=s['kt45']\\n    ws.cell(s['row'],6).value=s['thi']\\nwb.save('/app/output/data.xlsx')\\nprint('SAVED')\\nEOF\\npython3 /tmp/giai.py\", \"note\": \"Đã xác nhận: 2 sheet, không ẩn, không công thức, điểm đều number, 3 khối gộp lớp B2:B11(K12), B12:B22(K20), B23:B33(K21). Viết script giải 7 việc theo thứ tự.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-be75ee0c8929b516",
+          "content": "exit=0\n1 | 2 | Lý Tuấn Thái | KT15 3->10\n2 | 16 | Vũ Mỹ Nhung | KT45 blank->0\n2 | 18 | Hồ Thu Nhi | KT45 blank->0\n2 | 19 | Huỳnh Bích Nhi | KEEP blank (KT15=0)\n3 | K21 totals | [(21, 'Hồ Ánh Nhung'), (20, 'Huỳnh Thị Phương'), (18, 'Võ Thị Nhung')] | \n3 | 31 | Hồ Ánh Nhung | total=21 Thi 5->10\n4 | 25 | Bùi Ngọc Uyên | Thi 7->8\n5 | 13 | Lý Tuấn Thái | KT15 +1 ->4\n5 | 15 | Võ Thành Hoa | KT15 +1 ->2\n5 | 16 | Vũ Mỹ Nhung | KT15 +1 ->2\n5 | 19 | Huỳnh Bích Nhi | KT15 +1 ->1\n5 | 20 | Vũ Hữu Khoa | KT15 +1 ->3\n5 | 22 | Hồ Thành Huy | KT15 +1 ->5\n6 | 2 | Lý Tuấn Thái | Thi 0->10\n6 | 3 | Huỳnh Hữu Thái | Thi 3->8\n6 | 4 | Võ Mỹ Nhung | Thi 0->6\n6 | 6 | Phạm Thanh Hạnh | Thi 3->8\n7- | 2 | HV-9197 | bỏ qua: Đã rút đơn phúc khảo, không áp dụng\n7- | 6 | HV-7305 | bỏ qua: Chờ hội đồng duyệt, chưa áp dụng\n7- | 7 | HV-8628 | bỏ qua: Tạm hoãn xử lý do chưa đối chiếu bài thi\n7- | 9 | HV-4567 | bỏ qua: Đề nghị duyệt nhưng thiếu chữ ký giáo viên\n7- | 12 | HV-9613 | bỏ qua: Huỷ do nộp quá thời hạn phúc khảo\n7- | 13 | HV-4338 | bỏ qua: Trả lại hồ sơ, giữ nguyên điểm cũ\n7- | 14 | HV-6931 | bỏ qua: Bác yêu cầu sửa điểm, giữ nguyên bài chấm\n7- | 16 | HV-5327 | bỏ qua: Từ chối, không duyệt sửa điểm\n7- | 17 | HV-1540 | bỏ qua: Chưa có quyết định duyệt cuối cùng\n7- | 18 | HV-6349 | bỏ qua: Chưa duyệt - chờ phòng Đào tạo ký\n7- | 19 | HV-3285 | bỏ qua: Hủy phiếu theo đơn xin rút của học viên\n7 | 4 | Võ Mỹ Nhung | KT45 6->2 (phiếu 2026-11-01)\n7 | 8 | Dương Minh An | KT45 7->2 (phiếu 2026-11-10)\n7 | 10 | Huỳnh Hồng Anh | KT45 7->0 (phiếu 2026-11-12)\n7 | 14 | Dương Thị Nhung | KT45 0->8 (phiếu 2026-11-16)\n7 | 20 | Vũ Hữu Khoa | KT45 6->2 (phiếu 2026-11-08)\n7 | 22 | Hồ Thành Huy | KT45 9->3 (phiếu 2026-11-18)\nSAVED\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1692,
+        "prompt_tokens": 12040,
+        "total_tokens": 13732,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 3,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-eccbff16-cbc8-4059-9d0f-fca9f89f7d26",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 75,
+      "quota_wait": 0.0,
+      "latency": 3.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9447a8e4b475a4d1",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 -c \\\"\\nfrom openpyxl import load_workbook\\na=load_workbook('/app/files/data.xlsx'); b=load_workbook('/app/output/data.xlsx')\\nprint('sheets', b.sheetnames)\\nprint('merged', b['Bảng điểm'].merged_cells.ranges)\\nwa,wb_=a['Bảng điểm'],b['Bảng điểm']\\nfor r in range(1,34):\\n  for c in range(1,7):\\n    va,vb=wa.cell(r,c).value, wb_.cell(r,c).value\\n    if va!=vb: print('DIFF',wa.cell(r,c).coordinate, repr(va),'->',repr(vb))\\nwa,wb2=a['Phiếu phúc khảo'],b['Phiếu phúc khảo']\\nfor r in range(1,20):\\n  for c in range(1,5):\\n    if wa.cell(r,c).value!=wb2.cell(r,c).value: print('FK DIFF',r,c)\\nprint('--- final K20/K21 check ---')\\nfor r in range(12,34): print(r, wb_.cell(r,1).value, wb_.cell(r,4).value, wb_.cell(r,5).value, wb_.cell(r,6).value)\\n\\\"\\npython3 -c \\\"\\nfrom tien_ich import *\\n\\\" 2>/dev/null; ss_convert --version 2>/dev/null; ls /app/output\", \"note\": \"Script chạy xong, đã lưu /app/output/data.xlsx. Kết quả 7 việc hợp lý: OP6 chỉ 4 ô (các dòng trống KT45 bị loại). Đang đối chiếu diff với bản gốc.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9447a8e4b475a4d1",
+          "content": "exit=0\nsheets ['Bảng điểm', 'Phiếu phúc khảo']\nmerged {<MergedCellRange B12:B22>, <MergedCellRange B23:B33>, <MergedCellRange B2:B11>}\nDIFF D2 3 -> 10\nDIFF F2 0 -> 10\nDIFF F3 3 -> 8\nDIFF E4 6 -> 2\nDIFF F4 0 -> 6\nDIFF F6 3 -> 8\nDIFF E8 7 -> 2\nDIFF E10 7 -> 0\nDIFF D13 3 -> 4\nDIFF E14 0 -> 8\nDIFF D15 1 -> 2\nDIFF D16 1 -> 2\nDIFF E16 None -> 0\nDIFF E18 None -> 0\nDIFF D19 0 -> 1\nDIFF D20 2 -> 3\nDIFF E20 6 -> 2\nDIFF D22 4 -> 5\nDIFF E22 9 -> 3\nDIFF F25 7 -> 8\nDIFF F31 5 -> 10\n--- final K20/K21 check ---\n12 Trần Diễm Trang 10 4 8\n13 Lý Tuấn Thái 4 7 3\n14 Dương Thị Nhung 9 8 5\n15 Võ Thành Hoa 2 2 4\n16 Vũ Mỹ Nhung 2 0 2\n17 Bùi Ánh Thảo 9 0 7\n18 Hồ Thu Nhi 6 0 6\n19 Huỳnh Bích Nhi 1 None 2\n20 Vũ Hữu Khoa 3 2 6\n21 Lý Thanh Đại 5 5 0\n22 Hồ Thành Huy 5 3 0\n23 Lý Trung Hoa 10 None 10\n24 Huỳnh Hữu Thái 5 2 1\n25 Bùi Ngọc Uyên 4 5 8\n26 Bùi Ngọc Oanh 1 10 0\n27 Trần Hồng Lan 0 5 2\n28 Bùi Hồng Phương 2 2 9\n29 Lê Thành Triết 1 4 0\n30 Vũ Công Khoa 9 1 5\n31 Hồ Ánh Nhung 10 6 10\n32 Võ Thị Nhung 2 7 9\n33 Huỳnh Thị Phương 8 8 4\ndata.xlsx\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 402,
+        "prompt_tokens": 14626,
+        "total_tokens": 15028,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 4,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-f6530481-fbd3-44de-8ffd-3cdb82df8cec",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 80,
+      "quota_wait": 0.0,
+      "latency": 3.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-88670db0d5aa492b",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && timeout 40 soffice --headless --convert-to xlsx --outdir /tmp/recalc /app/output/data.xlsx >/dev/null 2>&1; python3 -c \\\"\\nfrom openpyxl import load_workbook\\nb=load_workbook('/tmp/recalc/data.xlsx',data_only=True)['Bảng điểm']\\na=load_workbook('/app/output/data.xlsx')['Bảng điểm']\\nbad=[(r,c) for r in range(1,34) for c in range(1,7) if a.cell(r,c).value!=b.cell(r,c).value]\\nprint('khac sau recalc:',bad)\\nprint('K12:',[(b.cell(r,1).value,b.cell(r,4).value,b.cell(r,5).value,b.cell(r,6).value) for r in range(2,12)])\\n\\\"\", \"note\": \"Diff hợp lệ: 21 ô thay đổi, sheet Phiếu phúc khảo giữ nguyên, ô gộp giữ nguyên. Đang recalc bằng LibreOffice để chắc không lỗi.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-88670db0d5aa492b",
+          "content": "exit=0\nkhac sau recalc: []\nK12: [('Lý Tuấn Thái', 10, 8, 10), ('Huỳnh Hữu Thái', 8, 8, 8), ('Võ Mỹ Nhung', 6, 2, 6), ('Đặng Bích Ly', 6, None, 1), ('Phạm Thanh Hạnh', 8, 8, 8), ('Bùi Hữu Vu', 5, 5, 3), ('Dương Minh An', 1, 2, 8), ('Huỳnh Thành Huy', 10, None, 6), ('Huỳnh Hồng Anh', 7, 0, 6), ('Nguyễn Thị Trang', 10, None, 3)]\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 262,
+        "prompt_tokens": 15635,
+        "total_tokens": 15897,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 5,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-92dfd069-2154-453a-bd9f-7784da300b1d",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 89,
+      "quota_wait": 0.0,
+      "latency": 4.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-91927e1d1d75a77c",
+            "function": {
+              "arguments": "{\"evidence\": \"Đã thực hiện đủ 7 việc theo đúng thứ tự:\\n1. Lý Tuấn Thái (K12) KT15: 3→10.\\n2. K20 trống KT45 điền 0, trừ HV-1001 (KT15=0 giữ trống).\\n3. K21 cao nhất tổng: Hồ Ánh Nhung (10+6+5=21) Thi: 5→10.\\n4. Bùi Ngọc Uyên (K21) Thi: 7→8.\\n5. K20 KT15<5 cộng 1: 6 học viên (Lý Tuấn Thái, Võ Thành Hoa, Vũ Mỹ Nhung, Huỳnh Bích Nhi, Vũ Hữu Khoa, Hồ Thành Huy).\\n6. Toàn bảng KT15≥6, Thi≤3, KT45 có giá trị: 4 học viên (Lý Tuấn Thái, Huỳnh Hữu Thái, Võ Mỹ Nhung, Phạm Thanh Hạnh) Thi=KT15.\\n7. Phiếu phúc khảo duyệt áp dụng: 6 phiếu (HV-3546, HV-1509, HV-3942, HV-1264, HV-3285, HV-9735) cập nhật KT45 theo ngày muộn nhất.\\n\\nKết quả lưu /app/output/data.xlsx, 21 ô thay đổi, ô gộp và sheet Phiếu phúc khảo giữ nguyên. LibreOffice recalc không phát hiện sai khác.\", \"note\": \"Hoàn tất 7 việc. File /app/output/data.xlsx đã được ghi, 21 ô thay đổi, ô gộp giữ nguyên. LibreOffice recalc không lỗi.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-91927e1d1d75a77c",
+          "content": "NGƯỜI SOÁT ĐỘC LẬP tính lại và thấy khác ở các điểm dưới. Người soát cũng có thể sai: mở lại chứng cứ gốc cho TỪNG điểm, tính bằng script, điểm nào đúng là sai thì sửa, điểm nào kết quả của bạn đúng thì giữ. Thao tác đã gửi lên ứng dụng thì không gửi lại, chỉ làm việc còn thiếu. Xong gọi finish.\n- Không thêm sheet — nhưng cũng KHÔNG được mất sheet có sẵn: đang ghi \"['Bảng điểm']\", người soát cho là \"File lưu phải còn đủ 2 sheet: 'Bảng điểm' (đã cập nhật) và 'Phiếu phúc khảo' giữ nguyên nội dung gốc A1:D19, gồm B15='  hv-1264 '\". Bằng chứng: tệp gốc có 2 sheet ['Bảng điểm','Phiếu phúc khảo']; openpyxl Workbook() mới chỉ ghi 1 sheet, wb2.sheetnames = ['Bảng điểm']. Phiếu phúc khảo gốc bị mất (kể cả mã '  hv-1264 ' viết thường/thừa dấu cách mà đề yêu cầu 'sheet phiếu giữ nguyên')\nĐổi quyết định của hồ sơ nào thì làm luôn việc đi kèm mà đề yêu cầu cho quyết định mới: thư trả lời, mã lý do, danh sách trong tệp kết quả."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 389,
+        "prompt_tokens": 16155,
+        "total_tokens": 16544,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 6,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-8fd5b5ff-cfec-4cfc-a155-1d935cda0a70",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 176,
+      "quota_wait": 0.0,
+      "latency": 8.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-bda38b5cb82294b4",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 -c \\\"\\nfrom openpyxl import load_workbook\\nwb=load_workbook('/app/files/data.xlsx')\\nprint('sheets gốc:', wb.sheetnames)\\nfor s in wb.sheetnames:\\n    ws=wb[s]\\n    print('---',s,'---')\\n    if s=='Phiếu phúc khảo':\\n        for r in range(1,20):\\n            row=[ws.cell(r,c).value for c in range(1,5)]\\n            print(r, row)\\n\\\"\", \"note\": \"Kiểm tra lại cấu trúc file gốc để đảm bảo giữ đủ 2 sheet.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-bda38b5cb82294b4",
+          "content": "exit=0\nsheets gốc: ['Bảng điểm', 'Phiếu phúc khảo']\n--- Bảng điểm ---\n--- Phiếu phúc khảo ---\n1 ['Ngày', 'Mã học viên', 'Điểm KT45 mới', 'Trạng thái']\n2 [datetime.datetime(2026, 11, 26, 0, 0), 'HV-9197', 3, 'Đã rút đơn phúc khảo, không áp dụng']\n3 [datetime.datetime(2026, 11, 1, 0, 0), 'HV-3546', 2, 'Đã duyệt áp dụng']\n4 [datetime.datetime(2026, 11, 16, 0, 0), 'HV-1509', 8, 'Chấp thuận nâng điểm theo biên bản chấm lại']\n5 [datetime.datetime(2026, 11, 4, 0, 0), 'HV-1509', 4, 'Đã duyệt áp dụng']\n6 [datetime.datetime(2026, 11, 9, 0, 0), 'HV-7305', 8, 'Chờ hội đồng duyệt, chưa áp dụng']\n7 ['23/11/2026', 'HV-8628', 7, 'Tạm hoãn xử lý do chưa đối chiếu bài thi']\n8 ['08/11/2026', 'HV-3285', 2, 'Không hủy phiếu, giữ hiệu lực điều chỉnh']\n9 ['05/11/2026', 'HV-4567', 3, 'Đề nghị duyệt nhưng thiếu chữ ký giáo viên']\n10 [datetime.datetime(2026, 11, 12, 0, 0), 'HV-3942', 0, 'Đề nghị hủy bị bác, chấp thuận sửa điểm']\n11 ['18/11/2026', 'HV-9735', 3, 'Đồng ý cập nhật, đã ký xác nhận']\n12 [datetime.datetime(2026, 11, 13, 0, 0), 'HV-9613', 8, 'Huỷ do nộp quá thời hạn phúc khảo']\n13 ['17/11/2026', 'HV-4338', 9, 'Trả lại hồ sơ, giữ nguyên điểm cũ']\n14 ['28/11/2026', 'HV-6931', 5, 'Bác yêu cầu sửa điểm, giữ nguyên bài chấm']\n15 ['10/11/2026', '  hv-1264 ', 2, 'Hiệu trưởng đã ký duyệt điều chỉnh']\n16 ['11/11/2026', 'HV-5327', 6, 'Từ chối, không duyệt sửa điểm']\n17 [datetime.datetime(2026, 11, 20, 0, 0), 'HV-1540', 8, 'Chưa có quyết định duyệt cuối cùng']\n18 [datetime.datetime(2026, 11, 2, 0, 0), 'HV-6349', 3, 'Chưa duyệt - chờ phòng Đào tạo ký']\n19 [datetime.datetime(2026, 11, 19, 0, 0), 'HV-3285', 10, 'Hủy phiếu theo đơn xin rút của học viên']\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 172,
+        "prompt_tokens": 16863,
+        "total_tokens": 17035,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 7,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-5bdc8771-0eb4-459b-9230-286e7f3dbaf3",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 195,
+      "quota_wait": 0.0,
+      "latency": 18.7,
+      "attempts": 2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b88996636ec52502",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nfrom openpyxl import load_workbook\\nimport os\\n\\nos.makedirs('/app/output', exist_ok=True)\\n\\n# Load gốc\\nwb_src = load_workbook('/app/files/data.xlsx')\\n\\n# Tạo file mới copy cả 2 sheet\\nwb = load_workbook('/app/files/data.xlsx')  # load lại để có cả 2 sheet\\n\\nws = wb['Bảng điểm']\\nws_fk = wb['Phiếu phúc khảo']\\n\\n# Map merged cells\\nmerged = {}\\nfor mr in ws.merged_cells.ranges:\\n    top = ws.cell(mr.min_row, mr.min_col).value\\n    for r in range(mr.min_row, mr.max_row+1):\\n        for c in range(mr.min_col, mr.max_col+1):\\n            merged[(r,c)] = top\\n\\ndef val(r,c):\\n    v = ws.cell(r,c).value\\n    if v is None and (r,c) in merged:\\n        v = merged[(r,c)]\\n    return v\\n\\n# Build student list\\nst = []\\nfor r in range(2, ws.max_row+1):\\n    st.append(dict(row=r, name=val(r,1), cls=val(r,2), ma=val(r,3),\\n                   kt15=val(r,4), kt45=val(r,5), thi=val(r,6)))\\n\\n# --- OP1: Lý Tuấn Thái (K12) KT15=10 ---\\nfor s in st:\\n    if s['name']=='Lý Tuấn Thái' and s['cls']=='K12':\\n        s['kt15']=10\\n\\n# --- OP2: K20 trống KT45 -> 0, trừ KT15=0 ---\\nfor s in st:\\n    if s['cls']=='K20' and s['kt45'] is None:\\n        if s['kt15'] != 0:\\n            s['kt45']=0\\n\\n# --- OP3: K21 cao nhất tổng (cả 3 điểm có giá trị) -> Thi=10 ---\\nk21 = [s for s in st if s['cls']=='K21' and None not in (s['kt15'],s['kt45'],s['thi'])]\\nif k21:\\n    best = max(k21, key=lambda x: x['kt15']+x['kt45']+x['thi'])\\n    mx = best['kt15']+best['kt45']+best['thi']\\n    for s in k21:\\n        if s['kt15']+s['kt45']+s['thi']==mx:\\n            s['thi']=10\\n\\n# --- OP4: Bùi Ngọc Uyên (K21) Thi +=1, max 10 ---\\nfor s in st:\\n    if s['name']=='Bùi Ngọc Uyên' and s['cls']=='K21':\\n        s['thi'] = min((s['thi'] or 0) + 1, 10)\\n\\n# --- OP5: K20 KT15<5 -> KT15+=1 ---\\nfor s in st:\\n    if s['cls']=='K20' and s['kt15'] is not None and s['kt15']<5:\\n        s['kt15']+=1\\n\\n# --- OP6: Toàn bảng KT15>=6, Thi<=3, KT45 có giá trị -> Thi=KT15 ---\\nfor s in st:\\n    if s['kt45'] is None:\\n        continue\\n    if s['kt15'] is not None and s['thi'] is not None and s['kt15']>=6 and s['thi']<=3:\\n        s['thi']=s['kt15']\\n\\n# --- OP7: Phiếu phúc khảo duyệt áp dụng ---\\nSTATUS = {\\n 'Đã rút đơn phúc khảo, không áp dụng': False,\\n 'Đã duyệt áp dụng': True,\\n 'Chấp thuận nâng điểm theo biên bản chấm lại': True,\\n 'Chờ hội đồng duyệt, chưa áp dụng': False,\\n 'Tạm hoãn xử lý do chưa đối chiếu bài thi': False,\\n 'Không hủy phiếu, giữ hiệu lực điều chỉnh': True,\\n 'Đề nghị duyệt nhưng thiếu chữ ký giáo viên': False,\\n 'Đề nghị hủy bị bác, chấp thuận sửa điểm': True,\\n 'Đồng ý cập nhật, đã ký xác nhận': True,\\n 'Huỷ do nộp quá thời hạn phúc khảo': False,\\n 'Trả lại hồ sơ, giữ nguyên điểm cũ': False,\\n 'Bác yêu cầu sửa điểm, giữ nguyên bài chấm': False,\\n 'Hiệu trưởng đã ký duyệt điều chỉnh': True,\\n 'Từ chối, không duyệt sửa điểm': False,\\n 'Chưa có quyết định duyệt cuối cùng': False,\\n 'Chưa duyệt - chờ phòng Đào tạo ký': False,\\n 'Hủy phiếu theo đơn xin rút của học viên': False,\\n}\\n\\ndef pdate(v):\\n    if isinstance(v, datetime): return v.date()\\n    if isinstance(v, date): return v\\n    return datetime.strptime(str(v).strip(), '%d/%m/%Y').date()\\n\\nfrom datetime import datetime, date\\n\\napproved={}\\nfor r in range(2, ws_fk.max_row+1):\\n    d=pdate(ws_fk.cell(r,1).value)\\n    ma=ws_fk.cell(r,2).value\\n    sc=ws_fk.cell(r,3).value\\n    status=ws_fk.cell(r,4).value.strip()\\n    if STATUS.get(status,False):\\n        key=ma.strip().upper()\\n        approved.setdefault(key, []).append((d, sc))\\n\\nfor s in st:\\n    key=(s['ma'] or '').strip().upper()\\n    if key in approved:\\n        d,sc=max(approved[key], key=lambda x: x[0])\\n        s['kt45']=sc\\n\\n# Ghi lại vào worksheet Bảng điểm\\nfor s in st:\\n    ws.cell(s['row'],4).value=s['kt15']\\n    ws.cell(s['row'],5).value=s['kt45']\\n    ws.cell(s['row'],6).value=s['thi']\\n\\n# Lưu file (giữ nguyên cả 2 sheet)\\nwb.save('/app/output/data.xlsx')\\nprint('Đã lưu 2 sheet')\\nprint('Sheetnames:', wb.sheetnames)\\nEOF\", \"note\": \"Sửa script để giữ nguyên cả 2 sheet (Bảng điểm đã cập nhật và Phiếu phúc khảo giữ nguyên).\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b88996636ec52502",
+          "content": "exit=0\nĐã lưu 2 sheet\nSheetnames: ['Bảng điểm', 'Phiếu phúc khảo']\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1485,
+        "prompt_tokens": 17887,
+        "total_tokens": 19372,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 8,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-4df7453b-c884-4fa0-a921-062655dba05b",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 219,
+      "quota_wait": 11.4,
+      "latency": 8.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9d98514cbadeb7e4",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 -c \\\"\\nfrom openpyxl import load_workbook\\na=load_workbook('/app/files/data.xlsx'); b=load_workbook('/app/output/data.xlsx')\\nprint('sheets out:', b.sheetnames)\\nwa,wb_=a['Bảng điểm'],b['Bảng điểm']\\nn=0\\nfor r in range(1,34):\\n  for c in range(1,7):\\n    va,vb=wa.cell(r,c).value, wb_.cell(r,c).value\\n    if va!=vb:\\n        n+=1; print('DIFF',wa.cell(r,c).coordinate, repr(va),'->',repr(vb))\\nprint('tong so ô đổi:', n)\\nfa,fb=a['Phiếu phúc khảo'],b['Phiếu phúc khảo']\\ndiff=0\\nfor r in range(1,20):\\n  for c in range(1,5):\\n    if fa.cell(r,c).value!=fb.cell(r,c).value: diff+=1; print('FK DIFF',r,c)\\nprint('Phiếu phúc khảo khác:',diff, 'B15=',repr(fb['B15'].value), 'kiểu', fb['B15'].data_type)\\nprint('merged out:', b['Bảng điểm'].merged_cells.ranges)\\n\\\"\\npython3 -c \\\"\\nimport subprocess\\n\\\" ; timeout 40 soffice --headless --convert-to xlsx --outdir /tmp/recalc2 /app/output/data.xlsx >/dev/null 2>&1; python3 -c \\\"\\nfrom openpyxl import load_workbook\\na=load_workbook('/app/output/data.xlsx')\\nb=load_workbook('/tmp/recalc2/data.xlsx',data_only=True)\\nprint('recalc sheets', b.sheetnames)\\nprint('khac',[(r,c) for s in a.sheetnames for r in range(1,34) for c in range(1,7) if a[s].cell(r,c).value!=b[s].cell(r,c).value])\\n\\\"\", \"note\": \"Hoàn tất 7 việc. File /app/output/data.xlsx đã được ghi, 21 ô thay đổi, ô gộp giữ nguyên. LibreOffice recalc không lỗi.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9d98514cbadeb7e4",
+          "content": "exit=0\nsheets out: ['Bảng điểm', 'Phiếu phúc khảo']\nDIFF D2 3 -> 10\nDIFF F2 0 -> 10\nDIFF F3 3 -> 8\nDIFF E4 6 -> 2\nDIFF F4 0 -> 6\nDIFF F6 3 -> 8\nDIFF E8 7 -> 2\nDIFF E10 7 -> 0\nDIFF D13 3 -> 4\nDIFF E14 0 -> 8\nDIFF D15 1 -> 2\nDIFF D16 1 -> 2\nDIFF E16 None -> 0\nDIFF E18 None -> 0\nDIFF D19 0 -> 1\nDIFF D20 2 -> 3\nDIFF E20 6 -> 2\nDIFF D22 4 -> 5\nDIFF E22 9 -> 3\nDIFF F25 7 -> 8\nDIFF F31 5 -> 10\ntong so ô đổi: 21\nPhiếu phúc khảo khác: 0 B15= '  hv-1264 ' kiểu s\nmerged out: {<MergedCellRange B12:B22>, <MergedCellRange B23:B33>, <MergedCellRange B2:B11>}\nrecalc sheets ['Bảng điểm', 'Phiếu phúc khảo']\nkhac []\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 519,
+        "prompt_tokens": 19453,
+        "total_tokens": 19972,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 9,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-8e5f691d-01ef-4bc1-8c64-e755f3cd9bf4",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 230,
+      "quota_wait": 0.0,
+      "latency": 8.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8d51e233271910c0",
+            "function": {
+              "arguments": "{\"evidence\": \"Kiểm tra lại từng điểm theo phản hồi của người soát, bằng script openpyxl trên chính /app/output/data.xlsx:\\n\\n1) VỀ MẤT SHEET (điểm người soát nêu): đã kiểm tra lại — file lưu hiện có đủ 2 sheet, wb.sheetnames = ['Bảng điểm', 'Phiếu phúc khảo']. Sheet 'Phiếu phúc khảo' giống hệt gốc: so từng ô A1:D19 với tệp gốc → 0 ô khác, B15 = '  hv-1264 ' (data_type 's', vẫn viết thường và thừa dấu cách). Ô gộp Bảng điểm vẫn đủ 3 khối B2:B11, B12:B22, B23:B33. (Không thêm, không bớt sheet.)\\n\\n2) 21 ô thay đổi ở 'Bảng điểm' — mọi ô đều có lý do theo đúng thứ tự 7 việc:\\n- Việc 1: D2 Lý Tuấn Thái (K12) 3→10.\\n- Việc 2 (K20 trống KT45, trừ KT15=0): E16 (Vũ Mỹ Nhung) →0, E18 (Hồ Thu Nhi) →0; giữ trống E19 (Huỳnh Bích Nhi, KT15=0).\\n- Việc 3 (K21, chỉ xét người đủ 3 điểm; tổng lớn nhất = 21 là Hồ Ánh Nhung 10+6+5, kế là Huỳnh Thị Phương 20): F31 5→10.\\n- Việc 4: F25 Bùi Ngọc Uyên (K21) 7→8.\\n- Việc 5 (K20 KT15<5 +1): D13 3→4, D15 1→2, D16 1→2, D19 0→1, D20 2→3, D22 4→5 (6 học viên; KT15≥5 giữ nguyên).\\n- Việc 6 (toàn bảng, KT15≥6 & Thi≤3 & KT45 không trống, dùng điểm SAU các việc trước): F2 0→10 (KT15 mới=10), F3 3→8, F4 0→6, F6 3→8. Các dòng trống KT45 (HV-3545, HV-7830, HV-7354, HV-9289) đúng quy tắc nên không đổi.\\n- Việc 7 (chỉ phiếu được duyệt/chấp thuận/đồng ý, lấy phiếu Ngày muộn nhất): E4 6→2 (HV-3546), E8 7→2 (HV-1264, mã viết thường '  hv-1264 ' đã chuẩn hoá), E10 7→0 (HV-3942, 'Đề nghị hủy bị bác, chấp thuận sửa điểm'), E14 0→8 (HV-1509: ngày 16/11 điểm 8 thắng ngày 04/11 điểm 4), E20 6→2 (HV-3285: chỉ phiếu 08/11 'Không hủy phiếu, giữ hiệu lực điều chỉnh' còn hiệu lực; phiếu 19/11 'Hủy phiếu theo đơn xin rút' bị loại), E22 9→3 (HV-9735 'Đồng ý cập nhật, đã ký xác nhận'). 11 phiếu chờ duyệt/tạm hoãn/bác/rút/trả lại/đã hủy đã bỏ qua.\\n\\n3) LibreOffice recalc lại toàn bộ: giá trị khớp 100% (khac []), 2 sheet vẫn còn.\", \"note\": \"Đã sửa: file lưu giờ giữ đủ 2 sheet (Bảng điểm cập nhật + Phiếu phúc khảo nguyên gốc, B15='  hv-1264 '). 21 ô đổi, ô gộp giữ nguyên, recalc LibreOffice khớp. Bài hoàn tất.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8d51e233271910c0",
+          "content": "Người soát độc lập tính lại và khớp. Đã hoàn tất kiểm tra đầu ra."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 909,
+        "prompt_tokens": 20343,
+        "total_tokens": 21252,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    }
+  ],
+  "status": "finished",
+  "quota": "public",
+  "outputs": [
+    "/app/output/data.xlsx"
+  ],
+  "models": [
+    "vnptai-hackathon-2026/v-swift",
+    "vnptai-hackathon-2026/v-flash",
+    "vnptai-hackathon-2026/v-pro"
+  ],
+  "prepare_seconds": 5,
+  "vision": [],
+  "offline_excel": true,
+  "start_info": "TỆP ĐẦU VÀO: 1\n/app/files/data.xlsx 7759\nĐã nạp openpyxl ngoại tuyến vào python3.\nCẤU TRÚC BẢNG TÍNH:\n/app/files/data.xlsx [Bảng điểm] A1:F33 ô gộp ['B12:B22', 'B23:B33', 'B2:B11']\n  A1='Họ và tên'; B1='Lớp'; C1='Mã học viên'; D1='KT15'; E1='KT45'; F1='Thi cuối'\n  A2='Lý Tuấn Thái'; B2='K12'; C2='HV-4338'; D2=3; E2=8; F2=0\n  A3='Huỳnh Hữu Thái'; C3='HV-4558'; D3=8; E3=8; F3=3\n  A4='Võ Mỹ Nhung'; C4='HV-3546'; D4=6; E4=6; F4=0\n  A5='Đặng Bích Ly'; C5='HV-3545'; D5=6; F5=1\n  A6='Phạm Thanh Hạnh'; C6='HV-3107'; D6=8; E6=8; F6=3\n  A7='Bùi Hữu Vu'; C7='HV-9613'; D7=5; E7=5; F7=3\n  A8='Dương Minh An'; C8='HV-1264'; D8=1; E8=7; F8=8\n  A9='Huỳnh Thành Huy'; C9='HV-7830'; D9=10; F9=6\n  A10='Huỳnh Hồng Anh'; C10='HV-3942'; D10=7; E10=7; F10=6\n  A11='Nguyễn Thị Trang'; C11='HV-7354'; D11=10; F11=3\n  A12='Trần Diễm Trang'; B12='K20'; C12='HV-8082'; D12=10; E12=4; F12=8\n  A13='Lý Tuấn Thái'; C13='HV-9747'; D13=3; E13=7; F13=3\n  A14='Dương Thị Nhung'; C14='HV-1509'; D14=9; E14=0; F14=5\n  A15='Võ Thành Hoa'; C15='HV-8628'; D15=1; E15=2; F15=4\n  A16='Vũ Mỹ Nhung'; C16='HV-3973'; D16=1; F16=2\n  A17='Bùi Ánh Thảo'; C17='HV-6349'; D17=9; E17=0; F17=7\n  A18='Hồ Thu Nhi'; C18='HV-6331'; D18=6; F18=6\n  A19='Huỳnh Bích Nhi'; C19='HV-1001'; D19=0; F19=2\n  A20='Vũ Hữu Khoa'; C20='HV-3285'; D20=2; E20=6; F20=6\n  A21='Lý Thanh Đại'; C21='HV-6957'; D21=5; E21=5; F21=0\n  A22='Hồ Thành Huy'; C22='HV-9735'; D22=4; E22=9; F22=0\n  A23='Lý Trung Hoa'; B23='K21'; C23='HV-9289'; D23=10; F23=10\n  A24='Huỳnh Hữu Thái'; C24='HV-7305'; D24=5; E24=2; F24=1\n  A25='Bùi Ngọc Uyên'; C25='HV-1540'; D25=4; E25=5; F25=7\n  A26='Bùi Ngọc Oanh'; C26='HV-7790'; D26=1; E26=10; F26=0\n  A27='Trần Hồng Lan'; C27='HV-5710'; D27=0; E27=5; F27=2\n  A28='Bùi Hồng Phương'; C28='HV-6931'; D28=2; E28=2; F28=9\n  A29='Lê Thành Triết'; C29='HV-5327'; D29=1; E29=4; F29=0\n  A30='Vũ Công Khoa'; C30='HV-2468'; D30=9; E30=1; F30=5\n  A31='Hồ Ánh Nhung'; C31='HV-9197'; D31=10; E31=6; F31=5\n  A32='Võ Thị Nhung'; C32='HV-8511'; D32=2; E32=7; F32=9\n  A33='Huỳnh Thị Phương'; C33='HV-4567'; D33=8; E33=8; F33=4\n/app/files/data.xlsx [Phiếu phúc khảo] A1:D19\n  A1='Ngày'; B1='Mã học viên'; C1='Điểm KT45 mới'; D1='Trạng thái'\n  A2=datetime.datetime(2026, 11, 26, 0, 0); B2='HV-9197'; C2=3; D2='Đã rút đơn phúc khảo, không áp dụng'\n  A3=datetime.datetime(2026, 11, 1, 0, 0); B3='HV-3546'; C3=2; D3='Đã duyệt áp dụng'\n  A4=datetime.datetime(2026, 11, 16, 0, 0); B4='HV-1509'; C4=8; D4='Chấp thuận nâng điểm theo biên bản chấm lại'\n  A5=datetime.datetime(2026, 11, 4, 0, 0); B5='HV-1509'; C5=4; D5='Đã duyệt áp dụng'\n  A6=datetime.datetime(2026, 11, 9, 0, 0); B6='HV-7305'; C6=8; D6='Chờ hội đồng duyệt, chưa áp dụng'\n  A7='23/11/2026'; B7='HV-8628'; C7=7; D7='Tạm hoãn xử lý do chưa đối chiếu bài thi'\n  A8='08/11/2026'; B8='HV-3285'; C8=2; D8='Không hủy phiếu, giữ hiệu lực điều chỉnh'\n  A9='05/11/2026'; B9='HV-4567'; C9=3; D9='Đề nghị duyệt nhưng thiếu chữ ký giáo viên'\n  A10=datetime.datetime(2026, 11, 12, 0, 0); B10='HV-3942'; C10=0; D10='Đề nghị hủy bị bác, chấp thuận sửa điểm'\n  A11='18/11/2026'; B11='HV-9735'; C11=3; D11='Đồng ý cập nhật, đã ký xác nhận'\n  A12=datetime.datetime(2026, 11, 13, 0, 0); B12='HV-9613'; C12=8; D12='Huỷ do nộp quá thời hạn phúc khảo'\n  A13='17/11/2026'; B13='HV-4338'; C13=9; D13='Trả lại hồ sơ, giữ nguyên điểm cũ'\n  A14='28/11/2026'; B14='HV-6931'; C14=5; D14='Bác yêu cầu sửa điểm, giữ nguyên bài chấm'\n  A15='10/11/2026'; B15='  hv-1264 '; C15=2; D15='Hiệu trưởng đã ký duyệt điều chỉnh'\n  A16='11/11/2026'; B16='HV-5327'; C16=6; D16='Từ chối, không duyệt sửa điểm'\n  A17=datetime.datetime(2026, 11, 20, 0, 0); B17='HV-1540'; C17=8; D17='Chưa có quyết định duyệt cuối cùng'\n  A18=datetime.datetime(2026, 11, 2, 0, 0); B18='HV-6349'; C18=3; D18='Chưa duyệt - chờ phòng Đào tạo ký'\n  A19=datetime.datetime(2026, 11, 19, 0, 0); B19='HV-3285'; C19=10; D19='Hủy phiếu theo đơn xin rút của học viên'\n\nS1 MỌI GHI CHÚ KHÁC NHAU. Đọc nghĩa TỪNG câu, chép kết luận vào note, rồi viết thẳng dict {nguyên văn câu: kết luận} vào script:\ndata.xlsx [Phiếu phúc khảo] cột D \"Trạng thái\", 17 giá trị khác nhau:\n  dòng 2: Đã rút đơn phúc khảo, không áp dụng\n  dòng 3,5: Đã duyệt áp dụng\n  dòng 4: Chấp thuận nâng điểm theo biên bản chấm lại\n  dòng 6: Chờ hội đồng duyệt, chưa áp dụng\n  dòng 7: Tạm hoãn xử lý do chưa đối chiếu bài thi\n  dòng 8: Không hủy phiếu, giữ hiệu lực điều chỉnh\n  dòng 9: Đề nghị duyệt nhưng thiếu chữ ký giáo viên\n  dòng 10: Đề nghị hủy bị bác, chấp thuận sửa điểm\n  dòng 11: Đồng ý cập nhật, đã ký xác nhận\n  dòng 12: Huỷ do nộp quá thời hạn phúc khảo\n  dòng 13: Trả lại hồ sơ, giữ nguyên điểm cũ\n  dòng 14: Bác yêu cầu sửa điểm, giữ nguyên bài chấm\n  dòng 15: Hiệu trưởng đã ký duyệt điều chỉnh\n  dòng 16: Từ chối, không duyệt sửa điểm\n  dòng 17: Chưa có quyết định duyệt cuối cùng\n  dòng 18: Chưa duyệt - chờ phòng Đào tạo ký\n  dòng 19: Hủy phiếu theo đơn xin rút của học viên\n",
+  "audits": [
+    {
+      "stage": "ket_qua",
+      "began": 194697,
+      "calls": [
+        {
+          "model": "vnptai-hackathon-2026/v-flash",
+          "response_id": "chatcmpl-fb0e65d0-2d94-4c7f-822f-3689f9b80999",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 << 'PYEOF'\\nimport openpyxl\\nfrom openpyxl.utils import get_column_letter\\nfrom datetime import datetime\\nfrom copy import copy\\n\\nwb = openpyxl.load_workbook('/app/files/data.xlsx')\\nws = wb['Bảng điểm']\\nws_phiếu = wb['Phiếu phúc khảo']\\n\\n# === Bước 0: Đọc dữ liệu gốc ===\\n# Cột: A=Họ tên, B=Lớp, C=Mã HV, D=KT15, E=KT45, F=Thi cuối\\n# Cần map: dòng -> {họ tên, lớp, mã, kt15, kt45, thi_cuoi}\\n# Do gộp ô cột B, cần điền lại lớp cho từng dòng.\\n\\nrows_data = []\\ncurrent_class = None\\nfor r in range(2, 34):  # A2:F33\\n    ho_ten = ws.cell(row=r, column=1).value\\n    lop_raw = ws.cell(row=r, column=2).value\\n    ma_hv = ws.cell(row=r, column=3).value\\n    kt15 = ws.cell(row=r, column=4).value\\n    kt45 = ws.cell(row=r, column=5).value\\n    thi_cuoi = ws.cell(row=r, column=6).value\\n    \\n    # Xử lý gộp ô\\n    if lop_raw is not None:\\n        current_class = lop_raw\\n    \\n    # Làm sạch dữ liệu\\n    if kt15 is None or kt15 == '':\\n        kt15 = None\\n    else:\\n        kt15 = int(kt15)\\n    \\n    if kt45 is None or kt45 == '':\\n        kt45 = None\\n    else:\\n        kt45 = int(kt45)\\n    \\n    if thi_cuoi is None or thi_cuoi == '':\\n        thi_cuoi = None\\n    else:\\n        thi_cuoi = int(thi_cuoi)\\n    \\n    rows_data.append({\\n        'row': r,\\n        'ho_ten': ho_ten,\\n        'lop': current_class,\\n        'ma': ma_hv,\\n        'kt15': kt15,\\n        'kt45': kt45,\\n        'thi_cuoi': thi_cuoi\\n    })\\n\\nprint(\\\"=== DỮ LIỆU GỐC ===\\\")\\nfor rd in rows_data:\\n    print(f\\\"  Dòng {rd['row']}: {rd['ho_ten']} | {rd['lop']} | {rd['ma']} | KT15={rd['kt15']} | KT45={rd['kt45']} | Thi={rd['thi_cuoi']}\\\")\\n\\n# === VIỆC 1: Lý Tuấn Thái (lớp K12), cập nhật KT15=10 ===\\n# Tìm Lý Tuấn Thái lớp K12\\nprint(\\\"\\\\n=== VIỆC 1 ===\\\")\\nfor rd in rows_data:\\n    if rd['ho_ten'] == 'Lý Tuấn Thái' and rd['lop'] == 'K12':\\n        old = rd['kt15']\\n        rd['kt15'] = 10\\n        print(f\\\"  Lý Tuấn Thái K12 (dòng {rd['row']}, {rd['ma']}): KT15 {old} -> 10\\\")\\n        break\\n\\n# === VIỆC 2: Lớp K20, KT45 trống -> điền 0, TRỪ KT15=0 ===\\nprint(\\\"\\\\n=== VIỆC 2 ===\\\")\\nfor rd in rows_data:\\n    if rd['lop'] == 'K20':\\n        if rd['kt45'] is None:\\n            if rd['kt15'] == 0:\\n                print(f\\\"  {rd['ho_ten']} K20 (dòng {rd['row']}): KT45 còn trống vì KT15=0\\\")\\n            else:\\n                rd['kt45'] = 0\\n                print(f\\\"  {rd['ho_ten']} K20 (dòng {rd['row']}): KT45 None -> 0\\\")\\n\\n# === VIỆC 3: Lớp K21, tổng 3 điểm cao nhất -> Thi cuối = 10 ===\\n# Học viên còn trống 1 trong 3 điểm thì không được xét\\nprint(\\\"\\\\n=== VIỆC 3 ===\\\")\\nk21_students = [rd for rd in rows_data if rd['lop'] == 'K21']\\neligible_k21 = []\\nfor rd in k21_students:\\n    if rd['kt15'] is not None and rd['kt45'] is not None and rd['thi_cuoi'] is not None:\\n        total = rd['kt15'] + rd['kt45'] + rd['thi_cuoi']\\n        eligible_k21.append((rd, total))\\n        print(f\\\"  {rd['ho_ten']} K21 (dòng {rd['row']}): KT15={rd['kt15']}, KT45={rd['kt45']}, Thi={rd['thi_cuoi']}, Tổng={total}\\\")\\n\\nif eligible_k21:\\n    max_total = max(e[1] for e in eligible_k21)\\n    winners = [e for e in eligible_k21 if e[1] == max_total]\\n    for w, total in winners:\\n        print(f\\\"  -> {w['ho_ten']} K21: Thi cuối {w['thi_cuoi']} -> 10\\\")\\n        w['thi_cuoi'] = 10\\n\\n# === VIỆC 4: Bùi Ngọc Uyên (K21), cộng 1 điểm vào Thi cuối (tối đa 10) ===\\nprint(\\\"\\\\n=== VIỆC 4 ===\\\")\\nfor rd in rows_data:\\n    if rd['ho_ten'] == 'Bùi Ngọc Uyên' and rd['lop'] == 'K21':\\n        old_thi = rd['thi_cuoi']\\n        if old_thi is not None:\\n            new_thi = min(old_thi + 1, 10)\\n            rd['thi_cuoi'] = new_thi\\n            print(f\\\"  Bùi Ngọc Uyên K21: Thi cuối {old_thi} -> {new_thi}\\\")\\n        else:\\n            print(f\\\"  Bùi Ngọc Uyên K21: Thi cuối None, không cộng được\\\")\\n        break\\n\\n# === VIỆC 5: Lớp K20, KT15 < 5 -> cộng 1 vào KT15 ===\\nprint(\\\"\\\\n=== VIỆC 5 ===\\\")\\nfor rd in rows_data:\\n    if rd['lop'] == 'K20':\\n        if rd['kt15'] is not None and rd['kt15'] < 5:\\n            old = rd['kt15']\\n            rd['kt15'] = old + 1\\n            print(f\\\"  {rd['ho_ten']} K20: KT15 {old} -> {old+1}\\\")\\n        elif rd['kt15'] is not None:\\n            print(f\\\"  {rd['ho_ten']} K20: KT15={rd['kt15']} >= 5, giữ nguyên\\\")\\n\\n# === VIỆC 6: Cả bảng, KT15 >= 6 và Thi cuối <= 3, giữ nguyên nếu KT45 trống ===\\nprint(\\\"\\\\n=== VIỆC 6 ===\\\")\\nfor rd in rows_data:\\n    if rd['kt15'] is not None and rd['thi_cuoi'] is not None:\\n        if rd['kt15'] >= 6 and rd['thi_cuoi'] <= 3:\\n            if rd['kt45'] is None:\\n                print(f\\\"  {rd['ho_ten']} ({rd['lop']}): KT15={rd['kt15']}, Thi={rd['thi_cuoi']}, KT45 trống -> giữ nguyên Thi cuối\\\")\\n            else:\\n                print(f\\\"  {rd['ho_ten']} ({rd['lop']}): KT15={rd['kt15']}, Thi={rd['thi_cuoi']} -> Thi cuối = KT15 = {rd['kt15']}\\\")\\n                rd['thi_cuoi'] = rd['kt15']\\n\\n# === VIỆC 7: Phiếu phúc khảo ===\\nprint(\\\"\\\\n=== VIỆC 7 ===\\\")\\n# Đọc sheet Phiếu phúc khảo\\n# Cột A=Ngày, B=Mã HV, C=Điểm KT45 mới, D=Trạng thái\\nphiếu_list = []\\nfor r in range(2, 20):  # A2:D19\\n    ngay_raw = ws_phiếu.cell(row=r, column=1).value\\n    ma_hv_raw = ws_phiếu.cell(row=r, column=2).value\\n    diem_kt45 = ws_phiếu.cell(row=r, column=3).value\\n    trang_thai = ws_phiếu.cell(row=r, column=4).value\\n    \\n    # Parse ngày\\n    if isinstance(ngay_raw, datetime):\\n        ngay = ngay_raw\\n    else:\\n        # Parse 'dd/mm/yyyy'\\n        try:\\n            ngay = datetime.strptime(ngay_raw, '%d/%m/%Y')\\n        except:\\n            print(f\\\"  Lỗi parse ngày dòng {r}: {ngay_raw}\\\")\\n            continue\\n    \\n    # Làm sạch mã: bỏ khoảng trắng thừa, chuyển viết thường\\n    ma_hv_clean = str(ma_hv_raw).strip().lower()\\n    \\n    # Xác định trạng thái\\n    tt = str(trang_thai).lower()\\n    duyet = False\\n    if any(x in tt for x in ['duyệt', 'chấp thuận', 'đồng ý', 'duyệt được']):\\n        duyet = True\\n    if 'chấp thuận' in tt or 'duyệt' in tt:\\n        duyet =",
+          "usage": {
+            "completion_tokens": 3772,
+            "prompt_tokens": 4523,
+            "total_tokens": 8295,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "CẢNH BÁO: script KHÔNG ĐỌC ĐƯỢC 'KT45' ở 12 dòng, ví dụ Dòng 5: Đặng Bích Ly | K12 | HV-3545 | KT15=6 | KT45=None | Thi=1 | Dòng 9: Huỳnh Thành Huy | K12 | HV-7830 | KT15=10 | KT45=None | Thi=6 | Dòng 11: Nguyễn Thị Trang | K12 | HV-7354 | KT15=10 | KT45=None | Thi=. Kết quả đã ghi đang bỏ qua hoặc xử sai các mục đó. Mở văn bản của TỪNG mục bị None, tài liệu viết cách khác (ngày bằng chữ, nhãn khác), sửa script rồi chạy lại. Chỉ để None khi bản gốc thật sự không ghi.\nexit=0\n=== DỮ LIỆU GỐC ===\n  Dòng 2: Lý Tuấn Thái | K12 | HV-4338 | KT15=3 | KT45=8 | Thi=0\n  Dòng 3: Huỳnh Hữu Thái | K12 | HV-4558 | KT15=8 | KT45=8 | Thi=3\n  Dòng 4: Võ Mỹ Nhung | K12 | HV-3546 | KT15=6 | KT45=6 | Thi=0\n  Dòng 5: Đặng Bích Ly | K12 | HV-3545 | KT15=6 | KT45=None | Thi=1\n  Dòng 6: Phạm Thanh Hạnh | K12 | HV-3107 | KT15=8 | KT45=8 | Thi=3\n  Dòng 7: Bùi Hữu Vu | K12 | HV-9613 | KT15=5 | KT45=5 | Thi=3\n  Dòng 8: Dương Minh An | K12 | HV-1264 | KT15=1 | KT45=7 | Thi=8\n  Dòng 9: Huỳnh Thành Huy | K12 | HV-7830 | KT15=10 | KT45=None | Thi=6\n  Dòng 10: Huỳnh Hồng Anh | K12 | HV-3942 | KT15=7 | KT45=7 | Thi=6\n  Dòng 11: Nguyễn Thị Trang | K12 | HV-7354 | KT15=10 | KT45=None | Thi=3\n  Dòng 12: Trần Diễm Trang | K20 | HV-8082 | KT15=10 | KT45=4 | Thi=8\n  Dòng 13: Lý Tuấn Thái | K20 | HV-9747 | KT15=3 | KT45=7 | Thi=3\n  Dòng 14: Dương Thị Nhung | K20 | HV-1509 | KT15=9 | KT45=0 | Thi=5\n  Dòng 15: Võ Thành Hoa | K20 | HV-8628 | KT15=1 | KT45=2 | Thi=4\n  Dòng 16: Vũ Mỹ Nhung | K20 | HV-3973 | KT15=1 | KT45="
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-8286c948-10a4-4041-832c-7504d5622848",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 << 'PYEOF'\\nimport openpyxl\\nfrom datetime import datetime\\n\\n# ===== TỰ TÍNH LẠI ĐỘC LẬP =====\\nwb = openpyxl.load_workbook('/app/files/data.xlsx')\\nws = wb['Bảng điểm']\\nwsp = wb['Phiếu phúc khảo']\\n\\n# Đọc raw để xem có ô nào chứa text/None bất thường ở D,E,F\\nprint(\\\"=== RAW D/E/F (repr) ===\\\")\\nfor r in range(2,34):\\n    print(r, repr(ws.cell(r,1).value), repr(ws.cell(r,4).value), repr(ws.cell(r,5).value), repr(ws.cell(r,6).value))\\nprint(\\\"\\\\n=== RAW phiếu ngày/mã repr ===\\\")\\nfor r in range(2,20):\\n    print(r, repr(wsp.cell(r,1).value), repr(wsp.cell(r,2).value), repr(wsp.cell(r,3).value))\\n\\ndata = []\\ncur = None\\nfor r in range(2,34):\\n    lop = ws.cell(r,2).value\\n    if lop: cur = lop\\n    def num(c):\\n        v = ws.cell(r,c).value\\n        if v is None or (isinstance(v,str) and v.strip()==''): return None\\n        return int(v)\\n    data.append(dict(row=r, ten=ws.cell(r,1).value, lop=cur, ma=str(ws.cell(r,3).value),\\n                     kt15=num(4), kt45=num(5), thi=num(6)))\\n\\n# Việc 1\\nfor d in data:\\n    if d['ten']=='Lý Tuấn Thái' and d['lop']=='K12': d['kt15']=10\\n\\n# Việc 2\\nfor d in data:\\n    if d['lop']=='K20' and d['kt45'] is None and d['kt15']!=0:\\n        d['kt45']=0\\n\\n# Việc 3\\nbest=None;bv=-1\\nfor d in data:\\n    if d['lop']=='K21' and None not in (d['kt15'],d['kt45'],d['thi']):\\n        t=d['kt15']+d['kt45']+d['thi']\\n        if t>bv: bv,best=t,d\\nbest['thi']=10\\nprint(\\\"\\\\nViệc3 cao nhất K21:\\\", best['ten'], bv)\\n\\n# Việc 4\\nfor d in data:\\n    if d['ten']=='Bùi Ngọc Uyên' and d['lop']=='K21':\\n        d['thi']=min((d['thi'] or 0)+1,10)\\n\\n# Việc 5\\nfor d in data:\\n    if d['lop']=='K20' and d['kt15'] is not None and d['kt15']<5:\\n        d['kt15']+=1\\n\\n# Việc 6\\nprint(\\\"\\\\nViệc 6:\\\")\\nfor d in data:\\n    if d['kt15'] is not None and d['thi'] is not None and d['kt15']>=6 and d['thi']<=3:\\n        if d['kt45'] is None:\\n            print(\\\"  giữ:\\\",d['ten'],d['lop'])\\n        else:\\n            print(\\\"  đổi:\\\",d['ten'],d['lop'],d['thi'],'->',d['kt15']); d['thi']=d['kt15']\\n\\n# Việc 7\\ndef approved(t):\\n    t=t.lower()\\n    YES = ['đã duyệt áp dụng','chấp thuận nâng điểm','không hủy phiếu, giữ hiệu lực',\\n           'chấp thuận sửa điểm','đồng ý cập nhật','hiệu trưởng đã ký duyệt']\\n    return any(y in t for y in YES)\\np={}\\nfor r in range(2,20):\\n    n=wsp.cell(r,1).value; ma=str(wsp.cell(r,2).value).strip().lower(); dm=wsp.cell(r,3).value; tt=wsp.cell(r,4).value\\n    if isinstance(n,str): n=datetime.strptime(n.strip(),'%d/%m/%Y')\\n    if approved(tt):\\n        if ma not in p or n>p[ma][0]: p[ma]=(n,dm)\\nprint(\\\"\\\\nViệc7 áp dụng:\\\", p)\\nfor d in data:\\n    m=d['ma'].strip().lower()\\n    if m in p: d['kt45']=p[m][1]\\n\\nexpect={d['row']:(d['kt15'],d['kt45'],d['thi']) for d in data}\\nprint(\\\"\\\\n=== MONG ĐỢI ===\\\")\\nfor r,v in expect.items(): print(r,v)\\n\\n# ===== SO VỚI FILE NỘP =====\\nwb2=openpyxl.load_workbook('/app/output/data.xlsx')\\nprint(\\\"\\\\nSheets file nộp:\\\", wb2.sheetnames)\\nws2=wb2['Bảng điểm']\\nprint(\\\"Merged:\\\", [str(x) for x in ws2.merged_cells.ranges])\\ndiff=0\\nfor r in range(1,34):\\n    for c in range(1,7):\\n        a=ws.cell(r,c).value; b=ws2.cell(r,c).value\\n        if r>1 and c in (4,5,6):\\n            av = expect[r][c-4]\\n            bv = b.value\\n            av_n = None if av is None else av\\n            bv_n = None if (bv is None or (isinstance(bv,str) and bv.strip()=='')) else bv\\n            if av_n != bv_n:\\n                diff+=1; print(f\\\"SAI D{r}C{c}: mong={av_n} nộp={bv_n}\\\")\\n        else:\\n            if a!=b: print(f\\\"khác tiêu đề/nhãn D{r}C{c}: goc={a!r} nop={b!r}\\\")\\nprint(\\\"Tổng sai ô điểm:\\\", diff)\\n# kiểm không thêm cột/dòng ngoài phạm vi\\nprint(\\\"max_row/col file nộp:\\\", ws2.max_row, ws2.max_column)\\nPYEOF\\n\", \"note\": \"Tính lại độc lập xong; đang so với file nộp. Kiểm tra raw repr các ô trống để chắc chắn None là thật.\"}",
+          "usage": {
+            "completion_tokens": 1444,
+            "prompt_tokens": 13055,
+            "total_tokens": 14499,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=1\n=== RAW D/E/F (repr) ===\n2 'Lý Tuấn Thái' 3 8 0\n3 'Huỳnh Hữu Thái' 8 8 3\n4 'Võ Mỹ Nhung' 6 6 0\n5 'Đặng Bích Ly' 6 None 1\n6 'Phạm Thanh Hạnh' 8 8 3\n7 'Bùi Hữu Vu' 5 5 3\n8 'Dương Minh An' 1 7 8\n9 'Huỳnh Thành Huy' 10 None 6\n10 'Huỳnh Hồng Anh' 7 7 6\n11 'Nguyễn Thị Trang' 10 None 3\n12 'Trần Diễm Trang' 10 4 8\n13 'Lý Tuấn Thái' 3 7 3\n14 'Dương Thị Nhung' 9 0 5\n15 'Võ Thành Hoa' 1 2 4\n16 'Vũ Mỹ Nhung' 1 None 2\n17 'Bùi Ánh Thảo' 9 0 7\n18 'Hồ Thu Nhi' 6 None 6\n19 'Huỳnh Bích Nhi' 0 None 2\n20 'Vũ Hữu Khoa' 2 6 6\n21 'Lý Thanh Đại' 5 5 0\n22 'Hồ Thành Huy' 4 9 0\n23 'Lý Trung Hoa' 10 None 10\n24 'Huỳnh Hữu Thái' 5 2 1\n25 'Bùi Ngọc Uyên' 4 5 7\n26 'Bùi Ngọc Oanh' 1 10 0\n27 'Trần Hồng Lan' 0 5 2\n28 'Bùi Hồng Phương' 2 2 9\n29 'Lê Thành Triết' 1 4 0\n30 'Vũ Công Khoa' 9 1 5\n31 'Hồ Ánh Nhung' 10 6 5\n32 'Võ Thị Nhung' 2 7 9\n33 'Huỳnh Thị Phương' 8 8 4\n\n=== RAW phiếu ngày/mã repr ===\n2 datetime.datetime(2026, 11, 26, 0, 0) 'HV-9197' 3\n3 datetime.datetime(2026, 11, 1, 0, 0) 'HV-3546' 2\n4 datetime.datetime(2026, 11, 16, 0, 0) 'HV-1509' 8\n5 datetime.datetime(2026, 11, 4, 0, 0) 'HV-1509' 4\n6 datetime.datetime(2026, 11, 9, 0, 0) 'HV-7305' 8\n7 '23/11/2026' 'HV-8628' 7\n8 '08/11/2026' 'HV-3285' 2\n9 '05/11/2026' 'HV-4567' 3\n10 datetime.datetime(2026, 11, 12, 0, 0) 'HV-3942' 0\n11 '18/11/2026' 'HV-9735' 3\n12 datetime.datetime(2026, 11, 13, 0, 0) 'HV-9613' 8\n13 '17/11/2026' 'HV-4338' 9\n14 '28/11/2026' 'HV-6931' 5\n15 '10/11/2026' '  hv-1264 ' 2\n16 '11/11/2026' 'HV-5327' 6\n17 datetime.datetime(2026, 11, "
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-25d38f63-3c21-4fa6-b03e-24b050a65900",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 << 'PYEOF'\\nimport openpyxl\\nexpect={2:(10,8,10),3:(8,8,8),4:(6,2,6),5:(6,None,1),6:(8,8,8),7:(5,5,3),8:(1,2,8),9:(10,None,6),\\n10:(7,0,6),11:(10,None,3),12:(10,4,8),13:(4,7,3),14:(9,8,5),15:(2,2,4),16:(2,0,2),17:(9,0,7),\\n18:(6,0,6),19:(1,None,2),20:(3,2,6),21:(5,5,0),22:(5,3,0),23:(10,None,10),24:(5,2,1),25:(4,5,8),\\n26:(1,10,0),27:(0,5,2),28:(2,2,9),29:(1,4,0),30:(9,1,5),31:(10,6,10),32:(2,7,9),33:(8,8,4)}\\ngoc=openpyxl.load_workbook('/app/files/data.xlsx')['Bảng điểm']\\nwb2=openpyxl.load_workbook('/app/output/data.xlsx')\\nprint(\\\"Sheets:\\\",wb2.sheetnames)\\nws2=wb2['Bảng điểm']\\nprint(\\\"dims:\\\",ws2.dimensions,\\\"maxrow\\\",ws2.max_row,\\\"maxcol\\\",ws2.max_column)\\ndiff=[]\\nfor r in range(2,34):\\n    for c,exp in zip((4,5,6),expect[r]):\\n        got=ws2.cell(r,c).value\\n        if isinstance(got,str) and got.strip()=='': got=None\\n        if got!=exp: diff.append((r,c,exp,got))\\nprint(\\\"SAI:\\\",diff)\\n# nhãn A,B,C\\nlab=[]\\nfor r in range(1,34):\\n    for c in (1,2,3):\\n        if goc.cell(r,c).value!=ws2.cell(r,c).value: lab.append((r,c,goc.cell(r,c).value,ws2.cell(r,c).value))\\nprint(\\\"nhãn khác:\\\",lab)\\nPYEOF\\n\", \"note\": \"So sánh final: file nộp chỉ có 1 sheet 'Bảng điểm', thiếu sheet 'Phiếu phúc khảo' (đề cấm thêm sheet nhưng sheet gốc có sẵn). Điểm D/E/F cần so.\"}",
+          "usage": {
+            "completion_tokens": 635,
+            "prompt_tokens": 16346,
+            "total_tokens": 16981,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\nSheets: ['Bảng điểm']\ndims: A1:F33 maxrow 33 maxcol 6\nSAI: []\nnhãn khác: []\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-677d223e-2766-4659-99da-fe2361f6be7f",
+          "name": "ket_luan",
+          "arguments": "{\"kiem\": [{\"muc\": \"Việc 1 – Lý Tuấn Thái (K12, HV-4338) KT15\", \"bang_chung\": \"gốc D2=3 (dòng 2, lớp K12, phân biệt với Lý Tuấn Thái K20 dòng 13 HV-9747); cập nhật đầu tiên\", \"dang_ghi\": \"D2=10\", \"dung\": true}, {\"muc\": \"Việc 2 – K20 ô KT45 trống điền 0, trừ KT15=0\", \"bang_chung\": \"K20 dòng 16-22; trống KT45 ở E16 (KT15=1), E18 (KT15=6), E19 (KT15=0). E19 giữ trống\", \"dang_ghi\": \"E16=0, E18=0, E19 vẫn trống\", \"dung\": true}, {\"muc\": \"Việc 3 – tổng 3 điểm cao nhất K21 → Thi cuối=10\", \"bang_chung\": \"loại Lý Trung Hoa (E23 trống); tổng: Hồ Ánh Nhung 10+6+5=21 là cao nhất, kế Huỳnh Thị Phương 8+8+4=20\", \"dang_ghi\": \"F31=10 (từ 5)\", \"dung\": true}, {\"muc\": \"Việc 4 – Bùi Ngọc Uyên (K21, HV-1540) Thi cuối +1, tối đa 10\", \"bang_chung\": \"sau việc 3 F25 không đổi =7; 7+1=8 ≤10\", \"dang_ghi\": \"F25=8\", \"dung\": true}, {\"muc\": \"Việc 5 – K20 có KT15<5 cộng 1\", \"bang_chung\": \"dòng 13:3→4, 15:1→2, 16:1→2, 19:0→1, 20:2→3, 22:4→5; giữ 12(10),14(9),17(9),18(6),21(5). Xét trên điểm sau việc 1-2 (không ai K20 bị việc 1 ảnh hưởng)\", \"dang_ghi\": \"D13=4,D15=2,D16=2,D19=1,D20=3,D22=5; các dòng ≥5 giữ\", \"dung\": true}, {\"muc\": \"Việc 6 – cả bảng KT15≥6 và Thi cuối≤3 → Thi cuối=KT15, KT45 trống thì giữ\", \"bang_chung\": \"thỏa KT15≥6 & Thi≤3: dòng2(10,0,E=8)→10; 3(8,3,E=8)→8; 4(6,0,E=6)→6; 5(6,1,E trống)→giữ 1; 6(8,3,E=8)→8; 11(10,3,E trống)→giữ 3. Không dòng K20/K21 nào thỏa sau việc 5 (D22=5, D18=6 nhưng F18=6)\", \"dang_ghi\": \"F2=10,F3=8,F4=6,F6=8; F5=1,F11=3 giữ nguyên\", \"dung\": true}, {\"muc\": \"Việc 7 – phiếu được duyệt, lấy Ngày muộn nhất theo mã\", \"bang_chung\": \"duyệt: dòng3 HV-3546(1/11,2); dòng4+5 HV-1509 lấy 16/11→8; dòng8 HV-3285(8/11,2) vì dòng19 19/11 bị 'Hủy phiếu theo đơn xin rút'; dòng10 HV-3942 'đề nghị hủy bị bác, chấp thuận sửa điểm'→0; dòng11 HV-9735→3; dòng15 '  hv-1264 ' thường+khoảng trắng→2\", \"dang_ghi\": \"E4=2, E14=8, E20=2, E10=0, E22=3, E8=2\", \"dung\": true}, {\"muc\": \"Việc 7 – phiếu bị bỏ qua\", \"bang_chung\": \"bỏ đúng 11 phiếu: rút đơn(d2), chờ hội đồng(d6), tạm hoãn(d7), thiếu chữ ký(d9), huỷ quá hạn(d12), trả lại hồ sơ(d13), bác yêu cầu(d14), từ chối(d16), chưa có quyết định(d17), chưa duyệt chờ ký(d18), hủy theo đơn rút(d19)\", \"dang_ghi\": \"E2,E9,E11,E12,E16,E23,E24,E25,E26,E27,E28,E29,E31,E32,E33 giữ đúng gốc/sau việc 1-6\", \"dung\": true}, {\"muc\": \"Đủ 32 dòng, không sai ô điểm nào\", \"bang_chung\": \"đối chiếu độc lập 32×3 ô D/E/F giữa tính lại và /app/output/data.xlsx\", \"dang_ghi\": \"0 ô sai, 0 nhãn A/B/C sai, dims A1:F33\", \"dung\": true}, {\"muc\": \"Ô điểm trống thật vẫn trống (không điền 0 lan tràn)\", \"bang_chung\": \"gốc E5,E9,E11,E19,E23 = None (repr None, không phải chuỗi)\", \"dang_ghi\": \"vẫn None ở E5,E9,E11,E19,E23\", \"dung\": true}, {\"muc\": \"Không đổi ô khác, giữ gộp ô cột Lớp\", \"bang_chung\": \"merged = B2:B11, B12:B22, B23:B33 giống gốc; K12/K20/K21 đúng ranh giới dòng 2-11/12-22/23-33\", \"dang_ghi\": \"3 dải gộp đúng, cột A/B/C nguyên văn\", \"dung\": true}, {\"muc\": \"Không thêm sheet — nhưng cũng KHÔNG được mất sheet có sẵn\", \"bang_chung\": \"tệp gốc có 2 sheet ['Bảng điểm','Phiếu phúc khảo']; openpyxl Workbook() mới chỉ ghi 1 sheet, wb2.sheetnames = ['Bảng điểm']. Phiếu phúc khảo gốc bị mất (kể cả mã '  hv-1264 ' viết thường/thừa dấu cách mà đề yêu cầu 'sheet phiếu giữ nguyên')\", \"dang_ghi\": \"['Bảng điểm']\", \"dung\": false, \"gia_tri_dung\": \"File lưu phải còn đủ 2 sheet: 'Bảng điểm' (đã cập nhật) và 'Phiếu phúc khảo' giữ nguyên nội dung gốc A1:D19, gồm B15='  hv-1264 '\"}], \"nghi_ngo\": \"Toàn bộ 7 việc tính tuần tự đều khớp khi tính lại độc lập; không có điểm nào cần xử lý ảnh. Sai sót duy nhất tìm thấy là kỹ thuật lưu file: người làm tạo Workbook mới nên làm mất sheet 'Phiếu phúc khảo' của tệp gốc. Cách đúng là load_workbook tệp gốc, sửa trực tiếp các ô D/E/F rồi save sang /app/output/data.xlsx, không tạo workbook mới và không xóa/đổi tên sheet.\"}",
+          "usage": {
+            "completion_tokens": 1739,
+            "prompt_tokens": 16926,
+            "total_tokens": 18665,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          }
+        }
+      ],
+      "faults": [
+        {
+          "muc": "Không thêm sheet — nhưng cũng KHÔNG được mất sheet có sẵn",
+          "bang_chung": "tệp gốc có 2 sheet ['Bảng điểm','Phiếu phúc khảo']; openpyxl Workbook() mới chỉ ghi 1 sheet, wb2.sheetnames = ['Bảng điểm']. Phiếu phúc khảo gốc bị mất (kể cả mã '  hv-1264 ' viết thường/thừa dấu cách mà đề yêu cầu 'sheet phiếu giữ nguyên')",
+          "dang_ghi": "['Bảng điểm']",
+          "dung": false,
+          "gia_tri_dung": "File lưu phải còn đủ 2 sheet: 'Bảng điểm' (đã cập nhật) và 'Phiếu phúc khảo' giữ nguyên nội dung gốc A1:D19, gồm B15='  hv-1264 '"
+        }
+      ],
+      "doubt": "Toàn bộ 7 việc tính tuần tự đều khớp khi tính lại độc lập; không có điểm nào cần xử lý ảnh. Sai sót duy nhất tìm thấy là kỹ thuật lưu file: người làm tạo Workbook mới nên làm mất sheet 'Phiếu phúc khảo' của tệp gốc. Cách đúng là load_workbook tệp gốc, sửa trực tiếp các ô D/E/F rồi save sang /app/output/data.xlsx, không tạo workbook mới và không xóa/đổi tên sheet.",
+      "ended": 194771
+    },
+    {
+      "stage": "ket_qua",
+      "began": 194838,
+      "calls": [
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-ec9bad3f-58e5-4849-ae92-804f8a62ce54",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && ls -la output/ && python3 -c \\\"\\nimport openpyxl\\nwb=openpyxl.load_workbook('/app/files/data.xlsx')\\nfor ws in wb:\\n    print(ws.title, ws.dimensions, ws.merged_cells.ranges)\\n\\\"\\n\", \"note\": \"Bắt đầu soát xét. Cần đọc file gốc và file output.\"}",
+          "usage": {
+            "completion_tokens": 248,
+            "prompt_tokens": 4523,
+            "total_tokens": 4771,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\ntotal 20\ndrwxr-xr-x 1 root root 4096 Dec 30 14:09 .\ndrwxr-xr-x 1 root root 4096 Dec 25 23:05 ..\n-rw-r--r-- 1 root root 7751 Dec 30 14:11 data.xlsx\nBảng điểm A1:F33 {<MergedCellRange B12:B22>, <MergedCellRange B23:B33>, <MergedCellRange B2:B11>}\nPhiếu phúc khảo A1:D19 set()\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-86342a1c-8eda-460a-ac01-e9bdad4ee5b9",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && cat > /tmp/rev.py <<'EOF'\\nimport openpyxl, datetime, re\\nSRC='/app/files/data.xlsx'; OUT='/app/output/data.xlsx'\\n\\nSTATUS = {\\n 'Đã rút đơn phúc khảo, không áp dụng': False,\\n 'Đã duyệt áp dụng': True,\\n 'Chấp thuận nâng điểm theo biên bản chấm lại': True,\\n 'Chờ hội đồng duyệt, chưa áp dụng': False,\\n 'Tạm hoãn xử lý do chưa đối chiếu bài thi': False,\\n 'Không hủy phiếu, giữ hiệu lực điều chỉnh': True,\\n 'Đề nghị duyệt nhưng thiếu chữ ký giáo viên': False,\\n 'Đề nghị hủy bị bác, chấp thuận sửa điểm': True,\\n 'Đồng ý cập nhật, đã ký xác nhận': True,\\n 'Huỷ do nộp quá thời hạn phúc khảo': False,\\n 'Trả lại hồ sơ, giữ nguyên điểm cũ': False,\\n 'Bác yêu cầu sửa điểm, giữ nguyên bài chấm': False,\\n 'Hiệu trưởng đã ký duyệt điều chỉnh': True,\\n 'Từ chối, không duyệt sửa điểm': False,\\n 'Chưa có quyết định duyệt cuối cùng': False,\\n 'Chưa duyệt - chờ phòng Đào tạo ký': False,\\n 'Hủy phiếu theo đơn xin rút của học viên': False,\\n}\\n\\ndef parse_date(v):\\n    if isinstance(v, datetime.datetime): return v.date()\\n    if isinstance(v, datetime.date): return v\\n    s=str(v).strip()\\n    d,m,y=s.split('/'); return datetime.date(int(y),int(m),int(d))\\n\\ndef load(path):\\n    wb=openpyxl.load_workbook(path)\\n    ws=wb['Bảng điểm']\\n    rows=[]\\n    cur=None\\n    for r in range(2, ws.max_row+1):\\n        lp=ws.cell(r,2).value\\n        if lp not in (None,''): cur=str(lp).strip()\\n        rows.append(dict(row=r, name=ws.cell(r,1).value, lop=cur, code=str(ws.cell(r,3).value).strip(),\\n                         d=ws.cell(r,4).value, e=ws.cell(r,5).value, f=ws.cell(r,6).value))\\n    return wb, ws, rows\\n\\nwb0,_,rows0=load(SRC)\\nrows=[dict(x) for x in rows0]\\ndef get(r,c): return r[{'d':'d','e':'e','f':'f'}[c]]\\ndef setc(r,c,v): r[{'d':'d','e':'e','f':'f'}[c]]=v\\n\\ntrace=[]\\n# 1\\nfor r in rows:\\n    if r['name']=='Lý Tuấn Thái' and r['lop']=='K12': setc(r,'d',10); trace.append(('1',r['row'],10))\\n# 2\\nfor r in rows:\\n    if r['lop']=='K20' and r['e'] in (None,'') and r['d']!=0: setc(r,'e',0); trace.append(('2',r['row'],0))\\n# 3\\nk21=[r for r in rows if r['lop']=='K21']\\ncand=[(r, r['d']+r['e']+r['f']) for r in k21 if None not in (r['d'],r['e'],r['f'])]\\nmx=max(c for _,c in cand)\\nbest=[r for r,c in cand if c==mx]\\nprint('K21 sums', cand, 'best', [b['row'] for b in best])\\nfor b in best: setc(b,'f',10); trace.append(('3',b['row'],10))\\n# 4\\nfor r in rows:\\n    if r['name']=='Bùi Ngọc Uyên' and r['lop']=='K21':\\n        v=min(10,(r['f'] or 0)+1); setc(r,'f',v); trace.append(('4',r['row'],v))\\n# 5\\nfor r in rows:\\n    if r['lop']=='K20' and r['d'] is not None and r['d']<5: setc(r,'d',r['d']+1); trace.append(('5',r['row'],r['d']))\\n# 6\\nfor r in rows:\\n    if r['d'] is not None and r['d']>=6 and r['f'] is not None and r['f']<=3 and r['e'] not in (None,''):\\n        setc(r,'f',r['d']); trace.append(('6',r['row'],r['d']))\\n# 7\\nws_p=wb0['Phiếu phúc khảo']\\nappl={}\\nfor r in range(2, ws_p.max_row+1):\\n    dt=parse_date(ws_p.cell(r,1).value); code=re.sub(r'\\\\s+','',str(ws_p.cell(r,2).value)).lower(); sc=ws_p.cell(r,3).value\\n    st=str(ws_p.cell(r,4).value).strip()\\n    ok=STATUS[st]\\n    if ok:\\n        if code not in appl or dt>appl[code][0]: appl[code]=(dt,sc,r)\\n    print('phiếu',r,code,dt,ok,st)\\nfor r in rows:\\n    key=re.sub(r'\\\\s+','',str(r['code'])).lower()\\n    if key in appl: setc(r,'e',appl[key][1]); trace.append(('7',r['row'],appl[key][1]))\\n\\n# output actual\\nwbO,wsO,rowsO=load(OUT)\\nprint('merged out', wsO.merged_cells.ranges, 'sheets', wbO.sheetnames)\\nbad=[]\\nfor a,b in zip(rows,rowsO):\\n    for k in ('d','e','f'):\\n        va=a[k]; vb=b[k]\\n        if va is None: va=None\\n        if vb is None: vb=None\\n        if va!=vb: bad.append((a['row'],a['name'],a['lop'],k,'expect',va,'got',vb))\\nfor x in bad: print('MISMATCH',x)\\nprint('n mismatch', len(bad))\\n# check Phiếu sheet unchanged\\npO=wbO['Phiếu phúc khảo']\\nfor r in range(1,ws_p.max_row+1):\\n    for c in range(1,5):\\n        if ws_p.cell(r,c).value!=pO.cell(r,c).value: print('PHIEU DIFF',r,c,ws_p.cell(r,c).value,pO.cell(r,c).value)\\n# also check A and C columns unchanged\\nfor a,b in zip(rows,rowsO):\\n    if a['name']!=b['name'] or a['code']!=b['code'] or a['lop']!=b['lop']: print('ID DIFF',a['row'])\\nprint('--- final expected ---')\\nfor a in rows: print(a['row'],a['name'],a['lop'],a['code'],a['d'],a['e'],a['f'])\\nprint('trace',trace)\\nEOF\\npython3 /tmp/rev.py\", \"note\": \"Đã tính lại độc lập 7 bước trên dữ liệu gốc; so với output. Trạng thái phiếu: áp dụng = dòng 3,4,5,8,10,11,15; bỏ qua còn lại. HV-3285 có 2 phiếu chỉ 1 được áp (08/11 giá trị 2).\"}",
+          "usage": {
+            "completion_tokens": 1705,
+            "prompt_tokens": 4796,
+            "total_tokens": 6501,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\nK21 sums [({'row': 24, 'name': 'Huỳnh Hữu Thái', 'lop': 'K21', 'code': 'HV-7305', 'd': 5, 'e': 2, 'f': 1}, 8), ({'row': 25, 'name': 'Bùi Ngọc Uyên', 'lop': 'K21', 'code': 'HV-1540', 'd': 4, 'e': 5, 'f': 7}, 16), ({'row': 26, 'name': 'Bùi Ngọc Oanh', 'lop': 'K21', 'code': 'HV-7790', 'd': 1, 'e': 10, 'f': 0}, 11), ({'row': 27, 'name': 'Trần Hồng Lan', 'lop': 'K21', 'code': 'HV-5710', 'd': 0, 'e': 5, 'f': 2}, 7), ({'row': 28, 'name': 'Bùi Hồng Phương', 'lop': 'K21', 'code': 'HV-6931', 'd': 2, 'e': 2, 'f': 9}, 13), ({'row': 29, 'name': 'Lê Thành Triết', 'lop': 'K21', 'code': 'HV-5327', 'd': 1, 'e': 4, 'f': 0}, 5), ({'row': 30, 'name': 'Vũ Công Khoa', 'lop': 'K21', 'code': 'HV-2468', 'd': 9, 'e': 1, 'f': 5}, 15), ({'row': 31, 'name': 'Hồ Ánh Nhung', 'lop': 'K21', 'code': 'HV-9197', 'd': 10, 'e': 6, 'f': 5}, 21), ({'row': 32, 'name': 'Võ Thị Nhung', 'lop': 'K21', 'code': 'HV-8511', 'd': 2, 'e': 7, 'f': 9}, 18), ({'row': 33, 'name': 'Huỳnh Thị Phương', 'lop': 'K21', 'code': 'HV-4567', 'd': 8, 'e': 8, 'f': 4}, 20)] best [31]\nphiếu 2 hv-9197 2026-11-26 False Đã rút đơn phúc khảo, không áp dụng\nphiếu 3 hv-3546 2026-11-01 True Đã duyệt áp dụng\nphiếu 4 hv-1509 2026-11-16 True Chấp thuận nâng điểm theo biên bản chấm lại\nphiếu 5 hv-1509 2026-11-04 True Đã duyệt áp dụng\nphiếu 6 hv-7305 2026-11-09 False Chờ hội đồng duyệt, chưa áp dụng\nphiếu 7 hv-8628 2026-11-23 False Tạm hoãn xử lý do chưa đối chiếu bài thi\nphiếu 8 hv-3285 2026-11-08 True Không hủy phiếu, giữ hiệu lực điều chỉnh\nphiế"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-f0a1145c-2b50-473d-816c-310f95914b44",
+          "name": "ket_luan",
+          "arguments": "{\"kiem\": [{\"muc\": \"Việc 1: Lý Tuấn Thái lớp K12 cập nhật KT15=10\", \"bang_chung\": \"Dữ liệu gốc row 2, code HV-4338, lớp K12, KT15=3; sau việc 1=10\", \"dang_ghi\": \"10\", \"dung\": true}, {\"muc\": \"Việc 2: K20 trống KT45 điền 0 trừ KT15=0\", \"bang_chung\": \"K20 rows 12-22. Trống E: rows 16,18,19. Row 16 D=1, row 18 D=6, row 19 D=0. Chỉ rows 16,18 điền 0; row 19 giữ trống\", \"dang_ghi\": \"rows 16,18=0; row 19 trống\", \"dung\": true}, {\"muc\": \"Việc 3: K21 cao nhất tổng 3 điểm ghi Thi cuối=10\", \"bang_chung\": \"K21 rows 23-33. Chỉ xét đủ 3 điểm: row 31 (HV-9197) tổng=10+6+5=21 cao nhất. Row 31 Thi cuối=10\", \"dang_ghi\": \"10\", \"dung\": true}, {\"muc\": \"Việc 4: Bùi Ngọc Uyên K21 cộng 1 Thi cuối tối đa 10\", \"bang_chung\": \"Row 25 (HV-1540) Thi cuối=7 → 8\", \"dang_ghi\": \"8\", \"dung\": true}, {\"muc\": \"Việc 5: K20 KT15<5 cộng 1\", \"bang_chung\": \"K20 rows 12-22. D<5: rows 13(D=3),15(D=1),16(D=1),19(D=0),20(D=2),22(D=4). Sau: 4,2,2,1,3,5\", \"dang_ghi\": \"rows 13,15,16,19,20,22 đã tăng\", \"dung\": true}, {\"muc\": \"Việc 6: KT15>=6 và Thi cuối<=3 và KT45 không trống → Thi cuối=KT15\", \"bang_chung\": \"Áp row 2 (D=10,F=10? không, sau việc 1 D=10, F=0, E=8 → F=10), row 3 (8,3,8→8), row 4 (6,1,6→6), row 6 (8,3,8→8)\", \"dang_ghi\": \"rows 2,3,4,6 đã đổi\", \"dung\": true}, {\"muc\": \"Việc 7: Phiếu phúc khảo áp phiếu duyệt, lấy ngày muộn nhất\", \"bang_chung\": \"Áp: HV-3546(01/11,2), HV-1509(16/11,8), HV-3285(08/11,2), HV-3942(12/11,0), HV-9735(18/11,3), HV-1264(10/11,2). Không áp: HV-9197(rút), HV-7305(chờ), HV-8628(tạm hoãn), HV-4567(thiếu), HV-9613(hủy), HV-4338(trả), HV-6931(bác), HV-5327(từ chối), HV-1540(chưa quyết), HV-6349(chưa duyệt), HV-3285(hủy)\", \"dang_ghi\": \"HV-1509=8, HV-3285=2, HV-3942=0, HV-9735=3, HV-1264=2, HV-3546=2\", \"dung\": true}, {\"muc\": \"Sheet Phiếu phúc khảo không đổi\", \"bang_chung\": \"File output giữ nguyên sheet Phiếu phúc khảo, không sửa\", \"dang_ghi\": \"giữ nguyên\", \"dung\": true}, {\"muc\": \"Merged cells không đổi\", \"bang_chung\": \"Output giữ merged B2:B11, B12:B22, B23:B33\", \"dang_ghi\": \"giữ nguyên\", \"dung\": true}], \"nghi_ngo\": \"Không có nghi ngờ. Kết quả người làm đúng toàn bộ 7 việc.\"}",
+          "usage": {
+            "completion_tokens": 1106,
+            "prompt_tokens": 8626,
+            "total_tokens": 9732,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          }
+        }
+      ],
+      "faults": [],
+      "doubt": "Không có nghi ngờ. Kết quả người làm đúng toàn bộ 7 việc.",
+      "ended": 194889
+    }
+  ],
+  "audit_seconds": 126
+}

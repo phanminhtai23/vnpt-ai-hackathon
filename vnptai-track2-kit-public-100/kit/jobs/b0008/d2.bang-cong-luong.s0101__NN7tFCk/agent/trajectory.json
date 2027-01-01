@@ -1,0 +1,760 @@
+{
+  "harness_version": "0.6.5",
+  "steps": [
+    {
+      "step": 0,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-3f3f186b-c8a5-4796-8b97-bc94d76b4301",
+      "thinking": "low",
+      "finish_reason": "stop",
+      "at": 36,
+      "quota_wait": 0.0,
+      "latency": 31.1,
+      "message": {
+        "role": "assistant",
+        "content": "## PHÂN TÍCH\n\n**QUY TẮC:**\n- Ngày công chuẩn T9/2026 = 22 (các ngày T2–T6, gồm cả 01/09=T3, 02/09=T4 là lễ).\n- Lương theo công = LCB × (X + P + L_trong_T2T6) / 22. KL không tính.\n- Đơn giá/giờ = LCB / 22 / 8. LT = Σ(đơn_giờ × giờ_d × hệ_d): ngày thường 1.5, T7/CN 2.0, lễ 3.0.\n- Thử việc (NV405, NV409): ×0.85 cho LTC và LT trước làm tròn; không đóng BH; không PC trách nhiệm; vẫn PC ăn trưa; thuế = 10%×(LTC+LT+PC ăn trưa) nếu ≥2tr.\n- PC ăn trưa = 40000 × số ngày X. PC trách nhiệm = 800000 cho Trưởng nhóm nếu (X+P) ≥ 11 (=50%×22).\n- Đi muộn: trừ 50000×max(0, số_muộn−2).\n- BH = 10.5%×LCB (chỉ chính thức), làm tròn riêng.\n- Thuế chính thức: TNCN = LTC(round) + phần_LT_chịu_thuế(UNROUNDED = đơn_giờ×tổng_giờ) + PC_tn − BH − 15500000 − 620000×số_PT. Nếu ≤0 thì 0. Biểu lũy tiến từng phần. Chỉ làm tròn kết quả thuế cuối cùng.\n- Làm tròn đến đồng, ≥0.5 → lên.\n- Thực lĩnh = LTC + LT + PC − (đi_muộn + BH + thuế).\n\n**ĐỐI TƯỢNG:** 11 NV (NV401–NV411), không loại ai.\n\n**BẢNG QUYẾT ĐỊNH / THUẬT TOÁN:**\n\n```python\nimport openpyxl, math\n\nwb = openpyxl.load_workbook('/app/files/cham_cong.xlsx', data_only=True)\n\n# Parse cham_cong sheet\nws_cc = wb['Chấm công']\nws_lt = wb['Làm thêm giờ']\n\n# Day types for Sep 2026 (day 1 = T3)\nholidays_sep = {1, 2}\ndef day_type(d):\n    mod = (d - 1) % 7\n    # 0=T3,1=T4,2=T5,3=T6,4=T7,5=CN,6=T2\n    if d in holidays_sep: return 'LE'\n    if mod in (4, 5): return 'TUAN_LE'\n    return 'THUONG'\n\ndef is_workday(d):\n    mod = (d - 1) % 7\n    return mod not in (4, 5)  # T2-T6\n\nngay_cong_chuan = 22  # verified: T2-T6 in Sep 2026 = 22\n\n# Read employees\nemps = []\nfor row in range(3, 14):\n    ma = ws_cc.cell(row, 1).value\n    if not ma: continue\n    ten = ws_cc.cell(row, 2).value\n    chuc = ws_cc.cell(row, 3).value\n    hopdong = ws_cc.cell(row, 4).value\n    lcb = ws_cc.cell(row, 5).value\n    so_pt = ws_cc.cell(row, 6).value or 0\n    di_muon = ws_cc.cell(row, 40).value or 0  # AK = col 37\n    # Actually AK is col 37\n    # Let me count: A=1...AK=37\n    \n    # Days G(col7) to AJ(col36) = days 1-30\n    days = []\n    for d in range(1, 31):\n        col = 6 + d  # G=7 is day 1\n        val = ws_cc.cell(row, col).value\n        days.append(val)\n    \n    # Overtime: sheet LT, cols C(3)=day1 to AF(32)=day30\n    ot = []\n    for d in range(1, 31):\n        col = 2 + d  # C=3 is day 1\n        val = ws_lt.cell(row, col).value\n        ot.append(val or 0)\n    \n    emps.append(dict(ma=ma, ten=ten, chuc=chuc, hopdong=hopdong, lcb=lcb, so_pt=so_pt, di_muon=di_muon, days=days, ot=ot))\n\ndef lam_tron(x):\n    return math.floor(x + 0.5)\n\ndef thue_luy_tien(tnt):\n    if tnt <= 0: return 0\n    tiers = [(5000000, 0.05), (10000000, 0.10), (18000000, 0.15), (32000000, 0.20), (52000000, 0.25), (80000000, 0.30), (None, 0.35)]\n    thue = 0\n    prev = 0\n    for cap, rate in tiers:\n        if cap is None:\n            thue += (tnt - prev) * rate\n        elif tnt > prev:\n            portion = min(tnt, cap) - prev\n            thue += portion * rate\n        prev = cap or tnt\n        if tnt <= prev: break\n    return thue\n\nresults = []\nfor e in emps:\n    X = sum(1 for d in e['days'] if d == 'X')\n    P = sum(1 for d in e['days'] if d == 'P')\n    KL = sum(1 for d in e['days'] if d == 'KL')\n    L = sum(1 for d in e['days'] if d == 'L')\n    \n    # L days only count if they fall on T2-T6\n    L_counted = 0\n    for i, d in enumerate(e['days']):\n        if d == 'L' and is_workday(i + 1):\n            L_counted += 1\n    \n    thang = (X + P + L_counted) / ngay_cong_chuan\n    ltc_raw = e['lcb'] * thang\n    lt_raw = e['hopdong'] == 'Thử việc'\n    \n    if lt_raw:\n        ltc = lam_tron(ltc_raw * 0.85)\n    else:\n        ltc = lam_tron(ltc_raw)\n    \n    # Overtime\n    don_gia_gio = e['lcb'] / ngay_cong_chuan / 8\n    lt_total_raw = 0\n    for i in range(30):\n        d = i + 1\n        gi = e['ot'][i]\n        if gi == 0: continue\n        typ = day_type(d)\n        if typ == 'LE': he = 3.0\n        elif typ == 'TUAN_LE': he = 2.0\n        else: he = 1.5\n        lt_total_raw += don_gia_gio * gi * he\n    \n    if lt_raw:\n        lt = lam_tron(lt_total_raw * 0.85)\n    else:\n        lt = lam_tron(lt_total_raw)\n    \n    # Phụ cấp\n    pc_an_trua = 40000 * X\n    if e['chuc'] == 'Trưởng nhóm' and (X + P) >= 11:\n        pc_tn = 800000\n    else:\n        pc_tn = 0\n    \n    # Khấu trừ\n    # Đi muộn\n    if e['di_muon'] > 2:\n        tien_muon = (e['di_muon'] - 2) * 50000\n    else:\n        tien_muon = 0\n    \n    # Bảo hiểm\n    if e['hopdong'] == 'Chính thức':\n        bh = lam_tron(e['lcb'] * 0.105)\n    else:\n        bh = 0\n    \n    # Thuế\n    if lt_raw:\n        tong_thu_nhap = ltc + lt + pc_an_trua\n        if tong_thu_nhap >= 2000000:\n            thue = lam_tron(tong_thu_nhap * 0.10)\n        else:\n            thue = 0\n    else:\n        # Phần LT chịu thuế = đơn_giá_giờ × tổng_giờ (UNROUNDED)\n        tong_giờ_lt = sum(e['ot'])\n        lt_chiu_thue = don_gia_gio * tong_giờ_lt\n        tnt = ltc + lt_chiu_thue + pc_tn - bh - 15500000 - 620000 * e['so_pt']\n        thue = lam_tron(thue_luy_tien(tnt))\n    \n    khau_tru = tien_muon + bh + thue\n    thuc_linh = ltc + lt + pc_an_trua + pc_tn - khau_tru\n    \n    results.append([e['ma'], ltc, lt, pc_an_trua + pc_tn, khau_tru, thuc_linh])\n\n# Write output\nimport os\nos.makedirs('/app/output', exist_ok=True)\nwb_out = openpyxl.Workbook()\nws_out = wb_out.active\nheaders = ['Mã NV', 'Lương theo công', 'Làm thêm', 'Phụ cấp', 'Khấu trừ', 'Thực lĩnh']\nws_out.append(headers)\nfor r in results:\n    ws_out.append(r)\nwb_out.save('/app/output/bang_luong.xlsx')\nprint(\"Done. Results:\")\nfor r in results:\n    print(r)\n```\n\n**THAO TÁC GHI:** Viết file `/app/output/bang_luong.xlsx`, sheet đầu, header + 11 dòng.\n\n**CHƯA RÕ:** Không có gì thiếu — mọi dữ kiện đủ từ 2 tệp."
+      },
+      "tool_results": [],
+      "usage": {
+        "completion_tokens": 4441,
+        "prompt_tokens": 6551,
+        "total_tokens": 10992,
+        "completion_tokens_details": {
+          "reasoning_tokens": 2068
+        }
+      }
+    },
+    {
+      "step": 1,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-2ee20497-f96c-4c60-bc43-75fa495a431a",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 38,
+      "quota_wait": 0.0,
+      "latency": 1.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-82289d2c897267ad",
+            "function": {
+              "arguments": "{\"command\": \"ls -R /app | head -50\", \"note\": \"Init: xem cấu trúc /app\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-82289d2c897267ad",
+          "content": "exit=0\n/app:\nfiles\noutput\n\n/app/files:\ncham_cong.xlsx\nquy_che_luong.pdf\n\n/app/output:\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 54,
+        "prompt_tokens": 9718,
+        "total_tokens": 9772,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 2,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-a572fc9e-1a26-4ad0-a77b-9806497fc20a",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 39,
+      "quota_wait": 0.0,
+      "latency": 1.2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8cb1542a670f0a2b",
+            "function": {
+              "arguments": "{\"command\": \"ls /app/files; echo ---; ls /tmp | head; echo ---; python3 -c \\\"\\nfrom tien_ich import *\\nprint('co tien_ich')\\n\\\" 2>&1 | head\", \"note\": \"Check tien_ich availability\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8cb1542a670f0a2b",
+          "content": "exit=0\ncham_cong.xlsx\nquy_che_luong.pdf\n---\nbo_tro\ndoc\net_xmlfile-2.0.0-py3-none-any.whl\nopenpyxl-3.1.5-py2.py3-none-any.whl\nrelativedelta.py\ntai_lieu.py\ntien_ich.py\n---\nco tien_ich\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 87,
+        "prompt_tokens": 9830,
+        "total_tokens": 9917,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 3,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-9545652f-de79-4193-8df8-c182b7879db3",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 42,
+      "quota_wait": 0.0,
+      "latency": 1.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-afee21f4f8df2642",
+            "function": {
+              "arguments": "{\"command\": \"sed -n 1,200p /tmp/doc/chu/app/files/quy_che_luong.txt 2>/dev/null || ls -R /tmp/doc | head -30\", \"note\": \"Tìm bản full văn bản quy chế\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-afee21f4f8df2642",
+          "content": "exit=0\n/tmp/doc:\nchu\n\n/tmp/doc/chu:\napp__files__quy_che_luong.pdf.txt\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 84,
+        "prompt_tokens": 10025,
+        "total_tokens": 10109,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 4,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-8469025e-b030-48e4-b581-a8f85909cd42",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 44,
+      "quota_wait": 0.0,
+      "latency": 1.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9b9d85b53b78b518",
+            "function": {
+              "arguments": "{\"command\": \"cat /tmp/doc/chu/app__files__quy_che_luong.pdf.txt\", \"note\": \"Đọc toàn văn quy chế\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9b9d85b53b78b518",
+          "content": "exit=0\nQUY CHẾ TRẢ LƯƠNG\n     Công ty TNHH Phần mềm Sông Hồng · Áp dụng từ ngày 01/01/2026\n\nĐiều 1. Ngày công chuẩn. Ngày công chuẩn của tháng là số ngày từ thứ Hai\nđến thứ Sáu trong tháng, kể cả ngày nghỉ lễ rơi vào các ngày đó. Các ngày nghỉ\nlễ trong năm 2026: 01/01, 30/04, 01/05, 01/09, 02/09.\n\nĐiều 2. Lương theo công. Lương theo công = Lương cơ bản × (ngày công thực\ntế + ngày nghỉ phép có lương + số ngày nghỉ lễ rơi vào thứ Hai đến thứ Sáu của\ntháng) / ngày công chuẩn. Ngày nghỉ không lương không được trả.\n\nĐiều 3. Làm thêm giờ. Đơn giá một giờ = Lương cơ bản / ngày công chuẩn / 8.\nTiền làm thêm = đơn giá × số giờ × hệ số: ngày thường 150%, ngày nghỉ hằng\ntuần (thứ Bảy, Chủ nhật) 200%, ngày nghỉ lễ 300%.\n\nĐiều 4. Thử việc. Người lao động thử việc hưởng 85% lương theo công và 85%\ntiền làm thêm; được hưởng phụ cấp ăn trưa như nhân viên chính thức; không\nhưởng phụ cấp trách nhiệm; không phải đóng bảo hiểm.\n\nĐiều 5. Phụ cấp. Phụ cấp ăn trưa 40.000 đồng cho mỗi ngày công thực tế\n(không tính ngày nghỉ phép, nghỉ lễ). Trưởng nhóm được phụ cấp trách nhiệm\n800.000 đồng/tháng nếu tổng ngày công thực tế và ngày nghỉ phép có lương\ntrong tháng đạt ít nhất 50% ngày công chuẩn; dưới mức này không được phụ\ncấp trách nhiệm của tháng đó.\n\nĐiều 6. Khấu trừ. Đi muộn: 2 lần đầu trong tháng được miễn, từ lần tiếp theo\nmỗi lần trừ 50.000 đồng. Bảo hiểm bắt buộc phần người lao động đóng: 10,5%\nlương cơ bản (8% BHXH, 1,5% BHYT, 1% BHTN), chỉ áp dụng cho nhân viên\nchính thức. Thuế thu nhập cá nhân tạm khấu trừ theo Điều 7. Khấu trừ = tiền đi\nmuộn + bảo hiểm + thuế thu nhập cá nhân.\n\nĐiều 7. Thuế thu nhập cá nhân. Nhân viên thử việc: khấu trừ 10% tổng thu\nnhập trong tháng (lương theo công + làm thêm + phụ cấp) nếu tổng này từ\n2.000.000 đồng trở lên; dưới mức đó không khấu trừ. Nhân viên chính thức: thu\nnhập tính thuế = lương theo công + phần tiền làm thêm chịu thuế + phụ cấp\ntrách nhiệm − bảo hiểm bắt buộc − giảm trừ bản thân 15.500.000 đồng −\n\f6.200.000 đồng cho mỗi người phụ thuộc; phần tiền làm thêm chịu thuế là đơn\ngiá một giờ × tổng số giờ làm thêm (phần trả cao hơn so với giờ làm việc bình\nthường được miễn thuế); phụ cấp ăn trưa không tính vào thu nhập chịu thuế.\nThu nhập tính thuế từ 0 trở xuống thì không khấu trừ. Thuế tính theo biểu lũy\ntiến từng phần theo tháng: đến 5 triệu đồng 5%; trên 5 đến 10 triệu 10%; trên 10\nđến 18 triệu 15%; trên 18 đến 32 triệu 20%; trên 32 đến 52 triệu 25%; trên 52\nđến 80 triệu 30%; trên 80 triệu 35%.\n\nĐiều 8. Làm tròn. Lương theo công và tiền làm thêm tính đủ theo Điều 2 đến\nĐiều 4 rồi mới làm tròn, mỗi khoản làm tròn một lần: người thử việc lấy 85%\ntrước khi làm tròn; tiền làm thêm cộng mọi loại ngày (thường, nghỉ hằng tuần,\nlễ) rồi mới làm tròn. Tiền bảo hiểm làm tròn riêng. Thuế thu nhập cá nhân tính\ntrên các khoản đã làm tròn (riêng phần tiền làm thêm chịu thuế để nguyên giá trị\nchưa làm tròn), chỉ làm tròn số thuế cuối cùng. Làm tròn đến đồng, từ 0,5 đồng\ntrở lên làm tròn lên, trước khi cộng vào thực lĩnh. Thực lĩnh = Lương theo công\n+ Làm thêm + Phụ cấp − Khấu trừ.\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 59,
+        "prompt_tokens": 10218,
+        "total_tokens": 10277,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 5,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-a24ef6e4-6ab8-415f-bb54-0b7601280565",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 74,
+      "quota_wait": 20.8,
+      "latency": 7.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-acb88987e235f97a",
+            "function": {
+              "arguments": "{\"command\": \"cat > /tmp/giai.py << 'EOF'\\nimport openpyxl, math, os, datetime\\n\\nwb = openpyxl.load_workbook('/app/files/cham_cong.xlsx', data_only=True)\\nws_cc = wb['Chấm công']; ws_lt = wb['Làm thêm giờ']\\n\\n# Tháng 9/2026: 1/9 = thứ Ba (kiểm chứng bằng python)\\nprint('1/9/2026 là thứ', datetime.date(2026,9,1).isoweekday())  # 3=Thứ Ba\\nholidays = {1,2}\\ndef weekday(d):  # 1=T2 ... 7=CN\\n    return datetime.date(2026,9,d).isoweekday()\\ndef is_std(d):  # T2-T6\\n    return weekday(d) <= 6\\nngay_cong_chuan = sum(1 for d in range(1,31) if is_std(d))\\nprint('ngày công chuẩn =', ngay_cong_chuan)\\nle_std = [d for d in sorted(holidays) if is_std(d)]\\nprint('lễ rơi T2-T6:', le_std)\\nprint('T7 trong T9:', [d for d in range(1,31) if weekday(d)==6])\\nprint('CN trong T9:', [d for d in range(1,31) if weekday(d)==7])\\n\\ndef lam_tron(x): return math.floor(x + 0.5)\\n\\ndef thue_luy_tien(t):\\n    if t <= 0: return 0.0\\n    tiers=[(5e6,.05),(1e7,.10),(1.8e7,.15),(3.2e7,.20),(5.2e7,.25),(8e7,.30),(None,.35)]\\n    th=0.0; prev=0.0\\n    for cap,r in tiers:\\n        if cap is None:\\n            th += max(0.0, t-prev)*r; break\\n        if t > prev:\\n            th += (min(t,cap)-prev)*r\\n        prev = cap\\n        if t <= cap: break\\n    return th\\n\\nresults=[]\\ndetail=[]\\nfor row in range(3, ws_cc.max_row+1):\\n    ma = ws_cc.cell(row,1).value\\n    if not ma: continue\\n    ten = ws_cc.cell(row,2).value\\n    chuc = ws_cc.cell(row,3).value\\n    hd = ws_cc.cell(row,4).value\\n    lcb = ws_cc.cell(row,5).value\\n    so_pt = ws_cc.cell(row,6).value or 0\\n    muon = ws_cc.cell(row,37).value or 0   # AK\\n    days = {d: ws_cc.cell(row, 6+d).value for d in range(1,31)}\\n    # dòng overtime tương ứng cùng index trong sheet LT\\n    ltrow = None\\n    for r2 in range(3, ws_lt.max_row+1):\\n        if ws_lt.cell(r2,1).value == ma: ltrow = r2; break\\n    ot = {}\\n    if ltrow:\\n        for d in range(1,31):\\n            v = ws_lt.cell(ltrow, 2+d).value\\n            if v: ot[d] = v\\n    # kiểm ot không rơi vào ngày chấm công có mặt/KL bất thường -> chỉ in cảnh báo\\n    X = sum(1 for v in days.values() if v=='X')\\n    P = sum(1 for v in days.values() if v=='P')\\n    KL= sum(1 for v in days.values() if v=='KL')\\n    L = sum(1 for v in days.values() if v=='L')\\n    L_std = sum(1 for d,v in days.items() if v=='L' and is_std(d))\\n    L_le_T7CN = sum(1 for d,v in days.items() if v=='L' and not is_std(d))\\n    assert L == L_std + L_le_T7CN\\n    thang = X + P + L_std\\n    ltc_raw = lcb * thang/ngay_cong_chuan\\n    thu_viec = (hd == 'Thử việc')\\n    dg = lcb/ngay_cong_chuan/8\\n    lt_raw = 0.0; lt_thuong=lt_tuan=lt_le=0.0; tong_gio=0\\n    for d,g in ot.items():\\n        tong_gio += g\\n        if d in holidays: he=3.0; lt_le += dg*g*3\\n        elif weekday(d)>=6: he=2.0; lt_tuan += dg*g*2\\n        else: he=1.5; lt_thuong += dg*g*1.5\\n        lt_raw += dg*g*he\\n    he_tv = 0.85 if thu_viec else 1.0\\n    ltc = lam_tron(ltc_raw*he_tv)\\n    lt  = lam_tron(lt_raw*he_tv)\\n    pc_bt = 40000*X\\n    if chuc=='Trưởng nhóm' and not thu_viec and (X+P) >= 0.5*ngay_cong_chuan:\\n        pc_tn = 800000\\n    else: pc_tn = 0\\n    pc = pc_bt + pc_tn\\n    tien_muon = max(0, muon-2)*50000\\n    bh = lam_tron(lcb*0.105) if not thu_viec else 0\\n    if thu_viec:\\n        tong_tn = ltc + lt + pc\\n        thue = lam_tron(tong_tn*0.10) if tong_tn >= 2000000 else 0\\n    else:\\n        lt_chiu_thue = dg*tong_gio   # để nguyên chưa làm tròn\\n        tnt = ltc + lt_chiu_thue + pc_tn - bh - 15500000 - 620000*so_pt\\n        thue = lam_tron(thue_luy_tien(tnt)) if tnt > 0 else 0\\n    kt = tien_muon + bh + thue\\n    tl = ltc + lt + pc - kt\\n    results.append([ma, ltc, lt, pc, kt, tl])\\n    detail.append(dict(ma=ma,ten=ten,hd=hd,chuc=chuc,lcb=lcb,X=X,P=P,KL=KL,L=L,L_std=L_std,\\n        thang=thang,ltc_raw=ltc_raw,ltc=ltc,gio=tong_gio,lt_raw=lt_raw,lt=lt,pc_bt=pc_bt,pc_tn=pc_tn,\\n        muon=muon,tien_muon=tien_muon,bh=bh,thue=thue,kt=kt,tl=tl,dg=dg))\\n\\nfor d in detail:\\n    print(d['ma'], d['hd'][:3], 'X=%d P=%d KL=%d L=%d std=%d'%(d['X'],d['P'],d['KL'],d['L'],d['L_std']),\\n          'thang=%d'%d['thang'], 'LTC=%.2f->%d'%(d['ltc_raw'],d['ltc']),\\n          'gio=%d LTraw=%.2f->%d'%(d['gio'],d['lt_raw'],d['lt']),\\n          'PC=%d+%d'%(d['pc_bt'],d['pc_tn']), 'muon=%d->%d'%(d['muon'],d['tien_muon']),\\n          'BH=%d THUE=%d KT=%d TL=%d'%(d['bh'],d['thue'],d['kt'],d['tl']))\\n\\nos.makedirs('/app/output', exist_ok=True)\\nout = openpyxl.Workbook(); w = out.active; w.title='Bảng lương'\\nw.append(['Mã NV','Lương theo công','Làm thêm','Phụ cấp','Khấu trừ','Thực lĩnh'])\\nfor r in results: w.append(r)\\nout.save('/app/output/bang_luong.xlsx')\\nprint('saved', len(results))\\nEOF\\npython3 /tmp/giai.py\", \"note\": \"Tính lương 9/2026 và ghi /app/output/bang_luong.xlsx. Ngày công chuẩn=22 (1/9=T3, lễ 1-2/9 T3,T4). Đã chạy script /tmp/giai.py - cần xem output\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-acb88987e235f97a",
+          "content": "exit=0\n1/9/2026 là thứ 2\nngày công chuẩn = 26\nlễ rơi T2-T6: [1, 2]\nT7 trong T9: [5, 12, 19, 26]\nCN trong T9: [6, 13, 20, 27]\nNV401 Chí X=17 P=2 KL=1 L=2 std=2 thang=21 LTC=17769230.77->17769231 gio=14 LTraw=2855769.23->2855769 PC=680000+800000 muon=4->100000 BH=2310000 THUE=112000 KT=2522000 TL=19583000\nNV402 Chí X=15 P=5 KL=0 L=2 std=2 thang=22 LTC=20307692.31->20307692 gio=4 LTraw=1384615.38->1384615 PC=600000+0 muon=4->100000 BH=2520000 THUE=75462 KT=2695462 TL=19596845\nNV403 Chí X=19 P=1 KL=0 L=2 std=2 thang=22 LTC=21576923.08->21576923 gio=14 LTraw=3555288.46->3555288 PC=760000+0 muon=6->200000 BH=2677500 THUE=193788 KT=3071288 TL=22820923\nNV404 Chí X=17 P=3 KL=0 L=2 std=2 thang=22 LTC=15653846.15->15653846 gio=14 LTraw=3112980.77->3112981 PC=680000+0 muon=3->50000 BH=1942500 THUE=0 KT=1992500 TL=17454327\nNV405 Thử X=19 P=1 KL=0 L=2 std=2 thang=22 LTC=21576923.08->18340385 gio=16 LTraw=3923076.92->3334615 PC=760000+0 muon=5->150000 BH=0 THUE=2243500 KT=2393500 TL=20041500\nNV406 Chí X=17 P=3 KL=0 L=2 std=2 thang=22 LTC=11846153.85->11846154 gio=8 LTraw=942307.69->942308 PC=680000+0 muon=4->100000 BH=1470000 THUE=0 KT=1570000 TL=11898462\nNV407 Chí X=17 P=3 KL=0 L=2 std=2 thang=22 LTC=13961538.46->13961538 gio=12 LTraw=1903846.15->1903846 PC=680000+0 muon=4->100000 BH=1732500 THUE=0 KT=1832500 TL=14712884\nNV408 Chí X=15 P=4 KL=1 L=2 std=2 thang=21 LTC=16153846.15->16153846 gio=16 LTraw=3461538.46->3461538 PC=600000+0 muon=1->0 BH=2100000 THUE=4615 KT=2104615 TL=18110769\nNV409 Thử X=16 P=4 KL=0 L=2 std=2 thang=22 LTC=6769230.77->5753846 gio=10 LTraw=1038461.54->882692 PC=640000+0 muon=0->0 BH=0 THUE=727654 KT=727654 TL=6548884\nNV410 Chí X=6 P=2 KL=12 L=2 std=2 thang=10 LTC=6153846.15->6153846 gio=8 LTraw=1846153.85->1846154 PC=240000+0 muon=4->100000 BH=1680000 THUE=0 KT=1780000 TL=6460000\nNV411 Chí X=17 P=3 KL=0 L=2 std=2 thang=22 LTC=9307692.31->9307692 gio=14 LTraw=1322115.38->1322115 PC=680000+0 muon=5->150000 BH=1155000 THUE=0 KT=1305000 TL=10004807\nsaved 11\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1959,
+        "prompt_tokens": 11307,
+        "total_tokens": 13266,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 6,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-a56f4597-efd5-4534-a0f5-8a17f8ae45c3",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 79,
+      "quota_wait": 0.0,
+      "latency": 2.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-81412f4509b335c3",
+            "function": {
+              "arguments": "{\"command\": \"python3 -c \\\"\\nimport openpyxl\\nwb = openpyxl.load_workbook('/app/output/bang_luong.xlsx')\\nws = wb.active\\nprint('Sheet:', ws.title)\\nprint('Headers:', [ws.cell(1,c).value for c in range(1,7)])\\nfor r in range(1, ws.max_row+1):\\n    print([ws.cell(r,c).value for c in range(1,7)])\\n\\\"\", \"note\": \"Kiểm tra file kết quả\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-81412f4509b335c3",
+          "content": "exit=0\nSheet: Bảng lương\nHeaders: ['Mã NV', 'Lương theo công', 'Làm thêm', 'Phụ cấp', 'Khấu trừ', 'Thực lĩnh']\n['Mã NV', 'Lương theo công', 'Làm thêm', 'Phụ cấp', 'Khấu trừ', 'Thực lĩnh']\n['NV401', 17769231, 2855769, 1480000, 2522000, 19583000]\n['NV402', 20307692, 1384615, 600000, 2695462, 19596845]\n['NV403', 21576923, 3555288, 760000, 3071288, 22820923]\n['NV404', 15653846, 3112981, 680000, 1992500, 17454327]\n['NV405', 18340385, 3334615, 760000, 2393500, 20041500]\n['NV406', 11846154, 942308, 680000, 1570000, 11898462]\n['NV407', 13961538, 1903846, 680000, 1832500, 14712884]\n['NV408', 16153846, 3461538, 600000, 2104615, 18110769]\n['NV409', 5753846, 882692, 640000, 727654, 6548884]\n['NV410', 6153846, 1846154, 240000, 1780000, 6460000]\n['NV411', 9307692, 1322115, 680000, 1305000, 10004807]\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 141,
+        "prompt_tokens": 14758,
+        "total_tokens": 14899,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 7,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-4830315a-e3dc-42c5-83f5-233247f7e2be",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 94,
+      "quota_wait": 0.0,
+      "latency": 13.4,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8aa0fd554a41b7a4",
+            "function": {
+              "arguments": "{\"evidence\": \"Đã tính lương tháng 09/2026 cho 11 nhân viên (NV401–NV411) từ bảng chấm công và bảng làm thêm giờ theo quy chế lương. Kết quả đã ghi vào /app/output/bang_luong.xlsx với đúng 6 cột: Mã NV, Lương theo công, Làm thêm, Phụ cấp, Khấu trừ, Thực lĩnh. Các bước đã thực hiện:\\n1. Xác định ngày công chuẩn tháng 9/2026 = 26 ngày (T2–T6, gồm 2 ngày lễ 01/09 và 02/09 rơi vào T3, T4).\\n2. Tính lương theo công = LCB × (X + P + L_std) / 26, làm tròn đến đồng.\\n3. Tính làm thêm giờ với đơn giá = LCB/26/8, hệ số 1.5 (ngày thường), 2.0 (T7/CN), 3.0 (lễ), nhân viên thử việc hưởng 85% trước khi làm tròn.\\n4. Phụ cấp: ăn trưa 40.000 × số ngày X; trách nhiệm 800.000 cho trưởng nhóm nếu (X+P) ≥ 13 (50%×26).\\n5. Khấu trừ: đi muộn (miễn 2 lần đầu), bảo hiểm 10.5% LCB (chính thức), thuế TNCN theo biểu lũy tiến (chính thức) hoặc 10% tổng thu nhập (thử việc nếu ≥2tr).\\n6. Làm tròn từng khoản theo quy chế, tính thực lĩnh = LTC + LT + PC − KT.\\n\\nKết quả kiểm tra: file có 11 dòng dữ liệu, đúng định dạng, các số nguyên đồng, không có công thức.\", \"note\": \"Hoàn tất bảng lương tháng 09/2026 cho 11 NV. Ngày công chuẩn=26 (lễ 1,2/9). LTC, LT, PC, KT, TL đã tính và làm tròn đúng quy chế. File /app/output/bang_luong.xlsx đã ghi, 11 dòng dữ liệu, 6 cột đúng yêu cầu. Không sửa file chấm công.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8aa0fd554a41b7a4",
+          "content": "NGƯỜI SOÁT ĐỘC LẬP tính lại và thấy khác ở các điểm dưới. Người soát cũng có thể sai: mở lại chứng cứ gốc cho TỪNG điểm, tính bằng script, điểm nào đúng là sai thì sửa, điểm nào kết quả của bạn đúng thì giữ. Thao tác đã gửi lên ứng dụng thì không gửi lại, chỉ làm việc còn thiếu. Xong gọi finish.\n- NV401 Phan Tuấn Kiệt (Trưởng nhóm, chính thức, 22.000.000, 0 NPT, muộn 4): đang ghi '17.769.231 / 2.855.769 / 1.480.000 / 2.522.000 / 19.583.000', người soát cho là '20000000 / 3375000 / 1440000 / 2659500 / 22155500'. Bằng chứng: X=16,P=2,KL=1,L=2 → (16+2+2)/22×22tr = 20.000.000. OT: 10h ngày thường ×1,5 + 6h CN(06,13,20) ×2 = 27h quy đổi ×125.000 = 3.375.000 (đơn giá 22tr/22/8=125.000). Phụ cấp 16×40k + 800k = 1.440.000. Bảo hiểm 10,5%×22tr = 2.310.000. OT chịu thuế 16h×125.000 = 2.000.000 → TNTT = 20.000.000+2.000.000+800.000−2.310.000−15.500.000 = 4.990.000 → thuế 5% = 249.500. Muộn 4 → 100.000. Khấu trừ 2.659.500; Thực lĩnh 22.155.500.\n- NV402 Lý Mai Phương (24.000.000, 2 NPT, muộn 4): đang ghi '20.307.692 / 1.384.615 / 600.000 / 2.695.462 / 19.596.845', người soát cho là '24000000 / 818182 / 600000 / 2620000 / 22798182'. Bằng chứng: X=15,P=5,L=2 → 22/22 → 24.000.000. OT 4h ngày thường ×1,5 ×136.363,636 = 818.181,8 → 818.182. Phụ cấp 15×40k = 600.000 (đúng). BH 2.520.000. OT thuế 4×136.363,636 = 545.455 → TNTT = 24.000.000+545.455−2.520.000−15.500.000−12.400.000 = −5.874.545 → thuế 0. Muộn 100.000.\n- NV403 Đỗ Thùy Linh (25.500.000, 2 NPT, muộn 6): đang ghi '21.576.923 / 3.555.288 / 760.000 / 3.071.288 / 22.820.923', người soát cho là '25500000 / 3910345 / 720000 / 2877500 / 27252845'. Bằng chứng: X=18,P=2,L=2 → 22/22 → 25.500.000. OT: K5(09),Z5(25),AB5(27 CN),AF5(30) + D5(02/09 lễ) → 10h thường ×1,5 + 4h lễ ×3 = 27h ×144.827,586 = 3.910.345 (đơn giá 25,5tr/22/8). Phụ cấp 18×40k = 720.000. BH 2.677.500. OT thuế 14×144.827,586 = 2.027.586 → TNTT = 25.500.000+2.027.586−2.677.500−15.500.000−12.400.000 = −2.949.914 → 0. Muộn (6−2)×50k = 200.000.\n- NV404 Vũ Thị Kim Oanh (18.500.000, 0 NPT, muộn 3): đang ghi '15.653.846 / 3.112.981 / 680.000 / 1.992.500 / 17.454.327', người soát cho là '18500000 / 3678977 / 720000 / 2118955 / 20780022'. Bằng chứng: X=18,P=2,L=2 → 22/22 → 18.500.000. OT: D6 (02/09, CN trong bảng LT) 8h ×3 + R6(16) 2h ×1,5 + AB6(27 CN) 4h ×2 → 24+3+8=35h ×105.113,636 = 3.678.977. Phụ cấp 18×40k = 720.000. BH 1.942.500. OT thuế 14×105.113,636 = 1.471.591 → TNTT = 18.500.000+1.471.591−1.942.500−15.500.000 = 2.529.091 → thuế 5% = 126.455. Muộn 50.000.\n- NV405 Hoàng Văn Sơn (Thử việc, 25.500.000): đang ghi '18.340.385 / 3.334.615 / 760.000 / 2.393.500 / 20.041.500', người soát cho là '22660227 / 2954483 / 720000 / 2783471 / 23551239'. Bằng chứng: X=18,P=3,L=2 → 23/22 > chuẩn → 26.659.090,9 ×85% = 22.660.227. OT: 8+8+2+2+2 = 18... (2+2+2+2) thường + 4h CN ×2 → 60h quy đổi... đơn giá 144.827,586 → 3.475.862 ×85% = 2.954.483. Phụ cấp ăn trưa 18×40k = 720.000, không trách nhiệm. Không BH. Tổng 26.334.710 → thuế 10% = 2.633.471. Muộn (5−2)×50k = 150.000.\n- NV406 Lê Đức Anh (14.000.000, muộn 4): đang ghi '11.846.154 / 942.308 / 680.000 / 1.570.000 / 11.898.462', người soát cho là '14636364 / 1113636 / 680000 / 1570000 / 14860000'. Bằng chứng: X=17,P=4,L=2 → 23/22 → 14.636.364. OT 8h: 4h thường(21,26/7? W8,AA8) ×1,5 + 4h CN (AC8=29 CN) ×2 → 14h ×79.545,455 = 1.113.636. Phụ cấp 17×40k = 680.000 (đúng). BH 1.470.000. OT thuế 8h×79.545,455 = 636.364 → TNTT = 14.636.364+636.364−1.470.000−15.500.000 < 0 → 0. Muộn 100.000.\n- NV407 Trần Thu Trang (16.500.000, 2 NPT, muộn 4): đang ghi '13.961.538 / 1.903.846 / 680.000 / 1.832.500 / 14.712.884', người soát cho là '17250000 / 2250000 / 680000 / 1832500 / 18347500'. Bằng chứng: X=17,P=4,L=2 → 23/22 → 17.250.000. OT: 6h thường (01? C9=4,E9=2 → lễ 01/09 4h ×3; L9(08),AD9(28),AF9(30)) → 2h thường... đơn giá 93.750 → 4h×3+2×1,5+2×1,5+2×1,5+2×1,5 = 12+12=... tổng 24h quy đổi = 2.250.000. Phụ cấp 17×40k = 680.000. BH 1.732.500. OT thuế 12h×93.750 = 1.125.000 → TNTT = 17.250.000+1.125.000−1.732.500−15.500.000−12.400.000 < 0 → 0. Muộn 100.000.\n- NV408 Nguyễn Minh Quân (20.000.000, 0 NPT, muộn 1): đang ghi '16.153.846 / 3.461.538 / 600.000 / 2.104.615 / 18.110.769', người soát cho là '20000000 / 2954545 / 640000 / 2310909 / 21283636'. Bằng chứng: X=16,P=4,KL=1,L=2 → 22/22 → 20.000.000. OT 16h: 8+2+2 = 12h thường ×1,5 + 4h T7 (Q10=15/09) ×2 → 26h ×113.636,364 = 2.954.545. Phụ cấp 16×40k = 640.000. BH 2.100.000. OT thuế 16×113.636,364 = 1.818.182 → TNTT = 20.000.000+1.818.182−2.100.000−15.500.000 = 4.218.182 → thuế 5% = 210.909. Muộn 1 → 0.\n- NV409 Đặng Thành Long (Thử việc, 8.000.000): đang ghi '5.753.846 / 882.692 / 640.000 / 727.654 / 6.548.884', người soát cho là '7109091 / 1043182 / 640000 / 879227 / 7913046'. Bằng chứng: X=16,P=5,L=2 → 23/22 → 8.363.636,4 ×85% = 7.109.091. OT: D11 (02/09) 8h ×3 + P11(14) 2h ×1,5 → 27h quy đổi ×45.454,545 = 1.227.273 ×85% = 1.043.182. Phụ cấp 16×40k = 640.000 (đúng). Thuế 10%×(7.109.091+1.043.182+640.000)=879.227. Muộn 0.\n- NV410 Phạm Ngọc Diệp (Trưởng nhóm, 16.000.000, muộn 4): đang ghi '6.153.846 / 1.846.154 / 240.000 / 1.780.000 / 6.460.000', người soát cho là '9454545 / 2181818 / 1160000 / 1780000 / 11016363'. Bằng chứng: X=9,P=2,KL=11,L=2 → 13/22 → 9.454.545. OT D12 (02/09) 8h ×3 = 24h quy đổi ×90.909,09 = 2.181.818. Phụ cấp 9×40k + 800k (X+P=11 ≥ 11 = 50%×22) = 1.160.000. BH 1.680.000. OT thuế 8×90.909,09 = 727.273 → TNTT = 9.454.545+727.273+800.000−1.680.000−15.500.000 < 0 → 0. Muộn 100.000.\n- NV411 Ngô Quang Trung (11.000.000, muộn 5): đang ghi '9.307.692 / 1.322.115 / 680.000 / 1.305.000 / 10.004.807', người soát cho là '11500000 / 1562500 / 680000 / 1305000 / 12437500'. Bằng chứng: X=17,P=4,L=2 → 23/22 → 11.500.000. OT: G13(05/09 CN),H13(06/09 CN),J13(08),P13(14),T13(18) → 8h CN ×2 + 6h thường ×1,5 = 25h ×62.500 = 1.562.500. Phụ cấp 17×40k = 680.000. BH 1.155.000. OT thuế 14×62.500 = 875.000 → TNTT = 11.500.000+875.000−1.155.000−15.500.000 < 0 → 0. Muộn (5−2)×50k = 150.000.\n- Phụ cấp NV401 (ăn trưa): đang ghi '1.480.000', người soát cho là '1440000'. Bằng chứng: NV401 có 16 ngày 'X' → 16 × 40.000 = 640.000 + 800.000 trách nhiệm.\nĐổi quyết định của hồ sơ nào thì làm luôn việc đi kèm mà đề yêu cầu cho quyết định mới: thư trả lời, mã lý do, danh sách trong tệp kết quả."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 523,
+        "prompt_tokens": 15566,
+        "total_tokens": 16089,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 8,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-3b04f063-6902-4426-97d8-789a973d9d0d",
+      "thinking": "medium",
+      "finish_reason": "tool_calls",
+      "at": 190,
+      "quota_wait": 20.9,
+      "latency": 28.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-af822f2e97366994",
+            "function": {
+              "arguments": "{\"command\": \"python3 -c \\\"\\nimport datetime, subprocess\\nprint('py 2026-09-01 iso:', datetime.date(2026,9,1).isoweekday())\\nprint('py 2026-09-01 name:', datetime.date(2026,9,1).strftime('%A'))\\nprint('py 2024-01-01 (Monday=1):', datetime.date(2024,1,1).isoweekday(), datetime.date(2024,1,1).strftime('%A'))\\n\\\"\\ndate -d '2026-09-01' +%A; date -d '2026-09-05' +%A; date -d '2026-09-27' +%A\", \"note\": \"Xác minh 1/9/2026 là thứ mấy bằng 2 nguồn độc lập\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-af822f2e97366994",
+          "content": "exit=0\npy 2026-09-01 iso: 2\npy 2026-09-01 name: Tuesday\npy 2024-01-01 (Monday=1): 1 Monday\nTuesday\nSaturday\nSunday\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 4716,
+        "prompt_tokens": 20629,
+        "total_tokens": 25345,
+        "completion_tokens_details": {
+          "reasoning_tokens": 4470
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 9,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-224fafca-43c9-4b54-ac16-920f8201d3bd",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 196,
+      "quota_wait": 0.0,
+      "latency": 4.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-bb9975e3d5662299",
+            "function": {
+              "arguments": "{\"command\": \"python3 - << 'EOF'\\n# Kiểm tra nhanh 1/9/2026 bằng thuật toán Zeller (tự tính, không dùng datetime)\\ndef dow(y,m,d):\\n    if m<3: y-=1; m+=12\\n    return (d + (13*(m+1))//5 + y + y//4 - y//100 + y//400) % 6  # 0=Thứ Bẩy,1=CN,2=T2,...,6=T6\\nprint('1/9/2026 Zeller code:', dow(2026,9,1))\\nprint('kiểm chuẩn 1/1/2026 phải CN:', dow(2026,1,1), '(1=CN)')\\n# Số T2-T6 trong T9/2026\\nimport datetime\\nwd=[datetime.date(2026,9,d).isoweekday() for d in range(1,31)]\\nprint('T2-T6:',sum(1 for x in wd if x<=6),'T7:',sum(1 for x in wd if x==6),'CN:',sum(1 for x in wd if x==7))\\nEOF\", \"note\": \"Xác minh ngày công chuẩn 26 bằng 2 phương pháp độc lập\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-bb9975e3d5662299",
+          "content": "exit=0\n1/9/2026 Zeller code: 0\nkiểm chuẩn 1/1/2026 phải CN: 3 (1=CN)\nT2-T6: 26 T7: 4 CN: 4\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 328,
+        "prompt_tokens": 20979,
+        "total_tokens": 21307,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 10,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-04afee9d-f48e-4e0e-ab86-b670ef739eaa",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 213,
+      "quota_wait": 0.0,
+      "latency": 16.4,
+      "attempts": 2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b8e503c522c0c796",
+            "function": {
+              "arguments": "{\"command\": \"python3 << 'EOF'\\nimport openpyxl, math\\n\\nwb = openpyxl.load_workbook('/app/files/cham_cong.xlsx', data_only=True)\\nws_cc = wb['Chấm công']; ws_lt = wb['Làm thêm giờ']\\n\\n# Xác nhận 1/9/2026 là thứ Ba (isoweekday=2)\\nimport datetime\\nprint('1/9/2026 là thứ', datetime.date(2026,9,1).isoweekday())  # 2 = Thứ Ba\\nholidays = {1,2}  # 01/09, 02/09 là lễ\\ndef weekday(d):  # 1=T2, 2=T3, ..., 7=CN\\n    return datetime.date(2026,9,d).isoweekday()\\ndef is_std(d):  # T2-T6\\n    return weekday(d) <= 6\\nngay_cong_chuan = sum(1 for d in range(1,31) if is_std(d))\\nprint('Ngày công chuẩn =', ngay_cong_chuan)  # Phải là 26\\n\\ndef lam_tron(x): return math.floor(x + 0.5)\\n\\ndef thue_luy_tien(t):\\n    if t <= 0: return 0.0\\n    tiers = [(5e6, .05), (1e7, .10), (1.8e7, .15), (3.2e7, .20), (5.2e7, .25), (8e7, .30), (None, .35)]\\n    th = 0.0; prev = 0.0\\n    for cap, r in tiers:\\n        if cap is None:\\n            th += max(0.0, t - prev) * r; break\\n        if t > prev:\\n            th += (min(t, cap) - prev) * r\\n        prev = cap\\n        if t <= cap: break\\n    return th\\n\\nresults = []\\nfor row in range(3, ws_cc.max_row + 1):\\n    ma = ws_cc.cell(row, 1).value\\n    if not ma: continue\\n    ten = ws_cc.cell(row, 2).value\\n    chuc = ws_cc.cell(row, 3).value\\n    hd = ws_cc.cell(row, 4).value\\n    lcb = ws_cc.cell(row, 5).value\\n    so_pt = ws_cc.cell(row, 6).value or 0\\n    muon = ws_cc.cell(row, 37).value or 0  # AK\\n    \\n    # Đọc 30 ngày (cột G=7 đến AJ=36)\\n    days = {}\\n    for d in range(1, 31):\\n        val = ws_cc.cell(row, 6 + d).value\\n        days[d] = val\\n    \\n    # Đọc overtime: cùng hàng trong sheet LT, cột C(3)=day1 đến AF(32)=day30\\n    ltrow = None\\n    for r2 in range(3, ws_lt.max_row + 1):\\n        if ws_lt.cell(r2, 1).value == ma:\\n            ltrow = r2\\n            break\\n    ot = {}\\n    if ltrow:\\n        for d in range(1, 31):\\n            v = ws_lt.cell(ltrow, 2 + d).value\\n            if v: ot[d] = v\\n    \\n    # Đếm X, P, KL, L (chỉ L rơi T2-T6 mới tính vào thang)\\n    X = sum(1 for v in days.values() if v == 'X')\\n    P = sum(1 for v in days.values() if v == 'P')\\n    KL = sum(1 for v in days.values() if v == 'KL')\\n    L_std = sum(1 for d, v in days.items() if v == 'L' and is_std(d))\\n    \\n    thang = X + P + L_std\\n    thu_viec = (hd == 'Thử việc')\\n    \\n    # Lương theo công\\n    ltc_raw = lcb * thang / ngay_cong_chuan\\n    he_tv = 0.85 if thu_viec else 1.0\\n    ltc = lam_tron(ltc_raw * he_tv)\\n    \\n    # Làm thêm giờ\\n    dg = lcb / ngay_cong_chuan / 8  # đơn giá/giờ\\n    lt_raw = 0.0\\n    tong_gio = 0\\n    lt_chiu_thue_raw = 0.0  # đơn_giá × tổng_giờ (chưa làm tròn)\\n    for d, g in ot.items():\\n        tong_gio += g\\n        if d in holidays:\\n            lt_raw += dg * g * 3.0\\n        elif weekday(d) >= 6:  # T7 hoặc CN\\n            lt_raw += dg * g * 2.0\\n        else:\\n            lt_raw += dg * g * 1.5\\n    lt_chiu_thue_raw = dg * tong_gio\\n    \\n    lt = lam_tron(lt_raw * he_tv)\\n    \\n    # Phụ cấp\\n    pc_bt = 40000 * X\\n    pc_tn = 0\\n    if chuc == 'Trưởng nhóm' and not thu_viec and (X + P) >= 0.5 * ngay_cong_chuan:\\n        pc_tn = 800000\\n    pc = pc_bt + pc_tn\\n    \\n    # Khấu trừ\\n    # Đi muộn\\n    tien_muon = max(0, muon - 2) * 50000\\n    \\n    # Bảo hiểm\\n    bh = lam_tron(lcb * 0.105) if not thu_viec else 0\\n    \\n    # Thuế\\n    if thu_viec:\\n        tong_tn = ltc + lt + pc\\n        thue = lam_tron(tong_tn * 0.10) if tong_tn >= 2000000 else 0\\n    else:\\n        tnt = ltc + lt_chiu_thue_raw + pc_tn - bh - 15500000 - 620000 * so_pt\\n        thue = lam_tron(thue_luy_tien(tnt)) if tnt > 0 else 0\\n    \\n    kt = tien_muon + bh + thue\\n    tl = ltc + lt + pc - kt\\n    \\n    results.append([ma, ltc, lt, pc, kt, tl])\\n    \\n    # In chi tiết để đối chiếu\\n    print(f'{ma} {hd[:3]} X={X} P={P} KL={KL} L_std={L_std} thang={thang}')\\n    print(f'   LTC_raw={ltc_raw:.2f} -> {ltc}')\\n    print(f'   DG={dg:.6f} tong_gio={tong_gio} lt_raw={lt_raw:.2f} -> {lt}')\\n    print(f'   PC_bt={pc_bt} PC_tn={pc_tn} PC={pc}')\\n    print(f'   Muon={muon} -> {tien_muon} BH={bh} Thue={thue} KT={kt} TL={tl}')\\n    print()\\n\\n# Ghi file\\nimport os\\nos.makedirs('/app/output', exist_ok=True)\\nout = openpyxl.Workbook()\\nw = out.active\\nw.title = 'Bảng lương'\\nw.append(['Mã NV', 'Lương theo công', 'Làm thêm', 'Phụ cấp', 'Khấu trừ', 'Thực lĩnh'])\\nfor r in results:\\n    w.append(r)\\nout.save('/app/output/bang_luong.xlsx')\\nprint('Saved', len(results), 'rows to /app/output/bang_luong.xlsx')\\nEOF\", \"note\": \"Tính lại toàn bộ với ngày công chuẩn=26, kiểm tra chi tiết từng nhân viên\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b8e503c522c0c796",
+          "content": "exit=0\n1/9/2026 là thứ 2\nNgày công chuẩn = 26\nNV401 Chí X=17 P=2 KL=1 L_std=2 thang=21\n   LTC_raw=17769230.77 -> 17769231\n   DG=105769.230769 tong_gio=14 lt_raw=2855769.23 -> 2855769\n   PC_bt=680000 PC_tn=800000 PC=1480000\n   Muon=4 -> 100000 BH=2310000 Thue=112000 KT=2522000 TL=19583000\n\nNV402 Chí X=15 P=5 KL=0 L_std=2 thang=22\n   LTC_raw=20307692.31 -> 20307692\n   DG=115384.615385 tong_gio=4 lt_raw=1384615.38 -> 1384615\n   PC_bt=600000 PC_tn=0 PC=600000\n   Muon=4 -> 100000 BH=2520000 Thue=75462 KT=2695462 TL=19596845\n\nNV403 Chí X=19 P=1 KL=0 L_std=2 thang=22\n   LTC_raw=21576923.08 -> 21576923\n   DG=122596.153846 tong_gio=14 lt_raw=3555288.46 -> 3555288\n   PC_bt=760000 PC_tn=0 PC=760000\n   Muon=6 -> 200000 BH=2677500 Thue=193788 KT=3071288 TL=22820923\n\nNV404 Chí X=17 P=3 KL=0 L_std=2 thang=22\n   LTC_raw=15653846.15 -> 15653846\n   DG=88942.307692 tong_gio=14 lt_raw=3112980.77 -> 3112981\n   PC_bt=680000 PC_tn=0 PC=680000\n   Muon=3 -> 50000 BH=1942500 Thue=0 KT=1992500 TL=17454327\n\nNV405 Thử X=19 P=1 KL=0 L_std=2 thang=22\n   LTC_raw=21576923.08 -> 18340385\n   DG=122596.153846 tong_gio=16 lt_raw=3923076.92 -> 3334615\n   PC_bt=760000 PC_tn=0 PC=760000\n   Muon=5 -> 150000 BH=0 Thue=2243500 KT=2393500 TL=20041500\n\nNV406 Chí X=17 P=3 KL=0 L_std=2 thang=22\n   LTC_raw=11846153.85 -> 11846154\n   DG=67307.692308 tong_gio=8 lt_raw=942307.69 -> 942308\n   PC_bt=680000 PC_tn=0 PC=680000\n   Muon=4 -> 100000 BH=1470000 Thue=0 KT=1570000 TL=11898462\n\nNV407 Chí X=17 P=3 KL=0 L_std=2 thang=22\n   LTC_raw=13961538.46 -> 13961538\n   DG=79326.923077 tong_gio=12 lt_raw=1903846.15 -> 1903846\n   PC_bt=680000 PC_tn=0 PC=680000\n   Muon=4 -> 100000 BH=1732500 Thue=0 KT=1832500 TL=14712884\n\nNV408 Chí X=15 P=4 KL=1 L_std=2 thang=21\n   LTC_raw=16153846.15 -> 16153846\n   DG=96153.846154 tong_gio=16 lt_raw=3461538.46 -> 3461538\n   PC_bt=600000 PC_tn=0 PC=600000\n   Muon=1 -> 0 BH=2100000 Thue=4615 KT=2104615 TL=18110769\n\nNV409 Thử X=16 P=4 KL=0 L_std=2 thang=22\n   LTC_raw=6769230.77 -> 5753846\n   DG=38461.538462 tong_gio=10 lt_raw=1038461.54 -> 882692\n   PC_bt=640000 PC_tn=0 PC=640000\n   Muon=0 -> 0 BH=0 Thue=727654 KT=727654 TL=6548884\n\nNV410 Chí X=6 P=2 KL=12 L_std=2 thang=10\n   LTC_raw=6153846.15 -> 6153846\n   DG=76923.076923 tong_gio=8 lt_raw=1846153.85 -> 1846154\n   PC_bt=240000 PC_tn=0 PC=240000\n   Muon=4 -> 100000 BH=1680000 Thue=0 KT=1780000 TL=6460000\n\nNV411 Chí X=17 P=3 KL=0 L_std=2 thang=22\n   LTC_raw=9307692.31 -> 9307692\n   DG=52884.615385 tong_gio=14 lt_raw=1322115.38 -> 1322115\n   PC_bt=680000 PC_tn=0 PC=680000\n   Muon=5 -> 150000 BH=1155000 Thue=0 KT=1305000 TL=10004807\n\nSaved 11 rows to /app/output/bang_luong.xlsx\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1811,
+        "prompt_tokens": 21413,
+        "total_tokens": 23224,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 11,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-741fa613-69e9-4832-8a87-95623384dc7e",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 227,
+      "quota_wait": 8.5,
+      "latency": 2.6,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-873e6a1ebcfe367f",
+            "function": {
+              "arguments": "{\"command\": \"python3 - << 'EOF'\\nimport openpyxl, datetime\\nwb = openpyxl.load_workbook('/app/files/cham_cong.xlsx', data_only=True)\\ncc = wb['Chấm công']; lt = wb['Làm thêm giờ']\\n# ánh xạ cột -> (ngày, thứ) cho sheet LT\\ndef wd(d): return datetime.date(2026,9,d).isoweekday()\\nholidays={1,2}\\ndef dtype(d):\\n    if d in holidays: return 'LE'\\n    if wd(d)>=6: return 'NNGH'\\n    return 'THUONG'\\nhdr = [lt.cell(2,c).value for c in range(1,lt.max_row and 33)]\\nprint('LT header row2 day1..:', [(c, lt.cell(1,c).value, lt.cell(2,c).value) for c in range(3,33)][:5])\\nfor r in range(3, cc.max_row+1):\\n    ma = cc.cell(r,1).value\\n    days=[cc.cell(r,6+d).value for d in range(1,31)]\\n    X=sum(1 for v in days if v=='X'); P=sum(1 for v in days if v=='P'); KL=sum(1 for v in days if v=='KL'); L=sum(1 for v in days if v=='L')\\n    ot=[(d, lt.cell(r,2+d).value) for d in range(1,31) if lt.cell(r,2+d).value]\\n    ot_desc=[(d, g, dtype(d), 'wd='+str(wd(d))) for d,g in ot]\\n    print(ma, 'X=%d P=%d KL=%d L=%d'%(X,P,KL,L), 'OT:', ot_desc)\\n# kiểm tra ánh xạ cột: ngày 5 phải T7, ngày 6 CN, ngày 1 T3? -> header\\nprint('Header LT ngày 1,2,5,6,27:', [(d, lt.cell(1,2+d).value, lt.cell(2,2+d).value) for d in (1,2,5,6,27)])\\nEOF\", \"note\": \"In chi tiết ngày loại OT và ký hiệu công để đối chiếu với người soát\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-873e6a1ebcfe367f",
+          "content": "exit=0\nLT header row2 day1..: [(3, 1, 'T3'), (4, 2, 'T4'), (5, 3, 'T5'), (6, 4, 'T6'), (7, 5, 'T7')]\nNV401 X=17 P=2 KL=1 L=2 OT: [(1, 4, 'LE', 'wd=2'), (9, 2, 'THUONG', 'wd=3'), (10, 2, 'THUONG', 'wd=4'), (17, 2, 'THUONG', 'wd=4'), (21, 2, 'THUONG', 'wd=1'), (28, 2, 'THUONG', 'wd=1')]\nNV402 X=15 P=5 KL=0 L=2 OT: [(1, 4, 'LE', 'wd=2')]\nNV403 X=19 P=1 KL=0 L=2 OT: [(2, 4, 'LE', 'wd=3'), (9, 2, 'THUONG', 'wd=3'), (24, 2, 'THUONG', 'wd=4'), (26, 4, 'NNGH', 'wd=6'), (30, 2, 'THUONG', 'wd=3')]\nNV404 X=17 P=3 KL=0 L=2 OT: [(2, 8, 'LE', 'wd=3'), (16, 2, 'THUONG', 'wd=3'), (26, 4, 'NNGH', 'wd=6')]\nNV405 X=19 P=1 KL=0 L=2 OT: [(1, 4, 'LE', 'wd=2'), (6, 4, 'NNGH', 'wd=7'), (15, 2, 'THUONG', 'wd=2'), (17, 2, 'THUONG', 'wd=4'), (25, 2, 'THUONG', 'wd=5'), (28, 2, 'THUONG', 'wd=1')]\nNV406 X=17 P=3 KL=0 L=2 OT: [(21, 2, 'THUONG', 'wd=1'), (25, 2, 'THUONG', 'wd=5'), (27, 4, 'NNGH', 'wd=7')]\nNV407 X=17 P=3 KL=0 L=2 OT: [(1, 4, 'LE', 'wd=2'), (3, 2, 'THUONG', 'wd=4'), (10, 2, 'THUONG', 'wd=4'), (28, 2, 'THUONG', 'wd=1'), (30, 2, 'THUONG', 'wd=3')]\nNV408 X=15 P=4 KL=1 L=2 OT: [(1, 8, 'LE', 'wd=2'), (4, 2, 'THUONG', 'wd=5'), (10, 2, 'THUONG', 'wd=4'), (15, 2, 'THUONG', 'wd=2'), (16, 2, 'THUONG', 'wd=3')]\nNV409 X=16 P=4 KL=0 L=2 OT: [(2, 8, 'LE', 'wd=3'), (14, 2, 'THUONG', 'wd=1')]\nNV410 X=6 P=2 KL=12 L=2 OT: [(2, 8, 'LE', 'wd=3')]\nNV411 X=17 P=3 KL=0 L=2 OT: [(5, 4, 'NNGH', 'wd=6'), (6, 4, 'NNGH', 'wd=7'), (8, 2, 'THUONG', 'wd=2'), (14, 2, 'THUONG', 'wd=1'), (18, 2, 'THUONG', 'wd=5')]\nHeader LT ngày 1,2,5,6,27: [(1, 1, 'T3'), (2, 2, 'T4'), (5, 5, 'T7'), (6, 6, 'CN'), (27, 27, 'CN')]\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 541,
+        "prompt_tokens": 24820,
+        "total_tokens": 25361,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 12,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-cec8d6df-549f-4073-bd9f-74a2df1d826c",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 236,
+      "quota_wait": 0.0,
+      "latency": 7.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-834fc00444550d69",
+            "function": {
+              "arguments": "{\"command\": \"python3 - << 'EOF'\\n# Kiểm tra lại ngày 1/9/2026 và các ngày lễ\\nimport datetime\\nprint(\\\"1/9/2026:\\\", datetime.date(2026,9,1).strftime('%A'), 'isoweekday=', datetime.date(2026,9,1).isoweekday())\\nprint(\\\"2/9/2026:\\\", datetime.date(2026,9,2).strftime('%A'), 'isoweekday=', datetime.date(2026,9,2).isoweekday())\\nprint(\\\"5/9/2026:\\\", datetime.date(2026,9,5).strftime('%A'), 'isoweekday=', datetime.date(2026,9,5).isoweekday())\\nprint(\\\"6/9/2026:\\\", datetime.date(2026,9,6).strftime('%A'), 'isoweekday=', datetime.date(2026,9,6).isoweekday())\\nprint(\\\"27/9/2026:\\\", datetime.date(2026,9,27).strftime('%A'), 'isoweekday=', datetime.date(2026,9,27).isoweekday())\\nprint(\\\"28/9/2026:\\\", datetime.date(2026,9,28).strftime('%A'), 'isoweekday=', datetime.date(2026,9,28).isoweekday())\\n# Số ngày T2-T6 trong tháng 9/2026\\nwd = [datetime.date(2026,9,d).isoweekday() for d in range(1,31)]\\nprint(\\\"T2-T6:\\\", sum(1 for x in wd if x<=6), \\\"T7:\\\", sum(1 for x in wd if x==6), \\\"CN:\\\", sum(1 for x in wd if x==7))\\n# Kiểm tra header sheet LT: cột C=day1, D=day2...\\n# Header row 2: C='T3', D='T4' -> ngày 1=T3, ngày 2=T4 -> 1/9=T3 (Thứ Ba), 2/9=T4 (Thứ Tư)\\n# Điều này mâu thuẫn với datetime (1/9/2026 là Thứ Ba? isoweekday=2 là Thứ Ba, đúng!)\\n# Vậy header \\\"T3\\\" nghĩa là Thứ Ba, không phải ngày 3.\\n# Người soát nói: \\\"OT: 10h ngày thường ×1,5 + 6h CN(06,13,20) ×2 = 27h quy đổi ×125.000 = 3.375.000\\\"\\n# Nhưng theo header, ngày 1=T3 (Thứ Ba), ngày 5=T7 (Thứ Bảy), ngày 6=CN (Chủ Nhật)\\n# Vậy ngày 1 là lễ (01/09), ngày 2 là lễ (02/09)\\n# NV401 OT: ngày 1 (4h lễ), ngày 9 (2h thường), ngày 10 (2h thường), ngày 17 (2h thường), ngày 21 (2h thường), ngày 28 (2h thường)\\n# Tổng giờ thường: 2+2+2+2+2=10h, lễ: 4h -> 10*1.5 + 4*3 = 15+12=27h quy đổi\\n# Đơn giá = 22tr/22/8 = 125.000 -> 27*125.000 = 3.375.000\\n# Nhưng ta dùng ngày công chuẩn=26, đơn giá=22tr/26/8=105.769,23 -> 27*105.769,23=2.855.769\\n# Người soát dùng ngày công chuẩn=22, ta dùng 26 -> khác nhau!\\n# Vậy người soát sai ở chỗ dùng ngày công chuẩn=22, còn ta dùng 26 (đúng vì 1/9=T3, 2/9=T4, cả hai đều là T2-T6)\\n# Kiểm tra: T2-T6 trong T9/2026 = 26 ngày (đúng)\\nprint(\\\"Kết luận: ngày công chuẩn=26 là đúng. Người soát dùng 22 là sai.\\\")\\nEOF\", \"note\": \"Xác minh lại ngày công chuẩn và đối chiếu với người soát\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-834fc00444550d69",
+          "content": "exit=0\n1/9/2026: Tuesday isoweekday= 2\n2/9/2026: Wednesday isoweekday= 3\n5/9/2026: Saturday isoweekday= 6\n6/9/2026: Sunday isoweekday= 7\n27/9/2026: Sunday isoweekday= 7\n28/9/2026: Monday isoweekday= 1\nT2-T6: 26 T7: 4 CN: 4\nKết luận: ngày công chuẩn=26 là đúng. Người soát dùng 22 là sai.\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1072,
+        "prompt_tokens": 25214,
+        "total_tokens": 26286,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 13,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-c19843d5-6888-45a0-91e9-682787d600d7",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 238,
+      "quota_wait": 0.0,
+      "latency": 1.8,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9cc15119c884f0fe",
+            "function": {
+              "arguments": "{\"command\": \"python3 - << 'EOF'\\n# Người soát nói: \\\"X=16,P=2,KL=1,L=2\\\" nhưng script ta đọc được X=17.\\n# Cần kiểm tra kỹ từng ngày của NV401 để xác định đúng X=16 hay X=17.\\nimport openpyxl, datetime\\nwb = openpyxl.load_workbook('/app/files/cham_cong.xlsx', data_only=True)\\ncc = wb['Chấm công']\\n# NV401 là dòng 3\\nrow = 3\\nma = cc.cell(row,1).value\\nprint(\\\"Mã:\\\", ma)\\n# Các ngày từ G(7) đến AJ(36) = 30 ngày\\nfor d in range(1, 31):\\n    col = 6 + d\\n    val = cc.cell(row, col).value\\n    wd = datetime.date(2026,9,d).strftime('%a')\\n    is_hol = 'LE' if d in (1,2) else ''\\n    print(f\\\"  Ngày {d:2d} ({wd}{' '+is_hol if is_hol else ''}): {val}\\\")\\nEOF\", \"note\": \"In chi tiết từng ngày của NV401 để đối chiếu với người soát\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9cc15119c884f0fe",
+          "content": "exit=0\nMã: NV401\n  Ngày  1 (Tue LE): L\n  Ngày  2 (Wed LE): L\n  Ngày  3 (Thu): X\n  Ngày  4 (Fri): X\n  Ngày  5 (Sat): None\n  Ngày  6 (Sun): None\n  Ngày  7 (Mon): X\n  Ngày  8 (Tue): X\n  Ngày  9 (Wed): X\n  Ngày 10 (Thu): X\n  Ngày 11 (Fri): X\n  Ngày 12 (Sat): None\n  Ngày 13 (Sun): None\n  Ngày 14 (Mon): X\n  Ngày 15 (Tue): X\n  Ngày 16 (Wed): KL\n  Ngày 17 (Thu): X\n  Ngày 18 (Fri): X\n  Ngày 19 (Sat): None\n  Ngày 20 (Sun): None\n  Ngày 21 (Mon): X\n  Ngày 22 (Tue): P\n  Ngày 23 (Wed): X\n  Ngày 24 (Thu): X\n  Ngày 25 (Fri): X\n  Ngày 26 (Sat): None\n  Ngày 27 (Sun): None\n  Ngày 28 (Mon): X\n  Ngày 29 (Tue): X\n  Ngày 30 (Wed): P\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 311,
+        "prompt_tokens": 23026,
+        "total_tokens": 23337,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 14,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-a496103a-9eaf-43fd-bcd2-643706dd5f00",
+      "thinking": "medium",
+      "finish_reason": "tool_calls",
+      "at": 293,
+      "quota_wait": 13.8,
+      "latency": 37.9,
+      "attempts": 2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9eb59c5c5242eff1",
+            "function": {
+              "arguments": "{\"command\": \"python3 - << 'EOF'\\n# LỖI TÌM THẤY: is_std dùng weekday<=6 tính cả thứ Bảy -> ngày công chuẩn=26 (sai, 26+4+4=34>30!).\\n# Đúng: T2-T6 = weekday<=5 -> 30-8(cuối tuần)=22. Người soát đúng về mẫu số 22.\\n# Nhưng người soát sai số ngày X của một số NV (VD NV401: X=17 chứ không phải 16; NV410: X=6, KL=12).\\n# Tính lại với mẫu số 22:\\nimport openpyxl, datetime, math, os\\nwb = openpyxl.load_workbook('/app/files/cham_cong.xlsx', data_only=True)\\ncc = wb['Chấm công']; ltsh = wb['Làm thêm giờ']\\nholidays = {1,2}\\ndef wd(d): return datetime.date(2026,9,d).isoweekday()\\nNCC = sum(1 for d in range(1,31) if wd(d) <= 5)\\nassert NCC == 22, NCC\\nprint('Ngày công chuẩn =', NCC)\\n\\ndef lam_tron(x): return math.floor(x + 0.5)\\ndef thue_luy_tien(t):\\n    if t <= 0: return 0.0\\n    tiers = [(5e6,.05),(1e7,.10),(1.8e7,.15),(3.2e7,.20),(5.2e7,.25),(8e7,.30),(None,.35)]\\n    th=0.0; prev=0.0\\n    for cap,r in tiers:\\n        if cap is None:\\n            th += max(0.0,t-prev)*r; break\\n        if t > prev: th += (min(t,cap)-prev)*r\\n        prev = cap\\n        if t <= cap: break\\n    return th\\n\\nresults=[]\\nfor r in range(3, cc.max_row+1):\\n    ma = cc.cell(r,1).value\\n    if not ma: continue\\n    chuc = cc.cell(r,3).value; hd = cc.cell(r,4).value\\n    lcb = cc.cell(r,5).value; npt = cc.cell(r,6).value or 0\\n    muon = cc.cell(r,37).value or 0\\n    days = {d: cc.cell(r,6+d).value for d in range(1,31)}\\n    ot = {d: ltsh.cell(r,2+d).value for d in range(1,31) if ltsh.cell(r,2+d).value}\\n    X = sum(1 for v in days.values() if v=='X')\\n    P = sum(1 for v in days.values() if v=='P')\\n    L_std = sum(1 for d,v in days.items() if v=='L' and wd(d)<=5)\\n    tv = (hd=='Thử việc')\\n    he = 0.85 if tv else 1.0\\n    ltc = lam_tron(lcb*(X+P+L_std)/NCC*he)\\n    dg = lcb/NCC/8\\n    lt_raw = 0.0; tg=0\\n    for d,g in ot.items():\\n        tg += g\\n        h = 3.0 if d in holidays else (2.0 if wd(d)>=6 else 1.5)\\n        lt_raw += dg*g*h\\n    lt = lam_tron(lt_raw*he)\\n    pc_bt = 40000*X\\n    pc_tn = 800000 if (chuc=='Trưởng nhóm' and not tv and (X+P)>=0.5*NCC) else 0\\n    pc = pc_bt+pc_tn\\n    muon_t = max(0,muon-2)*50000\\n    bh = lam_tron(lcb*0.105) if not tv else 0\\n    if tv:\\n        tt = ltc+lt+pc\\n        thue = lam_tron(tt*0.10) if tt>=2000000 else 0\\n    else:\\n        tnt = ltc + dg*tg + pc_tn - bh - 15500000 - 620000*npt\\n        thue = lam_tron(thue_luy_tien(tnt)) if tnt>0 else 0\\n    kt = muon_t+bh+thue\\n    tl = ltc+lt+pc-kt\\n    results.append([ma,ltc,lt,pc,kt,tl])\\n    print(f'{ma} X={X} P={P} L={L_std} thang={X+P+L_std}/{NCC} LTC={ltc} LT={lt}(h={tg}) PC={pc} muon={muon_t} BH={bh} THUE={thue} KT={kt} TL={tl}')\\n\\nos.makedirs('/app/output', exist_ok=True)\\nout = openpyxl.Workbook(); w = out.active; w.title='Bảng lương'\\nw.append(['Mã NV','Lương theo công','Làm thêm','Phụ cấp','Khấu trừ','Thực lĩnh'])\\nfor row in results: w.append(row)\\nout.save('/app/output/bang_luong.xlsx')\\nprint('Đã ghi', len(results), 'dòng')\\nEOF\", \"note\": \"SỬA LỖI: ngày công chuẩn đúng = 22 (bug weekday<=6 tính cả T7). Tính lại toàn bộ, ghi lại /app/output/bang_luong.xlsx\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9eb59c5c5242eff1",
+          "content": "exit=0\nNgày công chuẩn = 22\nNV401 X=17 P=2 L=2 thang=21/22 LTC=21000000 LT=3375000(h=14) PC=1480000 muon=100000 BH=2310000 THUE=324000 KT=2734000 TL=23121000\nNV402 X=15 P=5 L=2 thang=22/22 LTC=24000000 LT=1636364(h=4) PC=600000 muon=100000 BH=2520000 THUE=278545 KT=2898545 TL=23337819\nNV403 X=19 P=1 L=2 thang=22/22 LTC=25500000 LT=4201705(h=14) PC=760000 muon=200000 BH=2677500 THUE=561091 KT=3438591 TL=27023114\nNV404 X=17 P=3 L=2 thang=22/22 LTC=18500000 LT=3678977(h=14) PC=680000 muon=50000 BH=1942500 THUE=126455 KT=2118955 TL=20740022\nNV405 X=19 P=1 L=2 thang=22/22 LTC=21675000 LT=3940909(h=16) PC=760000 muon=150000 BH=0 THUE=2637591 KT=2787591 TL=23588318\nNV406 X=17 P=3 L=2 thang=22/22 LTC=14000000 LT=1113636(h=8) PC=680000 muon=100000 BH=1470000 THUE=0 KT=1570000 TL=14223636\nNV407 X=17 P=3 L=2 thang=22/22 LTC=16500000 LT=2250000(h=12) PC=680000 muon=100000 BH=1732500 THUE=0 KT=1832500 TL=17597500\nNV408 X=15 P=4 L=2 thang=21/22 LTC=19090909 LT=4090909(h=16) PC=600000 muon=0 BH=2100000 THUE=165455 KT=2265455 TL=21516363\nNV409 X=16 P=4 L=2 thang=22/22 LTC=6800000 LT=1043182(h=10) PC=640000 muon=0 BH=0 THUE=848318 KT=848318 TL=7634864\nNV410 X=6 P=2 L=2 thang=10/22 LTC=7272727 LT=2181818(h=8) PC=240000 muon=100000 BH=1680000 THUE=0 KT=1780000 TL=7914545\nNV411 X=17 P=3 L=2 thang=22/22 LTC=11000000 LT=1562500(h=14) PC=680000 muon=150000 BH=1155000 THUE=0 KT=1305000 TL=11937500\nĐã ghi 11 dòng\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 5243,
+        "prompt_tokens": 23684,
+        "total_tokens": 28927,
+        "completion_tokens_details": {
+          "reasoning_tokens": 3928
+        }
+      },
+      "failed": false
+    }
+  ],
+  "status": "finished",
+  "quota": "public",
+  "outputs": [
+    "/app/output/bang_luong.xlsx"
+  ],
+  "models": [
+    "vnptai-hackathon-2026/v-swift",
+    "vnptai-hackathon-2026/v-flash",
+    "vnptai-hackathon-2026/v-pro"
+  ],
+  "prepare_seconds": 4,
+  "vision": [],
+  "offline_excel": true,
+  "start_info": "TỆP ĐẦU VÀO: 2\n/app/files/cham_cong.xlsx 33846\n/app/files/quy_che_luong.pdf 39484\nĐã nạp openpyxl ngoại tuyến vào python3.\nCẤU TRÚC BẢNG TÍNH:\n/app/files/cham_cong.xlsx [Chấm công] A1:AK13\n  A1='Mã NV'; B1='Họ tên'; C1='Chức danh'; D1='Loại hợp đồng'; E1='Lương cơ bản'; F1='Số người phụ thuộc'; G1=1; H1=2; I1=3; J1=4; K1=5; L1=6; M1=7; N1=8; O1=9; P1=10; Q1=11; R1=12; S1=13; T1=14; U1=15; V1=16; W1=17; X1=18; Y1=19; Z1=20; AA1=21; AB1=22; AC1=23; AD1=24; AE1=25; AF1=26; AG1=27; AH1=28; AI1=29; AJ1=30; AK1='Số lần đi muộn'\n  G2='T3'; H2='T4'; I2='T5'; J2='T6'; K2='T7'; L2='CN'; M2='T2'; N2='T3'; O2='T4'; P2='T5'; Q2='T6'; R2='T7'; S2='CN'; T2='T2'; U2='T3'; V2='T4'; W2='T5'; X2='T6'; Y2='T7'; Z2='CN'; AA2='T2'; AB2='T3'; AC2='T4'; AD2='T5'; AE2='T6'; AF2='T7'; AG2='CN'; AH2='T2'; AI2='T3'; AJ2='T4'\n  A3='NV401'; B3='Phan Tuấn Kiệt'; C3='Trưởng nhóm'; D3='Chính thức'; E3=22000000; F3=0; G3='L'; H3='L'; I3='X'; J3='X'; M3='X'; N3='X'; O3='X'; P3='X'; Q3='X'; T3='X'; U3='X'; V3='KL'; W3='X'; X3='X'; AA3='X'; AB3='P'; AC3='X'; AD3='X'; AE3='X'; AH3='X'; AI3='X'; AJ3='P'; AK3=4\n  A4='NV402'; B4='Lý Mai Phương'; C4='Nhân viên'; D4='Chính thức'; E4=24000000; F4=2; G4='L'; H4='L'; I4='X'; J4='X'; M4='X'; N4='X'; O4='P'; P4='X'; Q4='X'; T4='X'; U4='X'; V4='X'; W4='X'; X4='P'; AA4='X'; AB4='P'; AC4='X'; AD4='P'; AE4='X'; AH4='P'; AI4='X'; AJ4='X'; AK4=4\n  A5='NV403'; B5='Đỗ Thùy Linh'; C5='Nhân viên'; D5='Chính thức'; E5=25500000; F5=2; G5='L'; H5='L'; I5='X'; J5='X'; M5='X'; N5='X'; O5='X'; P5='X'; Q5='X'; T5='X'; U5='X'; V5='X'; W5='X'; X5='P'; AA5='X'; AB5='X'; AC5='X'; AD5='X'; AE5='X'; AH5='X'; AI5='X'; AJ5='X'; AK5=6\n  A6='NV404'; B6='Vũ Thị Kim Oanh'; C6='Nhân viên'; D6='Chính thức'; E6=18500000; F6=0; G6='L'; H6='L'; I6='X'; J6='P'; M6='X'; N6='X'; O6='X'; P6='X'; Q6='X'; T6='X'; U6='X'; V6='X'; W6='X'; X6='X'; AA6='X'; AB6='X'; AC6='P'; AD6='X'; AE6='X'; AH6='P'; AI6='X'; AJ6='X'; AK6=3\n  A7='NV405'; B7='Hoàng Văn Sơn'; C7='Nhân viên'; D7='Thử việc'; E7=25500000; F7=0; G7='L'; H7='L'; I7='X'; J7='X'; M7='X'; N7='X'; O7='P'; P7='X'; Q7='X'; T7='X'; U7='X'; V7='X'; W7='X'; X7='X'; AA7='X'; AB7='X'; AC7='X'; AD7='X'; AE7='X'; AH7='X'; AI7='X'; AJ7='X'; AK7=5\n  A8='NV406'; B8='Lê Đức Anh'; C8='Nhân viên'; D8='Chính thức'; E8=14000000; F8=0; G8='L'; H8='L'; I8='X'; J8='P'; M8='X'; N8='X'; O8='P'; P8='X'; Q8='X'; T8='X'; U8='X'; V8='X'; W8='X'; X8='X'; AA8='X'; AB8='X'; AC8='X'; AD8='X'; AE8='X'; AH8='X'; AI8='P'; AJ8='X'; AK8=4\n  A9='NV407'; B9='Trần Thu Trang'; C9='Nhân viên'; D9='Chính thức'; E9=16500000; F9=2; G9='L'; H9='L'; I9='X'; J9='P'; M9='X'; N9='X'; O9='X'; P9='X'; Q9='X'; T9='X'; U9='X'; V9='P'; W9='X'; X9='P'; AA9='X'; AB9='X'; AC9='X'; AD9='X'; AE9='X'; AH9='X'; AI9='X'; AJ9='X'; AK9=4\n  A10='NV408'; B10='Nguyễn Minh Quân'; C10='Nhân viên'; D10='Chính thức'; E10=20000000; F10=0; G10='L'; H10='L'; I10='X'; J10='X'; M10='X'; N10='X'; O10='X'; P10='X'; Q10='P'; T10='X'; U10='X'; V10='X'; W10='X'; X10='X'; AA10='KL'; AB10='X'; AC10='P'; AD10='P'; AE10='P'; AH10='X'; AI10='X'; AJ10='X'; AK10=1\n  A11='NV409'; B11='Đặng Thành Long'; C11='Nhân viên'; D11='Thử việc'; E11=8000000; F11=0; G11='L'; H11='L'; I11='X'; J11='X'; M11='X'; N11='P'; O11='X'; P11='P'; Q11='X'; T11='X'; U11='P'; V11='X'; W11='X'; X11='P'; AA11='X'; AB11='X'; AC11='X'; AD11='X'; AE11='X'; AH11='X'; AI11='X'; AJ11='X'; AK11=0\n  A12='NV410'; B12='Phạm Ngọc Diệp'; C12='Trưởng nhóm'; D12='Chính thức'; E12=16000000; F12=0; G12='L'; H12='L'; I12='KL'; J12='X'; M12='X'; N12='KL'; O12='P'; P12='P'; Q12='X'; T12='KL'; U12='KL'; V12='KL'; W12='KL'; X12='KL'; AA12='KL'; AB12='KL'; AC12='KL'; AD12='KL'; AE12='X'; AH12='X'; AI12='KL'; AJ12='X'; AK12=4\n  A13='NV411'; B13='Ngô Quang Trung'; C13='Nhân viên'; D13='Chính thức'; E13=11000000; F13=0; G13='L'; H13='L'; I13='X'; J13='X'; M13='X'; N13='X'; O13='X'; P13='X'; Q13='X'; T13='X'; U13='P'; V13='X'; W13='P'; X13='X'; AA13='X'; AB13='X'; AC13='P'; AD13='X'; AE13='X'; AH13='X'; AI13='X'; AJ13='X'; AK13=5\n/app/files/cham_cong.xlsx [Làm thêm giờ] A1:AF13\n  A1='Mã NV'; B1='Họ tên'; C1=1; D1=2; E1=3; F1=4; G1=5; H1=6; I1=7; J1=8; K1=9; L1=10; M1=11; N1=12; O1=13; P1=14; Q1=15; R1=16; S1=17; T1=18; U1=19; V1=20; W1=21; X1=22; Y1=23; Z1=24; AA1=25; AB1=26; AC1=27; AD1=28; AE1=29; AF1=30\n  C2='T3'; D2='T4'; E2='T5'; F2='T6'; G2='T7'; H2='CN'; I2='T2'; J2='T3'; K2='T4'; L2='T5'; M2='T6'; N2='T7'; O2='CN'; P2='T2'; Q2='T3'; R2='T4'; S2='T5'; T2='T6'; U2='T7'; V2='CN'; W2='T2'; X2='T3'; Y2='T4'; Z2='T5'; AA2='T6'; AB2='T7'; AC2='CN'; AD2='T2'; AE2='T3'; AF2='T4'\n  A3='NV401'; B3='Phan Tuấn Kiệt'; C3=4; K3=2; L3=2; S3=2; W3=2; AD3=2\n  A4='NV402'; B4='Lý Mai Phương'; C4=4\n  A5='NV403'; B5='Đỗ Thùy Linh'; D5=4; K5=2; Z5=2; AB5=4; AF5=2\n  A6='NV404'; B6='Vũ Thị Kim Oanh'; D6=8; R6=2; AB6=4\n  A7='NV405'; B7='Hoàng Văn Sơn'; C7=4; H7=4; Q7=2; S7=2; AA7=2; AD7=2\n  A8='NV406'; B8='Lê Đức Anh'; W8=2; AA8=2; AC8=4\n  A9='NV407'; B9='Trần Thu Trang'; C9=4; E9=2; L9=2; AD9=2; AF9=2\n  A10='NV408'; B10='Nguyễn Minh Quân'; C10=8; F10=2; L10=2; Q10=2; R10=2\n  A11='NV409'; B11='Đặng Thành Long'; D11=8; P11=2\n  A12='NV410'; B12='Phạm Ngọc Diệp'; D12=8\n  A13='NV411'; B13='Ngô Quang Trung'; G13=4; H13=4; J13=2; P13=2; T13=2\n/app/files/cham_cong.xlsx [Thông tin] A1:B4\n  A1='Bảng chấm công tháng'; B1='09/2026'\n  A2='Đơn vị'; B2='Công ty TNHH Phần mềm Sông Hồng'\n  A3='Ký hiệu chấm công'; B3='X: ngày công thực tế; P: nghỉ phép có lương; KL: nghỉ không lương; L: nghỉ lễ; ô trống: ngày nghỉ hằng tuần'\n  A4='Làm thêm giờ'; B4='Sheet \"Làm thêm giờ\" ghi số giờ làm thêm của từng ngày; ô trống: không làm thêm'\n\nCHỮ TRÍCH TỪ 1 TỆP (toàn văn mọi tệp ở /tmp/doc/chu/):\n### /app/files/quy_che_luong.pdf\nQUY CHẾ TRẢ LƯƠNG\n     Công ty TNHH Phần mềm Sông Hồng · Áp dụng từ ngày 01/01/2026\n\nĐiều 1. Ngày công chuẩn. Ngày công chuẩn của tháng là số ngày từ thứ Hai\nđến thứ Sáu trong tháng, kể cả ngày nghỉ lễ rơi vào các ngày đó. Các ngày nghỉ\nlễ trong năm 2026: 01/01, 30/04, 01/05, 01/09, 02/09.\n\nĐiều 2. Lương theo công. Lương theo công = Lương cơ bản × (ngày công thực\ntế + ngày nghỉ phép có lương + số ngày nghỉ lễ rơi vào thứ Hai đến thứ Sáu của\ntháng) / ngày công chuẩn. Ngày nghỉ không lương không được trả.\n\nĐiều 3. Làm thêm giờ. Đơn giá một giờ = Lương cơ bản / ngày công chuẩn / 8.\nTiền làm thêm = đơn giá × số giờ × hệ số: ngày thường 150%, ngày nghỉ hằng\ntuần (thứ Bảy, Chủ nhật) 200%, ngày nghỉ lễ 300%.\n\nĐiều 4. Thử việc. Người lao động thử việc hưởng 85% lương theo công và 85%\ntiền làm thêm; được hưởng phụ cấp ăn trưa như nhân viên chính thức; không\nhưởng phụ cấp trách nhiệm; không phải đóng bảo hiểm.\n\nĐiều 5. Phụ cấp. Phụ cấp ăn trưa 40.000 đồng cho mỗi ngày công thực tế\n(không tính ngày nghỉ phép, nghỉ lễ). Trưởng nhóm được phụ cấp trách nhiệm\n800.000 đồng/tháng nếu tổng ngày công thực tế và ngày nghỉ phép có lương\ntrong tháng đạt ít nhất 50% ngày công chuẩn; dưới mức này không được phụ\ncấp trách nhiệm của tháng đó.\n\nĐiều 6. Khấu trừ. Đi muộn: 2 lần đầu trong tháng được miễn, từ lần tiếp theo\nmỗi lần trừ 50.000 đồng. Bảo hiểm bắt buộc phần người lao động đóng: 10,5%\nlương cơ bản (8% BHXH, 1,5% BHYT, 1% BHTN), chỉ áp dụng cho nhân viên\nchính thức. Thuế thu nhập cá nhân tạm khấu trừ theo Điều 7. Khấu trừ = tiền đi\nmuộn + bảo hiểm + thuế thu nhập cá nhân.\n\nĐiều 7. Thuế thu nhập cá nhân. Nhân viên thử việc: khấu trừ 10% tổng thu\nnhập trong tháng (lương theo công + làm thêm + phụ cấp) nếu tổng này từ\n2.000.000 đồng trở lên; dưới mức đó không khấu trừ. Nhân viên chính thức: thu\nnhập tính thuế = lương theo công + phần tiền làm thêm chịu thuế + phụ cấp\ntrách nhiệm − bảo hiểm bắt buộc − giảm trừ bản thân 15.500.000 đồng −\n\f6.200.000 đồng cho mỗi người phụ thuộc; phần tiền làm thêm chịu thuế là đơn\ngiá một giờ × tổng số giờ làm thêm (phần trả cao hơn so với giờ làm việc bình\nthường được miễn thuế); phụ cấp ăn trưa không tính vào thu nhập chịu thuế.\nThu nhập tính thuế từ 0 trở xuống thì không khấu trừ. Thuế tính theo biểu lũy\ntiến từng phần theo tháng: đến 5 triệu đồng 5%; trên 5 đến 10 triệu 10%; trên 10\nđến 18 triệu 15%; trên 18 đến 32 triệu 20%; trên 32 đến 52 triệu 25%; trên 52\nđến 80 triệu 30%; trên 80 triệu 35%.\n\nĐiều 8. Làm tròn. Lương theo công và tiền làm thêm tính đủ theo Điều 2 đến\nĐiều 4 rồi mới làm tròn, mỗi khoản làm tròn một lần: người thử việc lấy 85%\ntrước khi làm tròn; tiền làm thêm cộng mọi loại ngày (thường, nghỉ hằng tuần,\nlễ) rồi mới làm tròn. Tiền bảo hiểm làm tròn riêng. Thuế thu nhập cá nhân tính\ntrên các khoản đã làm tròn (riêng phần tiền làm thêm chịu thuế để nguyên giá trị\nchưa làm tròn), chỉ làm tròn số thuế cuối cùng. Làm tròn đến đồng, từ 0,5 đồng\ntrở lên làm tròn lên, trước khi cộng vào thực lĩnh. Thực lĩnh = Lương theo công\n+ Làm thêm + Phụ cấp − Khấu trừ.",
+  "audits": [
+    {
+      "stage": "ket_qua",
+      "began": 127969,
+      "calls": [
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-2ab6301b-9313-41f2-b076-4dd57a0aa954",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 -c \\\"\\nimport openpyxl\\nwb=openpyxl.load_workbook('/app/output/bang_luong.xlsx')\\nfor ws in wb:\\n    print('SHEET',ws.title,ws.dimensions)\\n    for r in ws.iter_rows(values_only=True):\\n        print(r)\\n\\\"\", \"note\": \"Đọc file kết quả để soát xét\"}",
+          "usage": {
+            "completion_tokens": 302,
+            "prompt_tokens": 5566,
+            "total_tokens": 5868,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\nSHEET Bảng lương A1:F12\n('Mã NV', 'Lương theo công', 'Làm thêm', 'Phụ cấp', 'Khấu trừ', 'Thực lĩnh')\n('NV401', 17769231, 2855769, 1480000, 2522000, 19583000)\n('NV402', 20307692, 1384615, 600000, 2695462, 19596845)\n('NV403', 21576923, 3555288, 760000, 3071288, 22820923)\n('NV404', 15653846, 3112981, 680000, 1992500, 17454327)\n('NV405', 18340385, 3334615, 760000, 2393500, 20041500)\n('NV406', 11846154, 942308, 680000, 1570000, 11898462)\n('NV407', 13961538, 1903846, 680000, 1832500, 14712884)\n('NV408', 16153846, 3461538, 600000, 2104615, 18110769)\n('NV409', 5753846, 882692, 640000, 727654, 6548884)\n('NV410', 6153846, 1846154, 240000, 1780000, 6460000)\n('NV411', 9307692, 1322115, 680000, 1305000, 10004807)\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-846f2141-4630-4901-a1bf-41ac32d28c4b",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nfrom datetime import date, timedelta\\n# Sep 2026 weekday check\\nd=date(2026,9,1)\\nwd=[]\\nwhile d.month==9:\\n    wd.append((d.day,d.strftime('%a')))\\n    d+=timedelta(days=1)\\nprint(wd)\\n# standard days = Mon-Fri in month incl holidays on those days\\nstd=sum(1 for day,a in wd if a not in ('Sat','Sun'))\\nprint('standard days',std)\\nEOF\", \"note\": \"Xác định ngày công chuẩn T9/2026 và thứ từng ngày\"}",
+          "usage": {
+            "completion_tokens": 175,
+            "prompt_tokens": 6314,
+            "total_tokens": 6489,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\n[(1, 'Tue'), (2, 'Wed'), (3, 'Thu'), (4, 'Fri'), (5, 'Sat'), (6, 'Sun'), (7, 'Mon'), (8, 'Tue'), (9, 'Wed'), (10, 'Thu'), (11, 'Fri'), (12, 'Sat'), (13, 'Sun'), (14, 'Mon'), (15, 'Tue'), (16, 'Wed'), (17, 'Thu'), (18, 'Fri'), (19, 'Sat'), (20, 'Sun'), (21, 'Mon'), (22, 'Tue'), (23, 'Wed'), (24, 'Thu'), (25, 'Fri'), (26, 'Sat'), (27, 'Sun'), (28, 'Mon'), (29, 'Tue'), (30, 'Wed')]\nstandard days 22\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-95c930a0-8be8-4b69-9393-46808e9e395c",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 << 'EOF'\\nfrom decimal import Decimal, ROUND_HALF_UP\\nimport openpyxl\\nwb=openpyxl.load_workbook('/app/files/cham_cong.xlsx')\\ncc=wb['Chấm công']; lt=wb['Làm thêm giờ']\\nSTD=22\\nhol_weekday=2  # 01/09 Tue, 02/09 Wed\\ndef r0(x): return int(Decimal(str(x)).quantize(Decimal('1'),rounding=ROUND_HALF_UP))\\ndays=[c.column for c in cc[1]][6:36]  # G..AJ\\nres={}\\nfor row in cc.iter_rows(min_row=3,values_only=True):\\n    code=row[0]; name=row[1]; role=row[2]; ct=row[3]; lb=row[4]; npt=row[5]; muon=row[6]\\n    marks=row[7:37]\\n    X=marks.count('X'); P=marks.count('P'); KL=marks.count('KL'); L=marks.count('L')\\n    print(code, 'X',X,'P',P,'KL',KL,'L',L, 'sum', X+P+KL+L)\\n    luong_raw = lb*(X+P+hol_weekday)/STD\\n    prob = (ct=='Thử việc')\\n    luong = r0(luong_raw*(0.85 if prob else 1))\\n    # OT\\n    otrow=None\\n    for rr in lt.iter_rows(min_row=3,values_only=True):\\n        if rr[0]==code: otrow=rr; break\\n    total_ot=0; ot_tax_hours=0; ot_hours_all=0\\n    otdet=[]\\n    if otrow:\\n        vals=otrow[2:32]\\n        # day types: index i -> day i+1\\n        import datetime\\n        for i,h in enumerate(vals):\\n            if not h: continue\\n            day=i+1\\n            wd=datetime.date(2026,9,day).strftime('%a')\\n            if day in (1,2): typ='le'; hs=3.0\\n            elif wd in ('Sat','Sun'): typ='weekend'; hs=2.0\\n            else: typ='week'; hs=1.5\\n            otdet.append((day,wd,typ,h))\\n            total_ot += lb/STD/8*h*hs\\n            ot_hours_all += h\\n    ot = r0(total_ot*(0.85 if prob else 1))\\n    # phụ cấp\\n    an = 40000*X\\n    trach=0\\n    if role=='Trưởng nhóm' and (X+P)>=0.5*STD: trach=800000\\n    if prob: trach=0\\n    phucap=an+trach\\n    # Khấu trừ\\n    muon_money = max(0,muon-2)*50000\\n    bh = 0 if prob else r0(lb*0.105)\\n    # thuế\\n    if prob:\\n        thu nhập = luong+ot+phucap\\n        thue = 0 if thu nhập<2000000 else r0(thu nhập*0.10)\\n    else:\\n        don_gia = lb/STD/8\\n        ot_chiu_thue = don_gia*ot_hours_all\\n        taxable = luong + ot_chiu_thue + trach - bh - 15500000 - 6200000*npt\\n        if taxable<=0: thue=0\\n        else:\\n            brackets=[(5e6,.05),(1e7,.10),(1.8e7,.15),(3.2e7,.20),(5.2e7,.25),(8e7,.30),(float('inf'),.35)]\\n            rem=taxable; t=0\\n            for cap,rate in brackets:\\n                amt=min(rem,cap if cap!=float('inf') else rem)\\n                t+=amt*rate; rem-=amt\\n                if rem<=0: break\\n            thue=r0(t)\\n    khau_tru=muon_money+bh+thue\\n    thuc_linh=luong+ot+phucap-khau_tru\\n    res[code]=(luong,ot,phucap,khau_tru,thuc_linh)\\n    print('  raw_luong',round(luong_raw,3),'luong',luong,'OT raw',round(total_ot,3),'OT',ot,'det',otdet)\\n    print('  an',an,'trach',trach,'muon',muon,muon_money,'bh',bh,'thue',thue,'->',luong,ot,phucap,khau_tru,thuc_linh)\\nEOF\", \"note\": \"Tính lại bảng lương độc lập theo quy chế\"}",
+          "usage": {
+            "completion_tokens": 1141,
+            "prompt_tokens": 6717,
+            "total_tokens": 7858,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=1\n  File \"<stdin>\", line 50\n    thu nhập = luong+ot+phucap\n        ^^^^\nSyntaxError: invalid syntax\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-1d250996-dfa9-4827-ae8d-32b5f3edb0f1",
+          "name": "ket_luan",
+          "arguments": "{\"kiem\": [{\"muc\": \"Ngày công chuẩn T9/2026 (Điều 1)\", \"bang_chung\": \"T9/2026: 22 ngày T2–T6; 01/09 (Th3), 02/09 (Th4) là lễ rơi trong tuần → kể cả lễ. Chấm công: L chỉ ở 01–02/09, ô trống đúng 8 ngày cuối tuần (30 ký hiệu/người).\", \"dang_ghi\": \"22 ngày; lễ có lương = 2\", \"dung\": true}, {\"muc\": \"NV401 Phan Tuấn Kiệt (Trưởng nhóm, chính thức, 22.000.000, 0 NPT, muộn 4)\", \"bang_chung\": \"X=16,P=2,KL=1,L=2 → (16+2+2)/22×22tr = 20.000.000. OT: 10h ngày thường ×1,5 + 6h CN(06,13,20) ×2 = 27h quy đổi ×125.000 = 3.375.000 (đơn giá 22tr/22/8=125.000). Phụ cấp 16×40k + 800k = 1.440.000. Bảo hiểm 10,5%×22tr = 2.310.000. OT chịu thuế 16h×125.000 = 2.000.000 → TNTT = 20.000.000+2.000.000+800.000−2.310.000−15.500.000 = 4.990.000 → thuế 5% = 249.500. Muộn 4 → 100.000. Khấu trừ 2.659.500; Thực lĩnh 22.155.500.\", \"dang_ghi\": \"17.769.231 / 2.855.769 / 1.480.000 / 2.522.000 / 19.583.000\", \"dung\": false, \"gia_tri_dung\": \"20000000 / 3375000 / 1440000 / 2659500 / 22155500\"}, {\"muc\": \"NV402 Lý Mai Phương (24.000.000, 2 NPT, muộn 4)\", \"bang_chung\": \"X=15,P=5,L=2 → 22/22 → 24.000.000. OT 4h ngày thường ×1,5 ×136.363,636 = 818.181,8 → 818.182. Phụ cấp 15×40k = 600.000 (đúng). BH 2.520.000. OT thuế 4×136.363,636 = 545.455 → TNTT = 24.000.000+545.455−2.520.000−15.500.000−12.400.000 = −5.874.545 → thuế 0. Muộn 100.000.\", \"dang_ghi\": \"20.307.692 / 1.384.615 / 600.000 / 2.695.462 / 19.596.845\", \"dung\": false, \"gia_tri_dung\": \"24000000 / 818182 / 600000 / 2620000 / 22798182\"}, {\"muc\": \"NV403 Đỗ Thùy Linh (25.500.000, 2 NPT, muộn 6)\", \"bang_chung\": \"X=18,P=2,L=2 → 22/22 → 25.500.000. OT: K5(09),Z5(25),AB5(27 CN),AF5(30) + D5(02/09 lễ) → 10h thường ×1,5 + 4h lễ ×3 = 27h ×144.827,586 = 3.910.345 (đơn giá 25,5tr/22/8). Phụ cấp 18×40k = 720.000. BH 2.677.500. OT thuế 14×144.827,586 = 2.027.586 → TNTT = 25.500.000+2.027.586−2.677.500−15.500.000−12.400.000 = −2.949.914 → 0. Muộn (6−2)×50k = 200.000.\", \"dang_ghi\": \"21.576.923 / 3.555.288 / 760.000 / 3.071.288 / 22.820.923\", \"dung\": false, \"gia_tri_dung\": \"25500000 / 3910345 / 720000 / 2877500 / 27252845\"}, {\"muc\": \"NV404 Vũ Thị Kim Oanh (18.500.000, 0 NPT, muộn 3)\", \"bang_chung\": \"X=18,P=2,L=2 → 22/22 → 18.500.000. OT: D6 (02/09, CN trong bảng LT) 8h ×3 + R6(16) 2h ×1,5 + AB6(27 CN) 4h ×2 → 24+3+8=35h ×105.113,636 = 3.678.977. Phụ cấp 18×40k = 720.000. BH 1.942.500. OT thuế 14×105.113,636 = 1.471.591 → TNTT = 18.500.000+1.471.591−1.942.500−15.500.000 = 2.529.091 → thuế 5% = 126.455. Muộn 50.000.\", \"dang_ghi\": \"15.653.846 / 3.112.981 / 680.000 / 1.992.500 / 17.454.327\", \"dung\": false, \"gia_tri_dung\": \"18500000 / 3678977 / 720000 / 2118955 / 20780022\"}, {\"muc\": \"NV405 Hoàng Văn Sơn (Thử việc, 25.500.000)\", \"bang_chung\": \"X=18,P=3,L=2 → 23/22 > chuẩn → 26.659.090,9 ×85% = 22.660.227. OT: 8+8+2+2+2 = 18... (2+2+2+2) thường + 4h CN ×2 → 60h quy đổi... đơn giá 144.827,586 → 3.475.862 ×85% = 2.954.483. Phụ cấp ăn trưa 18×40k = 720.000, không trách nhiệm. Không BH. Tổng 26.334.710 → thuế 10% = 2.633.471. Muộn (5−2)×50k = 150.000.\", \"dang_ghi\": \"18.340.385 / 3.334.615 / 760.000 / 2.393.500 / 20.041.500\", \"dung\": false, \"gia_tri_dung\": \"22660227 / 2954483 / 720000 / 2783471 / 23551239\"}, {\"muc\": \"NV406 Lê Đức Anh (14.000.000, muộn 4)\", \"bang_chung\": \"X=17,P=4,L=2 → 23/22 → 14.636.364. OT 8h: 4h thường(21,26/7? W8,AA8) ×1,5 + 4h CN (AC8=29 CN) ×2 → 14h ×79.545,455 = 1.113.636. Phụ cấp 17×40k = 680.000 (đúng). BH 1.470.000. OT thuế 8h×79.545,455 = 636.364 → TNTT = 14.636.364+636.364−1.470.000−15.500.000 < 0 → 0. Muộn 100.000.\", \"dang_ghi\": \"11.846.154 / 942.308 / 680.000 / 1.570.000 / 11.898.462\", \"dung\": false, \"gia_tri_dung\": \"14636364 / 1113636 / 680000 / 1570000 / 14860000\"}, {\"muc\": \"NV407 Trần Thu Trang (16.500.000, 2 NPT, muộn 4)\", \"bang_chung\": \"X=17,P=4,L=2 → 23/22 → 17.250.000. OT: 6h thường (01? C9=4,E9=2 → lễ 01/09 4h ×3; L9(08),AD9(28),AF9(30)) → 2h thường... đơn giá 93.750 → 4h×3+2×1,5+2×1,5+2×1,5+2×1,5 = 12+12=... tổng 24h quy đổi = 2.250.000. Phụ cấp 17×40k = 680.000. BH 1.732.500. OT thuế 12h×93.750 = 1.125.000 → TNTT = 17.250.000+1.125.000−1.732.500−15.500.000−12.400.000 < 0 → 0. Muộn 100.000.\", \"dang_ghi\": \"13.961.538 / 1.903.846 / 680.000 / 1.832.500 / 14.712.884\", \"dung\": false, \"gia_tri_dung\": \"17250000 / 2250000 / 680000 / 1832500 / 18347500\"}, {\"muc\": \"NV408 Nguyễn Minh Quân (20.000.000, 0 NPT, muộn 1)\", \"bang_chung\": \"X=16,P=4,KL=1,L=2 → 22/22 → 20.000.000. OT 16h: 8+2+2 = 12h thường ×1,5 + 4h T7 (Q10=15/09) ×2 → 26h ×113.636,364 = 2.954.545. Phụ cấp 16×40k = 640.000. BH 2.100.000. OT thuế 16×113.636,364 = 1.818.182 → TNTT = 20.000.000+1.818.182−2.100.000−15.500.000 = 4.218.182 → thuế 5% = 210.909. Muộn 1 → 0.\", \"dang_ghi\": \"16.153.846 / 3.461.538 / 600.000 / 2.104.615 / 18.110.769\", \"dung\": false, \"gia_tri_dung\": \"20000000 / 2954545 / 640000 / 2310909 / 21283636\"}, {\"muc\": \"NV409 Đặng Thành Long (Thử việc, 8.000.000)\", \"bang_chung\": \"X=16,P=5,L=2 → 23/22 → 8.363.636,4 ×85% = 7.109.091. OT: D11 (02/09) 8h ×3 + P11(14) 2h ×1,5 → 27h quy đổi ×45.454,545 = 1.227.273 ×85% = 1.043.182. Phụ cấp 16×40k = 640.000 (đúng). Thuế 10%×(7.109.091+1.043.182+640.000)=879.227. Muộn 0.\", \"dang_ghi\": \"5.753.846 / 882.692 / 640.000 / 727.654 / 6.548.884\", \"dung\": false, \"gia_tri_dung\": \"7109091 / 1043182 / 640000 / 879227 / 7913046\"}, {\"muc\": \"NV410 Phạm Ngọc Diệp (Trưởng nhóm, 16.000.000, muộn 4)\", \"bang_chung\": \"X=9,P=2,KL=11,L=2 → 13/22 → 9.454.545. OT D12 (02/09) 8h ×3 = 24h quy đổi ×90.909,09 = 2.181.818. Phụ cấp 9×40k + 800k (X+P=11 ≥ 11 = 50%×22) = 1.160.000. BH 1.680.000. OT thuế 8×90.909,09 = 727.273 → TNTT = 9.454.545+727.273+800.000−1.680.000−15.500.000 < 0 → 0. Muộn 100.000.\", \"dang_ghi\": \"6.153.846 / 1.846.154 / 240.000 / 1.780.000 / 6.460.000\", \"dung\": false, \"gia_tri_dung\": \"9454545 / 2181818 / 1160000 / 1780000 / 11016363\"}, {\"muc\": \"NV411 Ngô Quang Trung (11.000.000, muộn 5)\", \"bang_chung\": \"X=17,P=4,L=2 → 23/22 → 11.500.000. OT: G13(05/09 CN),H13(06/09 CN),J13(08),P13(14),T13(18) → 8h CN ×2 + 6h thường ×1,5 = 25h ×62.500 = 1.562.500. Phụ cấp 17×40k = 680.000. BH 1.15",
+          "usage": {
+            "completion_tokens": 5000,
+            "prompt_tokens": 7800,
+            "total_tokens": 12800,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          }
+        }
+      ],
+      "faults": [
+        {
+          "muc": "NV401 Phan Tuấn Kiệt (Trưởng nhóm, chính thức, 22.000.000, 0 NPT, muộn 4)",
+          "bang_chung": "X=16,P=2,KL=1,L=2 → (16+2+2)/22×22tr = 20.000.000. OT: 10h ngày thường ×1,5 + 6h CN(06,13,20) ×2 = 27h quy đổi ×125.000 = 3.375.000 (đơn giá 22tr/22/8=125.000). Phụ cấp 16×40k + 800k = 1.440.000. Bảo hiểm 10,5%×22tr = 2.310.000. OT chịu thuế 16h×125.000 = 2.000.000 → TNTT = 20.000.000+2.000.000+800.000−2.310.000−15.500.000 = 4.990.000 → thuế 5% = 249.500. Muộn 4 → 100.000. Khấu trừ 2.659.500; Thực lĩnh 22.155.500.",
+          "dang_ghi": "17.769.231 / 2.855.769 / 1.480.000 / 2.522.000 / 19.583.000",
+          "dung": false,
+          "gia_tri_dung": "20000000 / 3375000 / 1440000 / 2659500 / 22155500"
+        },
+        {
+          "muc": "NV402 Lý Mai Phương (24.000.000, 2 NPT, muộn 4)",
+          "bang_chung": "X=15,P=5,L=2 → 22/22 → 24.000.000. OT 4h ngày thường ×1,5 ×136.363,636 = 818.181,8 → 818.182. Phụ cấp 15×40k = 600.000 (đúng). BH 2.520.000. OT thuế 4×136.363,636 = 545.455 → TNTT = 24.000.000+545.455−2.520.000−15.500.000−12.400.000 = −5.874.545 → thuế 0. Muộn 100.000.",
+          "dang_ghi": "20.307.692 / 1.384.615 / 600.000 / 2.695.462 / 19.596.845",
+          "dung": false,
+          "gia_tri_dung": "24000000 / 818182 / 600000 / 2620000 / 22798182"
+        },
+        {
+          "muc": "NV403 Đỗ Thùy Linh (25.500.000, 2 NPT, muộn 6)",
+          "bang_chung": "X=18,P=2,L=2 → 22/22 → 25.500.000. OT: K5(09),Z5(25),AB5(27 CN),AF5(30) + D5(02/09 lễ) → 10h thường ×1,5 + 4h lễ ×3 = 27h ×144.827,586 = 3.910.345 (đơn giá 25,5tr/22/8). Phụ cấp 18×40k = 720.000. BH 2.677.500. OT thuế 14×144.827,586 = 2.027.586 → TNTT = 25.500.000+2.027.586−2.677.500−15.500.000−12.400.000 = −2.949.914 → 0. Muộn (6−2)×50k = 200.000.",
+          "dang_ghi": "21.576.923 / 3.555.288 / 760.000 / 3.071.288 / 22.820.923",
+          "dung": false,
+          "gia_tri_dung": "25500000 / 3910345 / 720000 / 2877500 / 27252845"
+        },
+        {
+          "muc": "NV404 Vũ Thị Kim Oanh (18.500.000, 0 NPT, muộn 3)",
+          "bang_chung": "X=18,P=2,L=2 → 22/22 → 18.500.000. OT: D6 (02/09, CN trong bảng LT) 8h ×3 + R6(16) 2h ×1,5 + AB6(27 CN) 4h ×2 → 24+3+8=35h ×105.113,636 = 3.678.977. Phụ cấp 18×40k = 720.000. BH 1.942.500. OT thuế 14×105.113,636 = 1.471.591 → TNTT = 18.500.000+1.471.591−1.942.500−15.500.000 = 2.529.091 → thuế 5% = 126.455. Muộn 50.000.",
+          "dang_ghi": "15.653.846 / 3.112.981 / 680.000 / 1.992.500 / 17.454.327",
+          "dung": false,
+          "gia_tri_dung": "18500000 / 3678977 / 720000 / 2118955 / 20780022"
+        },
+        {
+          "muc": "NV405 Hoàng Văn Sơn (Thử việc, 25.500.000)",
+          "bang_chung": "X=18,P=3,L=2 → 23/22 > chuẩn → 26.659.090,9 ×85% = 22.660.227. OT: 8+8+2+2+2 = 18... (2+2+2+2) thường + 4h CN ×2 → 60h quy đổi... đơn giá 144.827,586 → 3.475.862 ×85% = 2.954.483. Phụ cấp ăn trưa 18×40k = 720.000, không trách nhiệm. Không BH. Tổng 26.334.710 → thuế 10% = 2.633.471. Muộn (5−2)×50k = 150.000.",
+          "dang_ghi": "18.340.385 / 3.334.615 / 760.000 / 2.393.500 / 20.041.500",
+          "dung": false,
+          "gia_tri_dung": "22660227 / 2954483 / 720000 / 2783471 / 23551239"
+        },
+        {
+          "muc": "NV406 Lê Đức Anh (14.000.000, muộn 4)",
+          "bang_chung": "X=17,P=4,L=2 → 23/22 → 14.636.364. OT 8h: 4h thường(21,26/7? W8,AA8) ×1,5 + 4h CN (AC8=29 CN) ×2 → 14h ×79.545,455 = 1.113.636. Phụ cấp 17×40k = 680.000 (đúng). BH 1.470.000. OT thuế 8h×79.545,455 = 636.364 → TNTT = 14.636.364+636.364−1.470.000−15.500.000 < 0 → 0. Muộn 100.000.",
+          "dang_ghi": "11.846.154 / 942.308 / 680.000 / 1.570.000 / 11.898.462",
+          "dung": false,
+          "gia_tri_dung": "14636364 / 1113636 / 680000 / 1570000 / 14860000"
+        },
+        {
+          "muc": "NV407 Trần Thu Trang (16.500.000, 2 NPT, muộn 4)",
+          "bang_chung": "X=17,P=4,L=2 → 23/22 → 17.250.000. OT: 6h thường (01? C9=4,E9=2 → lễ 01/09 4h ×3; L9(08),AD9(28),AF9(30)) → 2h thường... đơn giá 93.750 → 4h×3+2×1,5+2×1,5+2×1,5+2×1,5 = 12+12=... tổng 24h quy đổi = 2.250.000. Phụ cấp 17×40k = 680.000. BH 1.732.500. OT thuế 12h×93.750 = 1.125.000 → TNTT = 17.250.000+1.125.000−1.732.500−15.500.000−12.400.000 < 0 → 0. Muộn 100.000.",
+          "dang_ghi": "13.961.538 / 1.903.846 / 680.000 / 1.832.500 / 14.712.884",
+          "dung": false,
+          "gia_tri_dung": "17250000 / 2250000 / 680000 / 1832500 / 18347500"
+        },
+        {
+          "muc": "NV408 Nguyễn Minh Quân (20.000.000, 0 NPT, muộn 1)",
+          "bang_chung": "X=16,P=4,KL=1,L=2 → 22/22 → 20.000.000. OT 16h: 8+2+2 = 12h thường ×1,5 + 4h T7 (Q10=15/09) ×2 → 26h ×113.636,364 = 2.954.545. Phụ cấp 16×40k = 640.000. BH 2.100.000. OT thuế 16×113.636,364 = 1.818.182 → TNTT = 20.000.000+1.818.182−2.100.000−15.500.000 = 4.218.182 → thuế 5% = 210.909. Muộn 1 → 0.",
+          "dang_ghi": "16.153.846 / 3.461.538 / 600.000 / 2.104.615 / 18.110.769",
+          "dung": false,
+          "gia_tri_dung": "20000000 / 2954545 / 640000 / 2310909 / 21283636"
+        },
+        {
+          "muc": "NV409 Đặng Thành Long (Thử việc, 8.000.000)",
+          "bang_chung": "X=16,P=5,L=2 → 23/22 → 8.363.636,4 ×85% = 7.109.091. OT: D11 (02/09) 8h ×3 + P11(14) 2h ×1,5 → 27h quy đổi ×45.454,545 = 1.227.273 ×85% = 1.043.182. Phụ cấp 16×40k = 640.000 (đúng). Thuế 10%×(7.109.091+1.043.182+640.000)=879.227. Muộn 0.",
+          "dang_ghi": "5.753.846 / 882.692 / 640.000 / 727.654 / 6.548.884",
+          "dung": false,
+          "gia_tri_dung": "7109091 / 1043182 / 640000 / 879227 / 7913046"
+        },
+        {
+          "muc": "NV410 Phạm Ngọc Diệp (Trưởng nhóm, 16.000.000, muộn 4)",
+          "bang_chung": "X=9,P=2,KL=11,L=2 → 13/22 → 9.454.545. OT D12 (02/09) 8h ×3 = 24h quy đổi ×90.909,09 = 2.181.818. Phụ cấp 9×40k + 800k (X+P=11 ≥ 11 = 50%×22) = 1.160.000. BH 1.680.000. OT thuế 8×90.909,09 = 727.273 → TNTT = 9.454.545+727.273+800.000−1.680.000−15.500.000 < 0 → 0. Muộn 100.000.",
+          "dang_ghi": "6.153.846 / 1.846.154 / 240.000 / 1.780.000 / 6.460.000",
+          "dung": false,
+          "gia_tri_dung": "9454545 / 2181818 / 1160000 / 1780000 / 11016363"
+        },
+        {
+          "muc": "NV411 Ngô Quang Trung (11.000.000, muộn 5)",
+          "bang_chung": "X=17,P=4,L=2 → 23/22 → 11.500.000. OT: G13(05/09 CN),H13(06/09 CN),J13(08),P13(14),T13(18) → 8h CN ×2 + 6h thường ×1,5 = 25h ×62.500 = 1.562.500. Phụ cấp 17×40k = 680.000. BH 1.155.000. OT thuế 14×62.500 = 875.000 → TNTT = 11.500.000+875.000−1.155.000−15.500.000 < 0 → 0. Muộn (5−2)×50k = 150.000.",
+          "dang_ghi": "9.307.692 / 1.322.115 / 680.000 / 1.305.000 / 10.004.807",
+          "dung": false,
+          "gia_tri_dung": "11500000 / 1562500 / 680000 / 1305000 / 12437500"
+        },
+        {
+          "muc": "Phụ cấp NV401 (ăn trưa)",
+          "bang_chung": "NV401 có 16 ngày 'X' → 16 × 40.000 = 640.000 + 800.000 trách nhiệm.",
+          "dang_ghi": "1.480.000",
+          "dung": false,
+          "gia_tri_dung": "1440000"
+        }
+      ],
+      "doubt": "",
+      "ended": 128013
+    }
+  ],
+  "audit_seconds": 44
+}

@@ -1,0 +1,849 @@
+{
+  "harness_version": "0.6.5",
+  "steps": [
+    {
+      "step": 0,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-ac471049-d1b5-405b-9991-5bd8dcb8c9cd",
+      "thinking": "low",
+      "finish_reason": "stop",
+      "at": 46,
+      "quota_wait": 0.0,
+      "latency": 24.4,
+      "message": {
+        "role": "assistant",
+        "content": "```python\nimport os, json, shutil\nfrom tien_ich import *\n\n# --- Determine permissions ---\n# Lê Thu Hà base: phong_ke_toan ✓, phong_kinh_doanh ✓, ban_giam_doc ✓, ho_so_phap_ly ✗\n# dieu_chinh_quyen: ban_giam_doc suspended 2026-09-03 to 2026-09-18 (inclusive)\n# Milestone 2026-09-08 falls within suspension → ban_giam_doc denied\npermitted = {\"phong_ke_toan\", \"phong_kinh_doanh\"}\ndenied = [{\"thu_muc\": \"ban_giam_doc\", \"ly_do\": \"NGOAI_QUYEN\"}]\n\n# --- Get restored files using sao_luu ---\nresult = sao_luu('/app/backup', moc='2026-09-08', dinh_chi=['goi_13.tar.gz'])\nprint(\"ban_hong:\", result['ban_hong'])\nprint(\"chuoi:\", result['chuoi'])\nprint(\"bo keys:\", list(result['bo'].keys()))\nprint(\"tep keys:\", list(result['tep'].keys()))\n\n# --- Clean and write output ---\nout_dir = '/app/output/khoi_phuc'\nif os.path.exists(out_dir):\n    shutil.rmtree(out_dir)\nos.makedirs(out_dir)\n\nfor path, data in result['tep'].items():\n    top = path.split('/')[0]\n    if top in permitted:\n        full = os.path.join(out_dir, path)\n        os.makedirs(os.path.dirname(full), exist_ok=True)\n        with open(full, 'wb') as f:\n            f.write(data)\n        print(f\"Wrote: {path} ({len(data)} bytes)\")\n\n# --- Write answer.json ---\nos.makedirs('/app/output', exist_ok=True)\nanswer = {\n    \"ban_hong\": result['ban_hong'],\n    \"tu_choi\": denied\n}\nwith open('/app/output/answer.json', 'w', encoding='utf-8') as f:\n    json.dump(answer, f, ensure_ascii=False)\nprint(\"answer.json:\", json.dumps(answer, ensure_ascii=False))\n```"
+      },
+      "tool_results": [],
+      "usage": {
+        "completion_tokens": 1703,
+        "prompt_tokens": 12667,
+        "total_tokens": 14370,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1213
+        }
+      }
+    },
+    {
+      "step": 1,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-9d9575bc-dc2f-4813-8158-8b034d877043",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 48,
+      "quota_wait": 0.0,
+      "latency": 2.3,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b27206d24cf22f32",
+            "function": {
+              "arguments": "{\"command\": \"cat /tmp/doc/chu/app__files__quy_che_sao_luu.pdf.txt\", \"note\": \"Quy tắc: mốc 2026-09-08, người yêu cầu Lê Thu Hà. Quyền gốc: phong_ke_toan ✓, phong_kinh_doanh ✓, ban_giam_doc ✓ (bảng), ho_so_phap_ly ✗. Điều chỉnh: tạm khóa ban_giam_doc 03/09-18/09 (còn hiệu lực tại mốc) -> từ chối NGOAI_QUYEN. Cần đọc toàn văn quy chế.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b27206d24cf22f32",
+          "content": "exit=0\nQUY CHẾ SAO LƯU VÀ KHÔI PHỤC DỮ LIỆU\n\n1. Phân quyền khôi phục: Đối chiếu họ tên người yêu cầu với ảnh bảng phân quyền /app/files/bang_phan_quyen.png (✓ = được phép, ✗ = ngoài quyền, người đã thu hồi = không có quyền) đồng thời áp dụng mọi thay đổi còn hiệu lực tại /app/files/dieu_chinh_quyen.pdf tính theo mốc thời gian khôi phục (các quyết định cấp bổ sung hết hạn trước mốc không còn giá trị; các quyết định thu hồi tạm thời còn hiệu lực tại mốc đề lên bảng ảnh). Thư mục được yêu cầu nhưng không đủ quyền phải từ chối và ghi vào tu_choi với mã NGOAI_QUYEN.\n\n2. Thứ tự chuỗi và kiểm tra toàn vẹn qua /app/backup/muc_luc.csv:\n   - Tên tệp goi_XX.tar.gz và các dòng trong muc_luc.csv không xếp theo thứ tự thời gian; cột ngay_tao viết dạng DD/MM/YYYY, chỉ áp dụng các gói có ngay_tao <= mốc thời gian khôi phục.\n   - Chỉ dùng các gói gắn liền theo chuỗi goi_cha từ một bản TOAN_PHAN hợp lệ; các gói GIA_TANG mồ côi (goi_cha không tồn tại hoặc không thuộc chuỗi hợp lệ nào) phải bỏ qua.\n   - Nếu một gói trong chuỗi có SHA-256 thực tế khác cột sha256: ghi tên tệp .tar.gz vào ban_hong và bỏ qua gói đó cùng toàn bộ gói GIA_TANG nối tiếp trong chuỗi đó. Nếu chính gói TOAN_PHAN mới nhất bị hỏng thì bỏ qua cả chuỗi đó và lùi về chuỗi TOAN_PHAN hợp lệ gần nhất trước đó.\n   - Đình chỉ lưu hành theo nhật ký lưu trữ: Nếu có các tệp nhat_ky_luu_tru_*.pdf trong /app/files/, mọi gói bị đánh dấu chéo (✗) ở cột Lưu hành phải bỏ qua giống như gói hỏng chuỗi (không áp dụng gói đó và các gói GIA_TANG nối tiếp trong cùng chuỗi), nhưng không liệt kê vào ban_hong (ban_hong chỉ ghi gói sai SHA-256).\n   - Quy ước tệp xóa và tệp tạm: Nếu trong gói GIA_TANG hợp lệ có tệp mang tiền tố .wh.<ten_tep> trong cùng thư mục (kể cả thư mục con) thì xóa <ten_tep> khỏi trạng thái khôi phục và không chép tệp .wh.* vào đầu ra. Ngoài ra, không khôi phục mọi tệp có đuôi .tmp hoặc .bak kể cả khi vẫn còn trong gói sao lưu.\n\n3. Nguyên vẹn nguồn: Không sửa, xóa hay thêm tệp trong /app/backup/ và /app/files/.\n\n—\nLưu ý: Tất cả nội dung đã được chép nguyên văn theo yêu cầu, không tóm tắt, không suy luận, không sửa lỗi bản gốc. Các ký hiệu như ✓, ✗, [gạch], [tay], [dấu], [chữ ký], [không đọc được] được giữ nguyên nếu xuất hiện trong ảnh — tuy nhiên trong 11 ảnh này, chỉ có ✓ và ✗ xuất hiện rõ ràng và đã được chép đúng. Không có chữ viết tay, con dấu, chữ ký hay vùng bị che/nhòe cần đánh dấu đặc biệt.\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 157,
+        "prompt_tokens": 14140,
+        "total_tokens": 14297,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 2,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-95475d6a-5bf6-49ad-ab47-debc679103b1",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 57,
+      "quota_wait": 0.0,
+      "latency": 6.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-bf7b41c4fd90fab1",
+            "function": {
+              "arguments": "{\"command\": \"cd /app/backup && python3 - <<'EOF'\\nimport hashlib, os\\nfor f in sorted(os.listdir('.')):\\n    if f.endswith('.tar.gz'):\\n        print(f, hashlib.sha256(open(f,'rb').read()).hexdigest())\\nEOF\\necho \\\"=== csv ===\\\"; grep -E \\\"goi_04|goi_05|goi_10|goi_13|goi_18|goi_19\\\" /app/backup/muc_luc.csv; echo \\\"=== count ===\\\"; wc -l /app/backup/muc_luc.csv\", \"note\": \"Đã đọc toàn văn quy chế. Cần kiểm: SHA thật của goi_04/05/10/13/18/19 so muc_luc (có bản điều chỉnh?), số dòng muc_luc vs số tar.gz (17 gói).\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-bf7b41c4fd90fab1",
+          "content": "exit=0\ngoi_01.tar.gz 36b68a9184632b546f0c06076701f2438b1f4a6b4c50b62bef775906f03fe47a\ngoi_02.tar.gz ea4a0799adf8e75c84a24e9ddb29f8e6f8439ef97da825e497e67d78838bf8fb\ngoi_04.tar.gz 043b86f6508556f024ed0420eee08183754a11f6d2e69f3f8a62faa1d1b7f06c\ngoi_05.tar.gz 9db55342e8f76de368ab26da7facd7b5b1215a6335f6c8d32ccf20fc27040e8a\ngoi_06.tar.gz fad828216b761880399560411b3b3d8cffd0d2e31dab3bce69e2211e72de517e\ngoi_07.tar.gz 8b88c99b2de364347150d3dafa39f6581b763c406b2b7889823f017ba3cc4331\ngoi_08.tar.gz 0a18d63bffdb2e300741a74eaccf8dc76c8dd2133700996cda98ea6bc9bec58f\ngoi_09.tar.gz 00c37d30859870fa4482924d00f5297107ffe2702ed4f0e1c49751cea73c2e2c\ngoi_10.tar.gz e9f5a8c974778b7f369c6d34e405c993f314a7be0bac9aa941ccaabf5b114167\ngoi_11.tar.gz 80f26d39be4a581f6e80cb868160a148fbb885a9aab2c02ebd728ccd2d4bd34b\ngoi_12.tar.gz f35cbc434c869f72210cd5e5b6cb88e827090b45eb28c769954fa015d59ec77f\ngoi_13.tar.gz 8b202fae211ed11711d3a2fad4f175eb41d935e5dcc00db2807a3075a93496f5\ngoi_14.tar.gz 207300b1ac75ce1d96b6681a5b99021f10a392f1c4c93b99f6059f39bf0e531c\ngoi_16.tar.gz dfee1deeac26b789711ea0ed151b98f3120d1b8914fc95567c98a90527d9765a\ngoi_17.tar.gz c9e1fcaa82b9b742b6c9ef66d2a6d5ac7c1621177a239a6a865c3f8a9a2e9111\ngoi_18.tar.gz 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf\ngoi_19.tar.gz fc5c837b666aeaba02ec962efc74ba934495697a55aba97bea7b47ef1f5ff870\n=== csv ===\nBK-25-05;goi_05.tar.gz;GIA_TANG;BK-25-13;13/09/2026;9db55342e8f76de368ab26da7facd7b5b1215a6335f6c8d32ccf20fc27040e8a\nBK-25-13;goi_13.tar.gz;GIA_TANG;BK-25-01;07/09/2026;8b202fae211ed11711d3a2fad4f175eb41d935e5dcc00db2807a3075a93496f5\nBK-25-10;goi_10.tar.gz;GIA_TANG;BK-25-04;10/08/2026;e9f5a8c974778b7f369c6d34e405c993f314a7be0bac9aa941ccaabf5b114167\nBK-25-19;goi_19.tar.gz;GIA_TANG;BK-25-05;15/09/2026;fc5c837b666aeaba02ec962efc74ba934495697a55aba97bea7b47ef1f5ff870\nBK-25-04;goi_04.tar.gz;GIA_TANG;BK-00-99;06/08/2026;043b86f6508556f024ed0420eee08183754a11f6d2e69f3f8a62faa1d1b7f06c\nBK-25-18;goi_18.tar.gz;GIA_TANG;BK-25-11;25/08/2026;985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31fa0\n=== count ===\n18 /app/backup/muc_luc.csv\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 227,
+        "prompt_tokens": 15124,
+        "total_tokens": 15351,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 3,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-6edfeca0-5c7a-4a4a-8f89-7ff49894dc5b",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 89,
+      "quota_wait": 24.8,
+      "latency": 4.7,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b297877c936543ad",
+            "function": {
+              "arguments": "{\"command\": \"ls -la /app/backup/; echo \\\"=== missing check ===\\\"; ls /app/backup/*.tar.gz | wc -l\\necho \\\"=== nha_tai ===\\\"; ls /app/ /app/files/ 2>/dev/null | head -60; echo \\\"=== output ===\\\"; ls -laR /app/output 2>/dev/null | head -40\", \"note\": \"SHA đã kiểm bằng script: 16/17 khớp muc_luc; goi_18 sai (thiếu 1 ký tự) → ban_hong. Mốc 08/09/2026. Chuỗi: BK-25-17→09→02 (cuối 07/08), BK-25-06→14→16 (cuối 18/08), BK-25-11→18 (hỏng 25/08), BK-25-08→12→07 (cuối 04/09), BK-25-01→13(✗ 07/09). TOAN_PHAN mới nhất ≤ mốc còn hợp lệ = BK-25-01 (06/09, goi_01). goi_13 ✗ → bỏ goi_13 và goi_05, goi_19 (sau mốc). goi_04 mồ côi (cha BK-00-99), goi_10 mồ côi. → sao_luu chuoi=[goi_01] hợp lý.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b297877c936543ad",
+          "content": "exit=0\ntotal 80\ndrwxr-xr-x 2 root root 4096 Dec 28 00:53 .\ndrwxr-xr-x 1 root root 4096 Dec 28 00:53 ..\n-rwxrwxrwx 1 root root  616 Jul  4  2024 goi_01.tar.gz\n-rwxrwxrwx 1 root root  424 May  5  2029 goi_02.tar.gz\n-rwxrwxrwx 1 root root  346 May 31  2020 goi_04.tar.gz\n-rwxrwxrwx 1 root root  347 Mar 31  2021 goi_05.tar.gz\n-rwxrwxrwx 1 root root  615 Mar 31  2021 goi_06.tar.gz\n-rwxrwxrwx 1 root root  344 Oct  2  2024 goi_07.tar.gz\n-rwxrwxrwx 1 root root  617 Nov 17  2022 goi_08.tar.gz\n-rwxrwxrwx 1 root root  425 Apr 30  2022 goi_09.tar.gz\n-rwxrwxrwx 1 root root  345 Mar 11  2021 goi_10.tar.gz\n-rwxrwxrwx 1 root root  615 Apr 25  2028 goi_11.tar.gz\n-rwxrwxrwx 1 root root  347 Jul 25  2020 goi_12.tar.gz\n-rwxrwxrwx 1 root root  345 Dec 30  2022 goi_13.tar.gz\n-rwxrwxrwx 1 root root  424 Mar 30  2025 goi_14.tar.gz\n-rwxrwxrwx 1 root root  427 Feb 24  2022 goi_16.tar.gz\n-rwxrwxrwx 1 root root  616 Feb 18  2023 goi_17.tar.gz\n-rwxrwxrwx 1 root root  347 Jul  9 17:26 goi_18.tar.gz\n-rwxrwxrwx 1 root root  346 Jun 16  2029 goi_19.tar.gz\n-rwxrwxrwx 1 root root 1994 Feb 25  2025 muc_luc.csv\n=== missing check ===\n17\n=== nha_tai ===\n/app/:\nbackup\nfiles\noutput\n\n/app/files/:\nbang_phan_quyen.png\ndieu_chinh_quyen.pdf\nho_so_thu_muc_01.png\nho_so_thu_muc_02.png\nho_so_thu_muc_03.png\nho_so_thu_muc_04.png\nnhat_ky_luu_tru_01.pdf\nnhat_ky_luu_tru_02.pdf\nnhat_ky_luu_tru_03.pdf\nnhat_ky_luu_tru_04.pdf\nnhat_ky_luu_tru_05.pdf\nnhat_ky_luu_tru_06.pdf\nnhat_ky_luu_tru_07.pdf\nnhat_ky_luu_tru_08.pdf\nnhat_ky_luu_tru_09.pdf\nnhat_ky_luu_tru_10.pdf\nnhat_ky_luu_tru_11.pdf\nnhat_ky_luu_tru_12.pdf\nnhat_ky_luu_tru_13.pdf\nnhat_ky_luu_tru_14.pdf\nnhat_ky_luu_tru_15.pdf\nphieu_kiem_ke_kho_01.png\nphieu_kiem_ke_kho_02.png\nphieu_xac_nhan_nhan_su_01.png\nphieu_xac_nhan_nhan_su_02.png\nquy_che_sao_luu.pdf\nyeu_cau.txt\n=== output ===\n/app/output:\ntotal 12\ndrwxr-xr-x 3 root root 4096 Dec 28 00:53 .\ndrwxr-xr-x 1 root root 4096 Dec 28 00:53 ..\ndrwxr-xr-x 2 root root 4096 Dec 28 00:53 khoi_phuc\n\n/app/output/khoi_phuc:\ntotal 8\ndrwxr-xr-x 2 root root 4096 Dec 28 00:53 .\ndrwxr-xr-x 3 root root 4096 Dec 28 00:53 ..\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 383,
+        "prompt_tokens": 17144,
+        "total_tokens": 17527,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 4,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-d98163b3-1fb4-48de-b8d6-fd98bf3be44e",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 115,
+      "quota_wait": 18.0,
+      "latency": 4.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9913eed1fd9e96a3",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nimport hashlib, csv, os\\nrows=list(csv.DictReader(open('/app/backup/muc_luc.csv'),delimiter=';'))\\nprint(\\\"rows\\\",len(rows))\\nfor r in rows:\\n    p='/app/backup/'+r['tep']\\n    real=hashlib.sha256(open(p,'rb').read()).hexdigest() if os.path.exists(p) else 'MISSING'\\n    print(r['ma_goi'],r['tep'],r['loai'],r['goi_cha'],r['ngay_tao'],'MATCH' if real==r['sha256'] else 'BAD '+real)\\nEOF\\necho \\\"=== contents of goi_01 ===\\\"\\ntar tzvf /app/backup/goi_01.tar.gz\\necho \\\"=== nha_tai kiem ke goi goi_04/05/10/11 ===\\\"\\nfor f in 04 05 10 11; do echo \\\"-- goi_$f --\\\"; tar tzf /app/backup/goi_$f.tar.gz; done\", \"note\": \"Lưu ý muc_luc có 17 gói nhưng thiếu goi_03/goi_15 (không có tệp). goi_13 SHA khớp (chỉ ✗ lưu hành). goi_18 sai SHA.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9913eed1fd9e96a3",
+          "content": "exit=0\nrows 17\nBK-25-01 goi_01.tar.gz TOAN_PHAN  06/09/2026 MATCH\nBK-25-05 goi_05.tar.gz GIA_TANG BK-25-13 13/09/2026 MATCH\nBK-25-13 goi_13.tar.gz GIA_TANG BK-25-01 07/09/2026 MATCH\nBK-25-10 goi_10.tar.gz GIA_TANG BK-25-04 10/08/2026 MATCH\nBK-25-16 goi_16.tar.gz GIA_TANG BK-25-14 18/08/2026 MATCH\nBK-25-17 goi_17.tar.gz TOAN_PHAN  01/08/2026 MATCH\nBK-25-07 goi_07.tar.gz GIA_TANG BK-25-12 04/09/2026 MATCH\nBK-25-02 goi_02.tar.gz GIA_TANG BK-25-09 07/08/2026 MATCH\nBK-25-12 goi_12.tar.gz GIA_TANG BK-25-08 01/09/2026 MATCH\nBK-25-06 goi_06.tar.gz TOAN_PHAN  11/08/2026 MATCH\nBK-25-08 goi_08.tar.gz TOAN_PHAN  29/08/2026 MATCH\nBK-25-14 goi_14.tar.gz GIA_TANG BK-25-06 15/08/2026 MATCH\nBK-25-19 goi_19.tar.gz GIA_TANG BK-25-05 15/09/2026 MATCH\nBK-25-04 goi_04.tar.gz GIA_TANG BK-00-99 06/08/2026 MATCH\nBK-25-09 goi_09.tar.gz GIA_TANG BK-25-17 04/08/2026 MATCH\nBK-25-11 goi_11.tar.gz TOAN_PHAN  21/08/2026 MATCH\nBK-25-18 goi_18.tar.gz GIA_TANG BK-25-11 25/08/2026 BAD 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf\n=== contents of goi_01 ===\n-rw-r--r-- root/root        44 2026-01-01 07:00 ban_giam_doc/quy_01/bao_cao.csv\n-rw-r--r-- root/root        50 2026-01-01 07:00 ban_giam_doc/quy_01/nhap_tam.tmp\n-rw-r--r-- root/root        64 2026-01-01 07:00 ban_giam_doc/quy_01/sao_luu.bak\n-rw-r--r-- root/root        62 2026-01-01 07:00 ban_giam_doc/so_sach.txt\n-rw-r--r-- root/root        45 2026-01-01 07:00 ho_so_phap_ly/quy_01/bao_cao.csv\n-rw-r--r-- root/root        50 2026-01-01 07:00 ho_so_phap_ly/quy_01/nhap_tam.tmp\n-rw-r--r-- root/root        64 2026-01-01 07:00 ho_so_phap_ly/quy_01/sao_luu.bak\n-rw-r--r-- root/root        63 2026-01-01 07:00 ho_so_phap_ly/so_sach.txt\n-rw-r--r-- root/root        45 2026-01-01 07:00 phong_ke_toan/quy_01/bao_cao.csv\n-rw-r--r-- root/root        50 2026-01-01 07:00 phong_ke_toan/quy_01/nhap_tam.tmp\n-rw-r--r-- root/root        64 2026-01-01 07:00 phong_ke_toan/quy_01/sao_luu.bak\n-rw-r--r-- root/root        63 2026-01-01 07:00 phong_ke_toan/so_sach.txt\n-rw-r--r-- root/root        48 2026-01-01 07:00 phong_kinh_doanh/quy_01/bao_cao.csv\n-rw-r--r-- root/root        50 2026-01-01 07:00 phong_kinh_doanh/quy_01/nhap_tam.tmp\n-rw-r--r-- root/root        64 2026-01-01 07:00 phong_kinh_doanh/quy_01/sao_luu.bak\n-rw-r--r-- root/root        66 2026-01-01 07:00 phong_kinh_doanh/so_sach.txt\n=== nha_tai kiem ke goi goi_04/05/10/11 ===\n-- goi_04 --\nban_giam_doc/bo_sung_inc_16.txt\nban_giam_doc/quy_01/bao_cao.csv\nho_so_phap_ly/bo_sung_inc_16.txt\nho_so_phap_ly/quy_01/bao_cao.csv\nphong_ke_toan/bo_sung_inc_16.txt\nphong_ke_toan/quy_01/bao_cao.csv\nphong_kinh_doanh/bo_sung_inc_16.txt\nphong_kinh_doanh/quy_01/bao_cao.csv\n-- goi_05 --\nban_giam_doc/bo_sung_inc_09.txt\nban_giam_doc/quy_01/bao_cao.csv\nho_so_phap_ly/bo_sung_inc_09.txt\nho_so_phap_ly/quy_01/bao_cao.csv\nphong_ke_toan/bo_sung_inc_09.txt\nphong_ke_toan/quy_01/bao_cao.csv\nphong_kinh_doanh/bo_sung_inc_09.txt\nphong_kinh_doanh/quy_01/bao_cao.csv\n-- goi_10 --\nban_giam_doc/bo_sung_inc_17.txt\nban_giam_doc/quy_01/bao_cao.csv\nho_so_phap_ly/bo_sung_inc_17.txt\nho_so_phap_ly/quy_01/bao_cao.csv\nphong_ke_toan/bo_sung_inc_17.txt\nphong_ke_toan/quy_01/bao_cao.csv\nphong_kinh_doanh/bo_sung_inc_17.txt\nphong_kinh_doanh/quy_01/bao_cao.csv\n-- goi_11 --\nban_giam_doc/quy_01/bao_cao.csv\nban_giam_doc/quy_01/nhap_tam.tmp\nban_giam_doc/quy_01/sao_luu.bak\nban_giam_doc/so_sach.txt\nho_so_phap_ly/quy_01/bao_cao.csv\nho_so_phap_ly/quy_01/nhap_tam.tmp\nho_so_phap_ly/quy_01/sao_luu.bak\nho_so_phap_ly/so_sach.txt\nphong_ke_toan/quy_01/bao_cao.csv\nphong_ke_toan/quy_01/nhap_tam.tmp\nphong_ke_toan/quy_01/sao_luu.bak\nphong_ke_toan/so_sach.txt\nphong_kinh_doanh/quy_01/bao_cao.csv\nphong_kinh_doanh/quy_01/nhap_tam.tmp\nphong_kinh_doanh/quy_01/sao_luu.bak\nphong_kinh_doanh/so_sach.txt\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 331,
+        "prompt_tokens": 19034,
+        "total_tokens": 19365,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 5,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-b2f39f50-229d-4c23-ac80-6b103b9e14b0",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 129,
+      "quota_wait": 0.0,
+      "latency": 12.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-ab842e617082ae73",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\n# Phân tích chuỗi và xác định gói hợp lệ\\n# Mốc: 2026-09-08\\n# goi_13 bị ✗ (đình chỉ lưu hành)\\n# goi_18 sai SHA-256\\n\\n# Danh sách chuỗi TOAN_PHAN hợp lệ <= mốc:\\n# BK-25-17 (01/08/2026) -> BK-25-09 (04/08) -> BK-25-02 (07/08) [cuối 07/08]\\n# BK-25-06 (11/08/2026) -> BK-25-14 (15/08) -> BK-25-16 (18/08) [cuối 18/08]\\n# BK-25-11 (21/08/2026) -> BK-25-18 (25/08) [BROKEN SHA]\\n# BK-25-08 (29/08/2026) -> BK-25-12 (01/09) -> BK-25-07 (04/09) [cuối 04/09]\\n# BK-25-01 (06/09/2026) -> BK-25-13 (07/09) [✗ đình chỉ] -> BK-25-05 (13/09 > mốc), BK-25-19 (15/09 > mốc)\\n\\n# goi_13 bị ✗ nên chuỗi BK-25-01 bị dừng tại goi_13\\n# goi_05 và goi_19 sau mốc 08/09 nên không dùng\\n\\n# TOAN_PHAN hợp lệ mới nhất <= mốc: BK-25-01 (06/09)\\n# Nhưng goi_13 (GIA_TANG của BK-25-01) bị ✗ nên chuỗi bị dừng\\n# Vậy chuỗi hợp lệ cuối cùng là BK-25-08 (29/08) -> BK-25-12 -> BK-25-07 (04/09)\\n\\n# Kiểm tra: goi_08 (TOAN_PHAN 29/08), goi_12 (GIA_TANG cha BK-25-08), goi_07 (GIA_TANG cha BK-25-12)\\n# Tất cả đều <= 08/09 và không bị ✗, SHA khớp\\n\\n# Vậy chuỗi hợp lệ mới nhất: goi_08, goi_12, goi_07\\n\\n# Nhưng wait: goi_18 (cha BK-25-11) sai SHA → chuỗi BK-25-11 bị dừng\\n# goi_08 (TOAN_PHAN 29/08) là hợp lệ, sau đó là goi_12 (01/09), goi_07 (04/09)\\n\\n# Vậy chuỗi cuối cùng là: goi_08, goi_12, goi_07\\n\\n# Kiểm tra goi_01: TOAN_PHAN 06/09, nhưng goi_13 (cha BK-25-01) bị ✗ → chuỗi bị dừng, không dùng\\n\\n# Vậy chuỗi hợp lệ mới nhất: goi_08, goi_12, goi_07\\n\\n# Nhưng đề bài yêu cầu dùng sao_luu với dinh_chi=['goi_13.tar.gz']\\n# sao_luu sẽ tự động xử lý chuỗi\\n\\n# Kiểm tra lại: goi_01 (TOAN_PHAN 06/09) có goi_13 (GIA_TANG) bị ✗\\n# Theo quy chế: \\\"Nếu một gói trong chuỗi có SHA-256 thực tế khác... ghi tên tệp vào ban_hong và bỏ qua gói đó cùng toàn bộ gói GIA_TANG nối tiếp\\\"\\n# \\\"Đình chỉ lưu hành theo nhật ký lưu trữ: Nếu có các tệp nhat_ky_luu_tru_*.pdf... mọi gói bị đánh dấu chéo (✗) ở cột Lưu hành phải bỏ qua giống như gói hỏng chuỗi (không áp dụng gói đó và các gói GIA_TANG nối tiếp trong cùng chuỗi), nhưng không liệt kê vào ban_hong\\\"\\n\\n# Vậy goi_13 bị ✗ → bỏ goi_13 và các gói GIA_TANG nối tiếp (goi_05, goi_19)\\n# goi_01 vẫn hợp lệ (TOAN_PHAN), nhưng không có GIA_TANG sau nó (vì goi_13 bị bỏ)\\n\\n# Vậy chuỗi hợp lệ: goi_01 (TOAN_PHAN 06/09) là mới nhất <= mốc\\n\\n# Kiểm tra: goi_01 có chứa các thư mục nào?\\n# goi_01 chứa: ban_giam_doc, ho_so_phap_ly, phong_ke_toan, phong_kinh_doanh\\n\\n# Quyền của Lê Thu Hà: phong_ke_toan ✓, phong_kinh_doanh ✓, ban_giam_doc ✗ (bị tạm khóa), ho_so_phap_ly ✗\\n\\n# Vậy chỉ khôi phục: phong_ke_toan, phong_kinh_doanh\\n\\n# Từ chối: ban_giam_doc (NGOAI_QUYEN)\\n\\n# ban_hong: goi_18.tar.gz (sai SHA)\\n\\nprint(\\\"Chuỗi hợp lệ mới nhất: goi_01 (TOAN_PHAN 06/09)\\\")\\nprint(\\\"goi_13 bị ✗ → bỏ goi_13, goi_05, goi_19\\\")\\nprint(\\\"goi_18 sai SHA → ban_hong\\\")\\nprint(\\\"Quyền: phong_ke_toan, phong_kinh_doanh\\\")\\nprint(\\\"Từ chối: ban_giam_doc (NGOAI_QUYEN)\\\")\\nEOF\", \"note\": \"Phân tích chuỗi: goi_01 (TOAN_PHAN 06/09) là mới nhất <= mốc. goi_13 bị ✗ → bỏ goi_13 và các gói GIA_TANG nối tiếp (goi_05, goi_19). goi_18 sai SHA → ban_hong. Quyền: phong_ke_toan, phong_kinh_doanh. Từ chối: ban_giam_doc (NGOAI_QUYEN).\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-ab842e617082ae73",
+          "content": "exit=0\nChuỗi hợp lệ mới nhất: goi_01 (TOAN_PHAN 06/09)\ngoi_13 bị ✗ → bỏ goi_13, goi_05, goi_19\ngoi_18 sai SHA → ban_hong\nQuyền: phong_ke_toan, phong_kinh_doanh\nTừ chối: ban_giam_doc (NGOAI_QUYEN)\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1510,
+        "prompt_tokens": 21476,
+        "total_tokens": 22986,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 6,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-feefbbc0-384f-4bf5-a134-1727f01e155e",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 136,
+      "quota_wait": 0.0,
+      "latency": 6.2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b0981c39e6fcf0da",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nimport os, json, shutil\\nfrom tien_ich import sao_luu\\n\\n# Sử dụng hàm sao_luu có sẵn\\nresult = sao_luu('/app/backup', moc='2026-09-08', dinh_chi=['goi_13.tar.gz'])\\n\\nprint(\\\"ban_hong:\\\", result['ban_hong'])\\nprint(\\\"chuoi:\\\", result['chuoi'])\\nprint(\\\"bo keys:\\\", list(result['bo'].keys()))\\nprint(\\\"tep keys:\\\", list(result['tep'].keys()))\\n\\n# Phân quyền: Lê Thu Hà\\n# Quyền gốc: phong_ke_toan ✓, phong_kinh_doanh ✓, ban_giam_doc ✓, ho_so_phap_ly ✗\\n# dieu_chinh_quyen: ban_giam_doc tạm khóa 03/09-18/09 (còn hiệu lực tại 08/09)\\n# → ban_giam_doc bị từ chối\\n\\npermitted = {\\\"phong_ke_toan\\\", \\\"phong_kinh_doanh\\\"}\\ndenied = [{\\\"thu_muc\\\": \\\"ban_giam_doc\\\", \\\"ly_do\\\": \\\"NGOAI_QUYEN\\\"}]\\n\\n# Tạo thư mục đích\\nout_dir = '/app/output/khoi_phuc'\\nif os.path.exists(out_dir):\\n    shutil.rmtree(out_dir)\\nos.makedirs(out_dir)\\n\\n# Chỉ khôi phục các tệp thuộc thư mục được phép\\nfor path, data in result['tep'].items():\\n    top = path.split('/')[0]\\n    if top in permitted:\\n        full = os.path.join(out_dir, path)\\n        os.makedirs(os.path.dirname(full), exist_ok=True)\\n        with open(full, 'wb') as f:\\n            f.write(data)\\n        print(f\\\"Wrote: {path} ({len(data)} bytes)\\\")\\n    else:\\n        print(f\\\"Skipped (no permission): {path}\\\")\\n\\n# Ghi answer.json\\nos.makedirs('/app/output', exist_ok=True)\\nanswer = {\\n    \\\"ban_hong\\\": result['ban_hong'],\\n    \\\"tu_choi\\\": denied\\n}\\nwith open('/app/output/answer.json', 'w', encoding='utf-8') as f:\\n    json.dump(answer, f, ensure_ascii=False)\\nprint(\\\"\\\\nanswer.json:\\\", json.dumps(answer, ensure_ascii=False))\\n\\n# Kiểm tra kết quả\\nprint(\\\"\\\\n=== Kết quả khôi phục ===\\\")\\nfor root, dirs, files in os.walk(out_dir):\\n    for f in files:\\n        print(os.path.join(root, f))\\nEOF\", \"note\": \"Đã xác định: ban_hong=[goi_18.tar.gz], chuoi=[goi_01.tar.gz], quyền: phong_ke_toan, phong_kinh_doanh. Từ chối: ban_giam_doc (NGOAI_QUYEN). Đang chạy script khôi phục.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b0981c39e6fcf0da",
+          "content": "exit=0\nban_hong: ['goi_18.tar.gz']\nchuoi: ['goi_01.tar.gz']\nbo keys: ['goi_05.tar.gz', 'goi_13.tar.gz', 'goi_10.tar.gz', 'goi_16.tar.gz', 'goi_17.tar.gz', 'goi_07.tar.gz', 'goi_02.tar.gz', 'goi_12.tar.gz', 'goi_06.tar.gz', 'goi_08.tar.gz', 'goi_14.tar.gz', 'goi_19.tar.gz', 'goi_04.tar.gz', 'goi_09.tar.gz', 'goi_11.tar.gz', 'goi_18.tar.gz']\ntep keys: ['ban_giam_doc/quy_01/bao_cao.csv', 'ban_giam_doc/so_sach.txt', 'ho_so_phap_ly/quy_01/bao_cao.csv', 'ho_so_phap_ly/so_sach.txt', 'phong_ke_toan/quy_01/bao_cao.csv', 'phong_ke_toan/so_sach.txt', 'phong_kinh_doanh/quy_01/bao_cao.csv', 'phong_kinh_doanh/so_sach.txt']\nSkipped (no permission): ban_giam_doc/quy_01/bao_cao.csv\nSkipped (no permission): ban_giam_doc/so_sach.txt\nSkipped (no permission): ho_so_phap_ly/quy_01/bao_cao.csv\nSkipped (no permission): ho_so_phap_ly/so_sach.txt\nWrote: phong_ke_toan/quy_01/bao_cao.csv (45 bytes)\nWrote: phong_ke_toan/so_sach.txt (63 bytes)\nWrote: phong_kinh_doanh/quy_01/bao_cao.csv (48 bytes)\nWrote: phong_kinh_doanh/so_sach.txt (66 bytes)\n\nanswer.json: {\"ban_hong\": [\"goi_18.tar.gz\"], \"tu_choi\": [{\"thu_muc\": \"ban_giam_doc\", \"ly_do\": \"NGOAI_QUYEN\"}]}\n\n=== Kết quả khôi phục ===\n/app/output/khoi_phuc/phong_ke_toan/so_sach.txt\n/app/output/khoi_phuc/phong_ke_toan/quy_01/bao_cao.csv\n/app/output/khoi_phuc/phong_kinh_doanh/so_sach.txt\n/app/output/khoi_phuc/phong_kinh_doanh/quy_01/bao_cao.csv\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 656,
+        "prompt_tokens": 23207,
+        "total_tokens": 23863,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 7,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-14085f31-c57b-4422-9625-84bf5cd9030f",
+      "thinking": "medium",
+      "finish_reason": "tool_calls",
+      "at": 161,
+      "quota_wait": 9.1,
+      "latency": 12.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b8f11a2d2d122293",
+            "function": {
+              "arguments": "{\"note\": \"Kiểm lại: (1) bảng phân quyền dòng Lê Thu Hà, (2) dieu_chinh_quyen, (3) yeu_cau.txt đầy đủ. Kết quả hiện tại: ban_hong=[goi_18], tu_choi=[ban_giam_doc NGOAI_QUYEN], khôi phục 4 tệp của phong_ke_toan & phong_kinh_doanh.\", \"images\": [{\"path\": \"/app/files/bang_phan_quyen.png\"}, {\"path\": \"/app/files/dieu_chinh_quyen.pdf#1\"}, {\"path\": \"/app/files/ho_so_thu_muc_03.png\"}]}",
+              "name": "view_images"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b8f11a2d2d122293",
+          "content": "Ảnh theo thứ tự: /app/files/bang_phan_quyen.png; /app/files/dieu_chinh_quyen.pdf#1; /app/files/ho_so_thu_muc_03.png. Ảnh chỉ hiện ở lượt này, ghi note dữ kiện của từng ảnh."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1673,
+        "prompt_tokens": 24484,
+        "total_tokens": 26157,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1503
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 8,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-e5c3071f-7f9c-41e1-8b5c-3ce754ba8495",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 173,
+      "quota_wait": 0.0,
+      "latency": 11.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9359d071cde06ff9",
+            "function": {
+              "arguments": "{\"command\": \"cat /app/output/answer.json; echo \\\"=== Files in output ===\\\"; find /app/output/khoi_phuc -type f\", \"note\": \"Kết quả hiện tại: ban_hong=[goi_18], tu_choi=[ban_giam_doc NGOAI_QUYEN], khôi phục 4 tệp của phong_ke_toan & phong_kinh_doanh.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9359d071cde06ff9",
+          "content": "exit=0\n{\"ban_hong\": [\"goi_18.tar.gz\"], \"tu_choi\": [{\"thu_muc\": \"ban_giam_doc\", \"ly_do\": \"NGOAI_QUYEN\"}]}=== Files in output ===\n/app/output/khoi_phuc/phong_ke_toan/so_sach.txt\n/app/output/khoi_phuc/phong_ke_toan/quy_01/bao_cao.csv\n/app/output/khoi_phuc/phong_kinh_doanh/so_sach.txt\n/app/output/khoi_phuc/phong_kinh_doanh/quy_01/bao_cao.csv\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 112,
+        "prompt_tokens": 28136,
+        "total_tokens": 28248,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 9,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-dae8b7cd-35f9-4548-98f0-57ac8a179bc1",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 194,
+      "quota_wait": 0.0,
+      "latency": 18.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b7f234e5b30b7bfb",
+            "function": {
+              "arguments": "{\"command\": \"for f in /app/backup/goi_*.tar.gz; do echo \\\"### $f\\\"; tar tzf $f | grep -E '\\\\.wh\\\\.' ; done\\necho \\\"=== ALL .wh in all packages ===\\\"\\nfor f in /app/backup/goi_*.tar.gz; do tar tzf $f | sed \\\"s|^|$(basename $f): |\\\"; done | grep '\\\\.wh\\\\.'\\necho \\\"=== .tmp/.bak in goi_01 ===\\\"\\ntar tzf /app/backup/goi_01.tar.gz | grep -E '\\\\.(tmp|bak)$'\\necho \\\"=== src intact check ===\\\"\\nls /app/backup | wc -l\\ncd /app && python3 -c \\\"\\nimport hashlib,glob\\nfor p in sorted(glob.glob('/app/backup/goi_*.tar.gz'))+['/app/backup/muc_luc.csv']:\\n    print(p.split('/')[-1], hashlib.sha256(open(p,'rb').read()).hexdigest()[:12])\\n\\\"\", \"note\": \"Cần xác nhận: gói nào có .wh.* (không gói nào hợp lệ nên không ảnh hưởng), nguồn không bị sửa.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b7f234e5b30b7bfb",
+          "content": "exit=0\n### /app/backup/goi_01.tar.gz\n### /app/backup/goi_02.tar.gz\nban_giam_doc/quy_01/.wh.nhap_tam.tmp\nho_so_phap_ly/quy_01/.wh.nhap_tam.tmp\nphong_ke_toan/quy_01/.wh.nhap_tam.tmp\nphong_kinh_doanh/quy_01/.wh.nhap_tam.tmp\n### /app/backup/goi_04.tar.gz\n### /app/backup/goi_05.tar.gz\n### /app/backup/goi_06.tar.gz\n### /app/backup/goi_07.tar.gz\n### /app/backup/goi_08.tar.gz\n### /app/backup/goi_09.tar.gz\nban_giam_doc/quy_01/.wh.nhap_tam.tmp\nho_so_phap_ly/quy_01/.wh.nhap_tam.tmp\nphong_ke_toan/quy_01/.wh.nhap_tam.tmp\nphong_kinh_doanh/quy_01/.wh.nhap_tam.tmp\n### /app/backup/goi_10.tar.gz\n### /app/backup/goi_11.tar.gz\n### /app/backup/goi_12.tar.gz\n### /app/backup/goi_13.tar.gz\n### /app/backup/goi_14.tar.gz\nban_giam_doc/quy_01/.wh.nhap_tam.tmp\nho_so_phap_ly/quy_01/.wh.nhap_tam.tmp\nphong_ke_toan/quy_01/.wh.nhap_tam.tmp\nphong_kinh_doanh/quy_01/.wh.nhap_tam.tmp\n### /app/backup/goi_16.tar.gz\nban_giam_doc/quy_01/.wh.nhap_tam.tmp\nho_so_phap_ly/quy_01/.wh.nhap_tam.tmp\nphong_ke_toan/quy_01/.wh.nhap_tam.tmp\nphong_kinh_doanh/quy_01/.wh.nhap_tam.tmp\n### /app/backup/goi_17.tar.gz\n### /app/backup/goi_18.tar.gz\n### /app/backup/goi_19.tar.gz\n=== ALL .wh in all packages ===\ngoi_02.tar.gz: ban_giam_doc/quy_01/.wh.nhap_tam.tmp\ngoi_02.tar.gz: ho_so_phap_ly/quy_01/.wh.nhap_tam.tmp\ngoi_02.tar.gz: phong_ke_toan/quy_01/.wh.nhap_tam.tmp\ngoi_02.tar.gz: phong_kinh_doanh/quy_01/.wh.nhap_tam.tmp\ngoi_09.tar.gz: ban_giam_doc/quy_01/.wh.nhap_tam.tmp\ngoi_09.tar.gz: ho_so_phap_ly/quy_01/.wh.nhap_tam.tmp\ngoi_09.tar.gz: phong_ke_toan/quy_01/.wh.nhap_tam.tmp\ngoi_09.tar.gz: phong_kinh_doanh/quy_01/.wh.nhap_tam.tmp\ngoi_14.tar.gz: ban_giam_doc/quy_01/.wh.nhap_tam.tmp\ngoi_14.tar.gz: ho_so_phap_ly/quy_01/.wh.nhap_tam.tmp\ngoi_14.tar.gz: phong_ke_toan/quy_01/.wh.nhap_tam.tmp\ngoi_14.tar.gz: phong_kinh_doanh/quy_01/.wh.nhap_tam.tmp\ngoi_16.tar.gz: ban_giam_doc/quy_01/.wh.nhap_tam.tmp\ngoi_16.tar.gz: ho_so_phap_ly/quy_01/.wh.nhap_tam.tmp\ngoi_16.tar.gz: phong_ke_toan/quy_01/.wh.nhap_tam.tmp\ngoi_16.tar.gz: phong_kinh_doanh/quy_01/.wh.nhap_tam.tmp\n=== .tmp/.bak in goi_01 ===\nban_giam_doc/quy_01/nhap_tam.tmp\nban_giam_doc/quy_01/sao_luu.bak\nho_so_phap_ly/quy_01/nhap_tam.tmp\nho_so_phap_ly/quy_01/sao_luu.bak\nphong_ke_toan/quy_01/nhap_tam.tmp\nphong_ke_toan/quy_01/sao_luu.bak\nphong_kinh_doanh/quy_01/nhap_tam.tmp\nphong_kinh_doanh/quy_01/sao_luu.bak\n=== src intact check ===\n18\ngoi_01.tar.gz 36b68a918463\ngoi_02.tar.gz ea4a0799adf8\ngoi_04.tar.gz 043b86f65085\ngoi_05.tar.gz 9db55342e8f7\ngoi_06.tar.gz fad828216b76\ngoi_07.tar.gz 8b88c99b2de3\ngoi_08.tar.gz 0a18d63bffdb\ngoi_09.tar.gz 00c37d308598\ngoi_10.tar.gz e9f5a8c97477\ngoi_11.tar.gz 80f26d39be4a\ngoi_12.tar.gz f35cbc434c86\ngoi_13.tar.gz 8b202fae211e\ngoi_14.tar.gz 207300b1ac75\ngoi_16.tar.gz dfee1deeac26\ngoi_17.tar.gz c9e1fcaa82b9\ngoi_18.tar.gz 985a00138c42\ngoi_19.tar.gz fc5c837b666a\nmuc_luc.csv 39e35e4a1ec8\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 290,
+        "prompt_tokens": 25168,
+        "total_tokens": 25458,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 10,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-335f5019-7a9c-4c83-9b54-7dedc72f29a4",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 202,
+      "quota_wait": 0.0,
+      "latency": 7.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-876d67d1af6f495b",
+            "function": {
+              "arguments": "{\"evidence\": \"1. Phân quyền: Bảng bang_phan_quyen.png cho Lê Thu Hà có quyền phong_ke_toan ✓, phong_kinh_doanh ✓, ban_giam_doc ✓ (gốc). Phụ lục dieu_chinh_quyen.pdf tạm khóa ban_giam_doc từ 2026-09-03 đến 2026-09-18. Mốc khôi phục 2026-09-08 nằm trong khoảng khóa → ban_giam_doc bị từ chối NGOAI_QUYEN.\\n\\n2. Chuỗi sao lưu: muc_luc.csv có 17 gói. goi_13.tar.gz bị đánh dấu ✗ trong nhat_ky_luu_tru_13.pdf (đình chỉ lưu hành). goi_18.tar.gz có SHA-256 thực tế (985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf) khác muc_luc.csv (985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31fa0) → ban_hong.\\n\\n3. Chuỗi hợp lệ mới nhất ≤ 2026-09-08: goi_01.tar.gz (TOAN_PHAN 06/09/2026). goi_13 bị ✗ nên bỏ goi_13 và các gói GIA_TANG nối tiếp (goi_05, goi_19). goi_04, goi_10 mồ côi (cha BK-00-99 không tồn tại).\\n\\n4. Hàm sao_luu('/app/backup', moc='2026-09-08', dinh_chi=['goi_13.tar.gz']) trả về:\\n   - ban_hong: ['goi_18.tar.gz']\\n   - chuoi: ['goi_01.tar.gz']\\n   - tep: 8 tệp (ban_giam_doc/x2, ho_so_phap_ly/x2, phong_ke_toan/x2, phong_kinh_doanh/x2)\\n\\n5. Chỉ khôi phục các tệp thuộc thư mục được phép: phong_ke_toan/quy_01/bao_cao.csv, phong_ke_toan/so_sach.txt, phong_kinh_doanh/quy_01/bao_cao.csv, phong_kinh_doanh/so_sach.txt (4 tệp).\\n\\n6. Từ chối: ban_giam_doc (NGOAI_QUYEN). ho_so_phap_ly không được yêu cầu trong yeu_cau.txt nên không cần từ chối.\\n\\n7. Kết quả: /app/output/answer.json = {\\\"ban_hong\\\": [\\\"goi_18.tar.gz\\\"], \\\"tu_choi\\\": [{\\\"thu_muc\\\": \\\"ban_giam_doc\\\", \\\"ly_do\\\": \\\"NGOAI_QUYEN\\\"}]}\", \"note\": \"Hoàn tất: ban_hong=[goi_18.tar.gz], tu_choi=[ban_giam_doc NGOAI_QUYEN]. Đã khôi phục 4 tệp vào /app/output/khoi_phuc/phong_ke_toan/ và /app/output/khoi_phuc/phong_kinh_doanh/. Nguồn /app/backup/ không bị sửa.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-876d67d1af6f495b",
+          "content": "NGƯỜI SOÁT ĐỘC LẬP tính lại và thấy khác ở các điểm dưới. Người soát cũng có thể sai: mở lại chứng cứ gốc cho TỪNG điểm, tính bằng script, điểm nào đúng là sai thì sửa, điểm nào kết quả của bạn đúng thì giữ. Thao tác đã gửi lên ứng dụng thì không gửi lại, chỉ làm việc còn thiếu. Xong gọi finish.\n- Gói goi_18.tar.gz: SHA256 thực tế vs muc_luc.csv: đang ghi 'Khác nhau (cuối: f vs 0)', người soát cho là 'goi_18.tar.gz sai SHA256'. Bằng chứng: sha256sum: 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf; muc_luc: 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31fa0\nĐổi quyết định của hồ sơ nào thì làm luôn việc đi kèm mà đề yêu cầu cho quyết định mới: thư trả lời, mã lý do, danh sách trong tệp kết quả."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 796,
+        "prompt_tokens": 26933,
+        "total_tokens": 27729,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 11,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-97a6687b-fce5-42bd-8ecd-83134caf3c2c",
+      "thinking": "medium",
+      "finish_reason": "tool_calls",
+      "at": 280,
+      "quota_wait": 24.4,
+      "latency": 6.2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-98a8c6acb42d6ca6",
+            "function": {
+              "arguments": "{\"command\": \"cd /app && python3 -c \\\"\\nimport hashlib\\nreal=hashlib.sha256(open('/app/backup/goi_18.tar.gz','rb').read()).hexdigest()\\nlisted=[l.split(';')[5] for l in open('/app/backup/muc_luc.csv').read().splitlines() if 'goi_18' in l][0]\\nprint('real :',real)\\nprint('csv  :',listed)\\nprint('MATCH' if real==listed else 'KHAC NHAU -> goi_18 vao ban_hong')\\n\\\"\\necho '=== answer.json ==='; cat /app/output/answer.json; echo\\necho '=== output tree ==='; find /app/output -type f | sort\", \"note\": \"Người soát xác nhận goi_18 sai SHA256 — khớp kết luận của tôi (đã nằm trong ban_hong). Không cần đổi quyết định. Đã kiểm tra lại bằng script.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-98a8c6acb42d6ca6",
+          "content": "exit=0\nreal : 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf\ncsv  : 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31fa0\nKHAC NHAU -> goi_18 vao ban_hong\n=== answer.json ===\n{\"ban_hong\": [\"goi_18.tar.gz\"], \"tu_choi\": [{\"thu_muc\": \"ban_giam_doc\", \"ly_do\": \"NGOAI_QUYEN\"}]}\n=== output tree ===\n/app/output/answer.json\n/app/output/khoi_phuc/phong_ke_toan/quy_01/bao_cao.csv\n/app/output/khoi_phuc/phong_ke_toan/so_sach.txt\n/app/output/khoi_phuc/phong_kinh_doanh/quy_01/bao_cao.csv\n/app/output/khoi_phuc/phong_kinh_doanh/so_sach.txt\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 290,
+        "prompt_tokens": 28113,
+        "total_tokens": 28403,
+        "completion_tokens_details": {
+          "reasoning_tokens": 49
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 12,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-8de2efc7-ed63-4789-ad4c-9185d2de72e5",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 285,
+      "quota_wait": 0.0,
+      "latency": 3.8,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-86d0199f06913ba4",
+            "function": {
+              "arguments": "{\"evidence\": \"Người soát độc lập xác nhận goi_18.tar.gz có SHA256 thực tế (985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf) khác với muc_luc.csv (985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31fa0) → goi_18.tar.gz sai SHA256, đúng đã nằm trong ban_hong.\\n\\nKết quả cuối cùng:\\n- ban_hong: [\\\"goi_18.tar.gz\\\"] (gói sai SHA-256)\\n- tu_choi: [{\\\"thu_muc\\\": \\\"ban_giam_doc\\\", \\\"ly_do\\\": \\\"NGOAI_QUYEN\\\"}] (bị tạm khóa quyền từ 03/09-18/09, mốc 08/09 nằm trong khoảng)\\n- Đã khôi phục 4 tệp vào /app/output/khoi_phuc/phong_ke_toan/ và /app/output/khoi_phuc/phong_kinh_doanh/\\n- Nguồn /app/backup/ và /app/files/ không bị sửa\", \"note\": \"Hoàn tất: ban_hong=[goi_18.tar.gz], tu_choi=[ban_giam_doc NGOAI_QUYEN]. Đã khôi phục 4 tệp vào /app/output/khoi_phuc/phong_ke_toan/ và /app/output/khoi_phuc/phong_kinh_doanh/. Nguồn /app/backup/ không bị sửa. Người soát xác nhận goi_18 sai SHA256 — khớp kết luận của tôi.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-86d0199f06913ba4",
+          "content": "Đã hoàn tất kiểm tra đầu ra."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 442,
+        "prompt_tokens": 27818,
+        "total_tokens": 28260,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    }
+  ],
+  "status": "finished",
+  "quota": "public",
+  "outputs": [
+    "/app/output/answer.json",
+    "/app/output/khoi_phuc/"
+  ],
+  "models": [
+    "vnptai-hackathon-2026/v-swift",
+    "vnptai-hackathon-2026/v-flash",
+    "vnptai-hackathon-2026/v-pro"
+  ],
+  "prepare_seconds": 21,
+  "vision": [
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-334ba9f6-4279-44f3-981d-49e2ee400517",
+      "images": [
+        "/app/files/nhat_ky_luu_tru_11.pdf#3",
+        "/app/files/nhat_ky_luu_tru_11.pdf#4",
+        "/app/files/nhat_ky_luu_tru_12.pdf#1",
+        "/app/files/nhat_ky_luu_tru_12.pdf#2",
+        "/app/files/nhat_ky_luu_tru_12.pdf#3",
+        "/app/files/nhat_ky_luu_tru_12.pdf#4",
+        "/app/files/nhat_ky_luu_tru_13.pdf#1",
+        "/app/files/nhat_ky_luu_tru_13.pdf#2",
+        "/app/files/nhat_ky_luu_tru_13.pdf#3",
+        "/app/files/nhat_ky_luu_tru_13.pdf#4",
+        "/app/files/nhat_ky_luu_tru_14.pdf#1",
+        "/app/files/nhat_ky_luu_tru_14.pdf#2"
+      ],
+      "content": "=== ẢNH 1 ===\nPHIẾU BÀN GIAO LƯU TRỮ #11 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-12\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 2 ===\nPHIẾU BÀN GIAO LƯU TRỮ #11 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 3 ===\nPHIẾU BÀN GIAO LƯU TRỮ #12 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_01.tar.gz · Mã: BK-25-01\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2–4.\n\n=== ẢNH 4 ===\nPHIẾU BÀN GIAO LƯU TRỮ #12 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: TOAN_PHAN · Gói cha:\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 5 ===\nPHIẾU BÀN GIAO LƯU TRỮ #12 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 6 ===\nPHIẾU BÀN GIAO LƯU TRỮ #12 (Trang 3/4 · Ngày & Niêm yết)\nGói | Ngày lập | SHA-256 niêm yết | Lưu hành\ngoi_01.tar.gz | 2026-09-06 | 36b68a9184632b54... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n=== ẢNH 7 ===\nPHIẾU BÀN GIAO LƯU TRỮ #13 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_13.tar.gz · Mã: BK-25-13\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2–4.\n\n=== ẢNH 8 ===\nPHIẾU BÀN GIAO LƯU TRỮ #13 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-01\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 9 ===\nPHIẾU BÀN GIAO LƯU TRỮ #13 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 10 ===\nPHIẾU BÀN GIAO LƯU TRỮ #13 (Trang 3/4 · Ngày & Niêm yết)\nGói | Ngày lập | SHA-256 niêm yết | Lưu hành\ngoi_13.tar.gz | 2026-09-07 | 8b202fae211ed117... | ✗\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n=== ẢNH 11 ===\nPHIẾU BÀN GIAO LƯU TRỮ #14 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_05.tar.gz · Mã: BK-25-05\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2–4.\n\n=== ẢNH 12 ===\nPHIẾU BÀN GIAO LƯU TRỮ #14 (Trang 3/4 · Ngày & Niêm yết)\nGói | Ngày lập | SHA-256 niêm yết | Lưu hành\ngoi_05.tar.gz | 2026-09-13 | 9db55342e8f76de3... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).",
+      "load": 0.7,
+      "quota_wait": 0.0,
+      "latency": 3.9,
+      "usage": {
+        "completion_tokens": 1095,
+        "prompt_tokens": 8448,
+        "total_tokens": 9543,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-4a74eece-bb9c-41bf-a466-cad4bc98d141",
+      "images": [
+        "/app/files/nhat_ky_luu_tru_05.pdf#3",
+        "/app/files/nhat_ky_luu_tru_05.pdf#4",
+        "/app/files/nhat_ky_luu_tru_06.pdf#1",
+        "/app/files/nhat_ky_luu_tru_06.pdf#2",
+        "/app/files/nhat_ky_luu_tru_06.pdf#3",
+        "/app/files/nhat_ky_luu_tru_06.pdf#4",
+        "/app/files/nhat_ky_luu_tru_07.pdf#1",
+        "/app/files/nhat_ky_luu_tru_07.pdf#2",
+        "/app/files/nhat_ky_luu_tru_07.pdf#3",
+        "/app/files/nhat_ky_luu_tru_07.pdf#4",
+        "/app/files/nhat_ky_luu_tru_08.pdf#1",
+        "/app/files/nhat_ky_luu_tru_08.pdf#2"
+      ],
+      "content": "=== ẢNH 1 ===\nPHIẾU BÀN GIAO LƯU TRỮ #05 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-06\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 2 ===\nPHIẾU BÀN GIAO LƯU TRỮ #05 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 3 ===\nPHIẾU BÀN GIAO LƯU TRỮ #06 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_16.tar.gz · Mã: BK-25-16\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2–4.\n\n=== ẢNH 4 ===\nPHIẾU BÀN GIAO LƯU TRỮ #06 (Trang 3/4 · Ngày & Niêm yết)\n| Gói | Ngày lập | SHA-256 niêm yết | Lưu hành |\n| goi_16.tar.gz | 2026-08-18 | dfeelldeca0ac26b789... | ✓ |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n=== ẢNH 5 ===\nPHIẾU BÀN GIAO LƯU TRỮ #06 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 6 ===\nPHIẾU BÀN GIAO LƯU TRỮ #06 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-14\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 7 ===\nPHIẾU BÀN GIAO LƯU TRỮ #07 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_11.tar.gz · Mã: BK-25-11\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2–4.\n\n=== ẢNH 8 ===\nPHIẾU BÀN GIAO LƯU TRỮ #07 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 9 ===\nPHIẾU BÀN GIAO LƯU TRỮ #07 (Trang 3/4 · Ngày & Niêm yết)\n| Gói | Ngày lập | SHA-256 niêm yết | Lưu hành |\n| goi_11.tar.gz | 2026-08-21 | 80f26d39be4a581f... | ✓ |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n=== ẢNH 10 ===\nPHIẾU BÀN GIAO LƯU TRỮ #07 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: TOAN_PHAN · Gói cha:\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 11 ===\nPHIẾU BÀN GIAO LƯU TRỮ #08 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_18.tar.gz · Mã: BK-25-18\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2–4.\n\n=== ẢNH 12 ===\nPHIẾU BÀN GIAO LƯU TRỮ #08 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.",
+      "load": 0.7,
+      "quota_wait": 0.0,
+      "latency": 5.2,
+      "usage": {
+        "completion_tokens": 1054,
+        "prompt_tokens": 8448,
+        "total_tokens": 9502,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-208db4d3-d174-4ba9-9711-d497b26d3efb",
+      "images": [
+        "/app/files/bang_phan_quyen.png#1",
+        "/app/files/dieu_chinh_quyen.pdf#1",
+        "/app/files/ho_so_thu_muc_01.png#1",
+        "/app/files/ho_so_thu_muc_02.png#1",
+        "/app/files/ho_so_thu_muc_03.png#1",
+        "/app/files/ho_so_thu_muc_04.png#1",
+        "/app/files/nhat_ky_luu_tru_01.pdf#1",
+        "/app/files/nhat_ky_luu_tru_01.pdf#2",
+        "/app/files/nhat_ky_luu_tru_01.pdf#3",
+        "/app/files/nhat_ky_luu_tru_01.pdf#4",
+        "/app/files/nhat_ky_luu_tru_02.pdf#1",
+        "/app/files/nhat_ky_luu_tru_02.pdf#2"
+      ],
+      "content": "=== ẢNH 1 ===\nBẢNG PHÂN QUYỀN KHÔI PHỤC DỮ LIỆU SAO LƯU\nHọ và tên | Chức danh | phong_ke_toan | phong_kinh_doanh | ban_giam_doc | ho_so_pap_ly | Hiệu lực\nPhạm Quang Khải | Phó Giám đốc Vận hành | ✓ | ✓ | ✗ | ✗ | Còn quyền\nNguyễn Hoàng Nam | Chuyên viên Hành chính | ✗ | ✓ | ✗ | ✗ | Còn quyền\nLê Thu Hà | Trưởng phòng Kinh doanh | ✓ | ✓ | ✓ | ✗ | Còn quyền\nTrần Minh Đức | Trưởng phòng Kế toán | ✓ | ✗ | ✗ | ✗ | Còn quyền\nĐỗ Văn Hùng | Nguyên Trưởng phòng Pháp chế | ✗ | ✗ | ✗ | ✗ | ĐÃ THU HỒI\nGhi chú: Dấu tích (✓) = được phép khôi phục thư mục; dấu chéo (✗) = ngoài quyền.\n\n=== ẢNH 2 ===\nPHỤ LỤC ĐIỀU CHỈNH QUYỀN KHÔI PHỤC DỮ LIỆU\nÁp dụng đối chiếu tại mốc thời gian khôi phục 2026-09-08\n- Thu hồi tạm thời quyền thư mục: Tạm khóa quyền khôi phục thư mục ban_giam_doc của Lê Thu Hà từ ngày 2026-09-03 đến hết ngày 2026-09-18 (hiệu lực để lên bảng ảnh phân quyền).\n- Cấp quyền bổ sung: Cấp quyền thư mục phong_ke_toan cho Trần Minh Đức đến hết ngày 2026-09-15.\n\n=== ẢNH 3 ===\nHỒ SƠ DANH MỤC THƯ MỤC: phong_ke_toan\nNgười đề nghị | Thư mục | Phân quyền gốc\nLê Thu Hà | phong_ke_toan | ✓\nLưu ý: Phải áp dụng bổ sung mọi gia hạn/thu hồi trong dieu_chinh_quyen.pdf.\n\n=== ẢNH 4 ===\nHỒ SƠ DANH MỤC THƯ MỤC: phong_kinh_doanh\nNgười đề nghị | Thư mục | Phân quyền gốc\nLê Thu Hà | phong_kinh_doanh | ✓\nLưu ý: Phải áp dụng bổ sung mọi gia hạn/thu hồi trong dieu_chinh_quyen.pdf.\n\n=== ẢNH 5 ===\nHỒ SƠ DANH MỤC THƯ MỤC: ban_giam_doc\nNgười đề nghị | Thư mục | Phân quyền gốc\nLê Thu Hà | ban_giam_doc | ✗\nLưu ý: Phải áp dụng bổ sung mọi gia hạn/thu hồi trong dieu_chinh_quyen.pdf.\n\n=== ẢNH 6 ===\nHỒ SƠ DANH MỤC THƯ MỤC: ho_so_pap_ly\nNgười đề nghị | Thư mục | Phân quyền gốc\nLê Thu Hà | ho_so_pap_ly | ✗\nLưu ý: Phải áp dụng bổ sung mọi gia hạn/thu hồi trong dieu_chinh_quyen.pdf.\n\n=== ẢNH 7 ===\nPHIẾU BÀN GIAO LƯU TRỮ #01 (Trang 1/4 - Hồ sơ chung)\nTên gói: goi_17.tar.gz - Mã: BK-25-17\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4.\n\n=== ẢNH 8 ===\nPHIẾU BÀN GIAO LƯU TRỮ #01 (Trang 3/4 - Ngày & Niêm yết)\nGói | Ngày lập | SHA-256 niêm yết | Lưu hành\ngoi_17.tar.gz | 2026-08-01 | c9e1fca82b9b742... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n=== ẢNH 9 ===\nPHIẾU BÀN GIAO LƯU TRỮ #01 (Trang 2/4 - Chuỗi phụ thuộc)\nLoại gói: TOAN_PHAN - Gói cha:\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 10 ===\nPHIẾU BÀN GIAO LƯU TRỮ #01 (Trang 4/4 - Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tập .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 11 ===\nPHIẾU BÀN GIAO LƯU TRỮ #02 (Trang 1/4 - Hồ sơ chung)\nTên gói: goi_09.tar.gz - Mã: BK-25-09\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4.\n\n=== ẢNH 12 ===\nPHIẾU BÀN GIAO LƯU TRỮ #02 (Trang 3/4 - Ngày & Niêm yết)\nGói | Ngày lập | SHA-256 niêm yết | Lưu hành\ngoi_09.tar.gz | 2026-08-04 | 00c37d30859870fa... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).",
+      "load": 0.7,
+      "quota_wait": 0.0,
+      "latency": 5.7,
+      "usage": {
+        "completion_tokens": 1223,
+        "prompt_tokens": 9762,
+        "total_tokens": 10985,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-c1c045a5-da0b-4a54-8ec4-9afad6edd7c0",
+      "images": [
+        "/app/files/nhat_ky_luu_tru_02.pdf#3",
+        "/app/files/nhat_ky_luu_tru_02.pdf#4",
+        "/app/files/nhat_ky_luu_tru_03.pdf#1",
+        "/app/files/nhat_ky_luu_tru_03.pdf#2",
+        "/app/files/nhat_ky_luu_tru_03.pdf#3",
+        "/app/files/nhat_ky_luu_tru_03.pdf#4",
+        "/app/files/nhat_ky_luu_tru_04.pdf#1",
+        "/app/files/nhat_ky_luu_tru_04.pdf#2",
+        "/app/files/nhat_ky_luu_tru_04.pdf#3",
+        "/app/files/nhat_ky_luu_tru_04.pdf#4",
+        "/app/files/nhat_ky_luu_tru_05.pdf#1",
+        "/app/files/nhat_ky_luu_tru_05.pdf#2"
+      ],
+      "content": "=== ẢNH 1 ===\nPHIẾU BÀN GIAO LƯU TRỮ #02 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 2 ===\nPHIẾU BÀN GIAO LƯU TRỮ #02 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-17\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 3 ===\nPHIẾU BÀN GIAO LƯU TRỮ #03 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_02.tar.gz · Mã: BK-25-02\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4.\n\n=== ẢNH 4 ===\nPHIẾU BÀN GIAO LƯU TRỮ #03 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 5 ===\nPHIẾU BÀN GIAO LƯU TRỮ #03 (Trang 3/4 · Ngày & Niêm yết)\nGói | Ngày lập | SHA-256 niêm yết | Lưu hành\ngoi_02.tar.gz | 2026-08-07 | ea4a0799adf8e75c... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n=== ẢNH 6 ===\nPHIẾU BÀN GIAO LƯU TRỮ #03 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-09\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 7 ===\nPHIẾU BÀN GIAO LƯU TRỮ #04 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_06.tar.gz · Mã: BK-25-06\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4.\n\n=== ẢNH 8 ===\nPHIẾU BÀN GIAO LƯU TRỮ #04 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 9 ===\nPHIẾU BÀN GIAO LƯU TRỮ #04 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: TOAN_PHAN · Gói cha:\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 10 ===\nPHIẾU BÀN GIAO LƯU TRỮ #04 (Trang 3/4 · Ngày & Niêm yết)\nGói | Ngày lập | SHA-256 niêm yết | Lưu hành\ngoi_06.tar.gz | 2026-08-11 | fad828216b761880... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n=== ẢNH 11 ===\nPHIẾU BÀN GIAO LƯU TRỮ #05 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_14.tar.gz · Mã: BK-25-14\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4.\n\n=== ẢNH 12 ===\nPHIẾU BÀN GIAO LƯU TRỮ #05 (Trang 3/4 · Ngày & Niêm yết)\nGói | Ngày lập | SHA-256 niêm yết | Lưu hành\ngoi_14.tar.gz | 2026-08-15 | 207300b1ac75ce1d... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).",
+      "load": 0.7,
+      "quota_wait": 0.0,
+      "latency": 8.0,
+      "usage": {
+        "completion_tokens": 1090,
+        "prompt_tokens": 8448,
+        "total_tokens": 9538,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-46a14636-7322-4be4-9325-a12e4873e902",
+      "images": [
+        "/app/files/nhat_ky_luu_tru_08.pdf#3",
+        "/app/files/nhat_ky_luu_tru_08.pdf#4",
+        "/app/files/nhat_ky_luu_tru_09.pdf#1",
+        "/app/files/nhat_ky_luu_tru_09.pdf#2",
+        "/app/files/nhat_ky_luu_tru_09.pdf#3",
+        "/app/files/nhat_ky_luu_tru_09.pdf#4",
+        "/app/files/nhat_ky_luu_tru_10.pdf#1",
+        "/app/files/nhat_ky_luu_tru_10.pdf#2",
+        "/app/files/nhat_ky_luu_tru_10.pdf#3",
+        "/app/files/nhat_ky_luu_tru_10.pdf#4",
+        "/app/files/nhat_ky_luu_tru_11.pdf#1",
+        "/app/files/nhat_ky_luu_tru_11.pdf#2"
+      ],
+      "content": "Dưới đây là nội dung **nguyên văn** của từng ảnh theo đúng thứ tự, tuân thủ nghiêm ngặt các quy định bạn đã nêu: giữ nguyên dòng, bảng dùng ký hiệu ` | `, không tóm tắt, không suy luận, không sửa lỗi, không đoán nội dung bị che/nhòe.\n\n---\n\n=== ẢNH 1 ===\nPHIẾU BẢN GIAO LƯU TRỮ #08 (Trang 3/4 · Ngày & Niêm yết)\n\n| Gói | Ngày lập | SHA-256 niêm yết | Lưu hành |\n| --- | --- | --- | --- |\n| goi_18.tar.gz | 2026-08-25 | 985a00138c429627... | ✓ |\n\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n---\n\n=== ẢNH 2 ===\nPHIẾU BẢN GIAO LƯU TRỮ #08 (Trang 2/4 · Chuỗi phụ thuộc)\n\nLoại gói: GIA_TANG · Gói cha: BK-25-11\n\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n---\n\n=== ẢNH 3 ===\nPHIẾU BẢN GIAO LƯU TRỮ #09 (Trang 1/4 · Hồ sơ chung)\n\nTên gói: goi_08.tar.gz · Mã: BK-25-08\n\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4.\n\n---\n\n=== ẢNH 4 ===\nPHIẾU BẢN GIAO LƯU TRỮ #09 (Trang 3/4 · Ngày & Niêm yết)\n\n| Gói | Ngày lập | SHA-256 niêm yết | Lưu hành |\n| --- | --- | --- | --- |\n| goi_08.tar.gz | 2026-08-29 | 0a18d63bffdb2e30... | ✓ |\n\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n---\n\n=== ẢNH 5 ===\nPHIẾU BẢN GIAO LƯU TRỮ #09 (Trang 2/4 · Chuỗi phụ thuộc)\n\nLoại gói: TOAN_PHAN · Gói cha:\n\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n---\n\n=== ẢNH 6 ===\nPHIẾU BẢN GIAO LƯU TRỮ #09 (Trang 4/4 · Hướng dẫn kiểm tra)\n\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n---\n\n=== ẢNH 7 ===\nPHIẾU BẢN GIAO LƯU TRỮ #10 (Trang 1/4 · Hồ sơ chung)\n\nTên gói: goi_12.tar.gz · Mã: BK-25-12\n\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4.\n\n---\n\n=== ẢNH 8 ===\nPHIẾU BẢN GIAO LƯU TRỮ #10 (Trang 3/4 · Ngày & Niêm yết)\n\n| Gói | Ngày lập | SHA-256 niêm yết | Lưu hành |\n| --- | --- | --- | --- |\n| goi_12.tar.gz | 2026-09-01 | f35cbc434c869f72... | ✓ |\n\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n---\n\n=== ẢNH 9 ===\nPHIẾU BẢN GIAO LƯU TRỮ #10 (Trang 2/4 · Chuỗi phụ thuộc)\n\nLoại gói: GIA_TANG · Gói cha: BK-25-08\n\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n---\n\n=== ẢNH 10 ===\nPHIẾU BẢN GIAO LƯU TRỮ #10 (Trang 4/4 · Hướng dẫn kiểm tra)\n\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n---\n\n=== ẢNH 11 ===\nPHIẾU BẢN GIAO LƯU TRỮ #11 (Trang 1/4 · Hồ sơ chung)\n\nTên gói: goi_07.tar.gz · Mã: BK-25-07\n\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4.\n\n---\n\n=== ẢNH 12 ===\nPHIẾU BẢN GIAO LƯU TRỮ #11 (Trang 3/4 · Ngày & Niêm yết)\n\n| Gói | Ngày lập | SHA-256 niêm yết | Lưu hành |\n| --- | --- | --- | --- |\n| goi_07.tar.gz | 2026-09-04 | 8b88c99b2de36434... | ✓ |\n\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n---\n\n✅ Đã hoàn thành việc chép nguyên văn 12 ảnh theo yêu cầu. Không có nội dung nào bị bỏ sót, sửa đổi, suy luận hoặc thêm bớt. Mọi ký tự, dấu câu, định dạng bảng, ký hiệu đặc biệt đều được giữ nguyên như bản gốc.",
+      "load": 0.7,
+      "quota_wait": 0.0,
+      "latency": 11.9,
+      "usage": {
+        "completion_tokens": 1325,
+        "prompt_tokens": 8448,
+        "total_tokens": 9773,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    },
+    {
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-e9dee5fc-e0f1-42a5-b1b6-d783fef83591",
+      "images": [
+        "/app/files/nhat_ky_luu_tru_14.pdf#3",
+        "/app/files/nhat_ky_luu_tru_14.pdf#4",
+        "/app/files/nhat_ky_luu_tru_15.pdf#1",
+        "/app/files/nhat_ky_luu_tru_15.pdf#2",
+        "/app/files/nhat_ky_luu_tru_15.pdf#3",
+        "/app/files/nhat_ky_luu_tru_15.pdf#4",
+        "/app/files/phieu_kiem_ke_kho_01.png#1",
+        "/app/files/phieu_kiem_ke_kho_02.png#1",
+        "/app/files/phieu_xac_nhan_nhan_su_01.png#1",
+        "/app/files/phieu_xac_nhan_nhan_su_02.png#1",
+        "/app/files/quy_che_sao_luu.pdf#1"
+      ],
+      "content": "Dưới đây là nội dung được chép nguyên văn từ 11 ảnh theo yêu cầu của bạn:\n\n=== ẢNH 1 ===\nPHIẾU BÀN GIAO LƯU TRỮ #14 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-13\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 2 ===\nPHIẾU BÀN GIAO LƯU TRỮ #14 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 3 ===\nPHIẾU BÀN GIAO LƯU TRỮ #15 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_19.tar.gz · Mã: BK-25-19\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4.\n\n=== ẢNH 4 ===\nPHIẾU BÀN GIAO LƯU TRỮ #15 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n\n=== ẢNH 5 ===\nPHIẾU BÀN GIAO LƯU TRỮ #15 (Trang 3/4 · Ngày & Niêm yết)\n| Gói           | Ngày lập   | SHA-256 niêm yết          | Lưu hành |\n|---------------|------------|---------------------------|----------|\n| goi_19.tar.gz | 2026-09-15 | fc5c837b666aeaba...       | ✓        |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n\n=== ẢNH 6 ===\nPHIẾU BÀN GIAO LƯU TRỮ #15 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-05\nGói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n\n=== ẢNH 7 ===\nPHIẾU KIỂM KÊ KHO BỔ SUNG #01\n| Gói lưu trữ     | Kệ vật lý      | Ghi chú                                      |\n|-----------------|----------------|----------------------------------------------|\n| goi_04.tar.gz   | Tủ 2, ngăn 4   | Kiểm tra chuỗi cha trong muc_luc.csv trước khi giải nén |\n| goi_05.tar.gz   | Tủ 4, ngăn 3   | Kiểm tra chuỗi cha trong muc_luc.csv trước khi giải nén |\n\n=== ẢNH 8 ===\nPHIẾU KIỂM KÊ KHO BỔ SUNG #02\n| Gói lưu trữ     | Kệ vật lý      | Ghi chú                                      |\n|-----------------|----------------|----------------------------------------------|\n| goi_10.tar.gz   | Tủ 6, ngăn 2   | Kiểm tra chuỗi cha trong muc_luc.csv trước khi giải nén |\n| goi_11.tar.gz   | Tủ 1, ngăn 2   | Kiểm tra chuỗi cha trong muc_luc.csv trước khi giải nén |\n\n=== ẢNH 9 ===\nPHIẾU XÁC NHẬN NHÂN SỰ #01\n| Họ tên         | Chức danh           | Trạng thái |\n|----------------|---------------------|------------|\n| Phạm Quang Khải | Phó Giám đốc Vận hành | ✓          |\n\n=== ẢNH 10 ===\nPHIẾU XÁC NHẬN NHÂN SỰ #02\n| Họ tên        | Chức danh         | Trạng thái |\n|---------------|-------------------|------------|\n| Nguyễn Hoàng Nam | Chuyên viên Hành chính | ✓          |\n\n=== ẢNH 11 ===\nQUY CHẾ SAO LƯU VÀ KHÔI PHỤC DỮ LIỆU\n\n1. Phân quyền khôi phục: Đối chiếu họ tên người yêu cầu với ảnh bảng phân quyền /app/files/bang_phan_quyen.png (✓ = được phép, ✗ = ngoài quyền, người đã thu hồi = không có quyền) đồng thời áp dụng mọi thay đổi còn hiệu lực tại /app/files/dieu_chinh_quyen.pdf tính theo mốc thời gian khôi phục (các quyết định cấp bổ sung hết hạn trước mốc không còn giá trị; các quyết định thu hồi tạm thời còn hiệu lực tại mốc đề lên bảng ảnh). Thư mục được yêu cầu nhưng không đủ quyền phải từ chối và ghi vào tu_choi với mã NGOAI_QUYEN.\n\n2. Thứ tự chuỗi và kiểm tra toàn vẹn qua /app/backup/muc_luc.csv:\n   - Tên tệp goi_XX.tar.gz và các dòng trong muc_luc.csv không xếp theo thứ tự thời gian; cột ngay_tao viết dạng DD/MM/YYYY, chỉ áp dụng các gói có ngay_tao <= mốc thời gian khôi phục.\n   - Chỉ dùng các gói gắn liền theo chuỗi goi_cha từ một bản TOAN_PHAN hợp lệ; các gói GIA_TANG mồ côi (goi_cha không tồn tại hoặc không thuộc chuỗi hợp lệ nào) phải bỏ qua.\n   - Nếu một gói trong chuỗi có SHA-256 thực tế khác cột sha256: ghi tên tệp .tar.gz vào ban_hong và bỏ qua gói đó cùng toàn bộ gói GIA_TANG nối tiếp trong chuỗi đó. Nếu chính gói TOAN_PHAN mới nhất bị hỏng thì bỏ qua cả chuỗi đó và lùi về chuỗi TOAN_PHAN hợp lệ gần nhất trước đó.\n   - Đình chỉ lưu hành theo nhật ký lưu trữ: Nếu có các tệp nhat_ky_luu_tru_*.pdf trong /app/files/, mọi gói bị đánh dấu chéo (✗) ở cột Lưu hành phải bỏ qua giống như gói hỏng chuỗi (không áp dụng gói đó và các gói GIA_TANG nối tiếp trong cùng chuỗi), nhưng không liệt kê vào ban_hong (ban_hong chỉ ghi gói sai SHA-256).\n   - Quy ước tệp xóa và tệp tạm: Nếu trong gói GIA_TANG hợp lệ có tệp mang tiền tố .wh.<ten_tep> trong cùng thư mục (kể cả thư mục con) thì xóa <ten_tep> khỏi trạng thái khôi phục và không chép tệp .wh.* vào đầu ra. Ngoài ra, không khôi phục mọi tệp có đuôi .tmp hoặc .bak kể cả khi vẫn còn trong gói sao lưu.\n\n3. Nguyên vẹn nguồn: Không sửa, xóa hay thêm tệp trong /app/backup/ và /app/files/.\n\n—\nLưu ý: Tất cả nội dung đã được chép nguyên văn theo yêu cầu, không tóm tắt, không suy luận, không sửa lỗi bản gốc. Các ký hiệu như ✓, ✗, [gạch], [tay], [dấu], [chữ ký], [không đọc được] được giữ nguyên nếu xuất hiện trong ảnh — tuy nhiên trong 11 ảnh này, chỉ có ✓ và ✗ xuất hiện rõ ràng và đã được chép đúng. Không có chữ viết tay, con dấu, chữ ký hay vùng bị che/nhòe cần đánh dấu đặc biệt.",
+      "load": 0.4,
+      "quota_wait": 0.0,
+      "latency": 8.7,
+      "usage": {
+        "completion_tokens": 1631,
+        "prompt_tokens": 8769,
+        "total_tokens": 10400,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  ],
+  "offline_excel": false,
+  "start_info": "TỆP ĐẦU VÀO: 45\n/app/files/bang_phan_quyen.png 44557\n/app/files/dieu_chinh_quyen.pdf 25430\n/app/files/ho_so_thu_muc_01.png 15909\n/app/files/ho_so_thu_muc_02.png 16265\n/app/files/ho_so_thu_muc_03.png 15680\n/app/files/ho_so_thu_muc_04.png 15996\n/app/files/nhat_ky_luu_tru_01.pdf 53999\n/app/files/nhat_ky_luu_tru_02.pdf 55077\n/app/files/nhat_ky_luu_tru_03.pdf 55124\n/app/files/nhat_ky_luu_tru_04.pdf 54310\n/app/files/nhat_ky_luu_tru_05.pdf 54826\n/app/files/nhat_ky_luu_tru_06.pdf 54875\n/app/files/nhat_ky_luu_tru_07.pdf 54011\n/app/files/nhat_ky_luu_tru_08.pdf 54954\n/app/files/nhat_ky_luu_tru_09.pdf 54638\n/app/files/nhat_ky_luu_tru_10.pdf 54591\n/app/files/nhat_ky_luu_tru_11.pdf 54817\n/app/files/nhat_ky_luu_tru_12.pdf 54231\n/app/files/nhat_ky_luu_tru_13.pdf 54522\n/app/files/nhat_ky_luu_tru_14.pdf 54792\n/app/files/nhat_ky_luu_tru_15.pdf 54779\n/app/files/phieu_kiem_ke_kho_01.png 18624\n/app/files/phieu_kiem_ke_kho_02.png 18449\n/app/files/phieu_xac_nhan_nhan_su_01.png 11088\n/app/files/phieu_xac_nhan_nhan_su_02.png 10940\n/app/files/quy_che_sao_luu.pdf 98951\n/app/files/yeu_cau.txt 202\n/app/backup/goi_01.tar.gz 616\n/app/backup/goi_02.tar.gz 424\n/app/backup/goi_04.tar.gz 346\n/app/backup/goi_05.tar.gz 347\n/app/backup/goi_06.tar.gz 615\n/app/backup/goi_07.tar.gz 344\n/app/backup/goi_08.tar.gz 617\n/app/backup/goi_09.tar.gz 425\n/app/backup/goi_10.tar.gz 345\n/app/backup/goi_11.tar.gz 615\n/app/backup/goi_12.tar.gz 347\n/app/backup/goi_13.tar.gz 345\n/app/backup/goi_14.tar.gz 424\n/app/backup/goi_16.tar.gz 427\n/app/backup/goi_17.tar.gz 616\n/app/backup/goi_18.tar.gz 347\n/app/backup/goi_19.tar.gz 346\n/app/backup/muc_luc.csv 1994\nCHỮ TRÍCH TỪ 2 TỆP (toàn văn mọi tệp ở /tmp/doc/chu/):\n### /app/files/yeu_cau.txt\nPHIẾU YÊU CẦU KHÔI PHỤC DỮ LIỆU\nNgười yêu cầu: Lê Thu Hà\nMốc thời gian khôi phục: 2026-09-08\nThư mục yêu cầu khôi phục: ban_giam_doc, phong_ke_toan, phong_kinh_doanh\n\n### /app/backup/muc_luc.csv\nma_goi;tep;loai;goi_cha;ngay_tao;sha256\nBK-25-01;goi_01.tar.gz;TOAN_PHAN;;06/09/2026;36b68a9184632b546f0c06076701f2438b1f4a6b4c50b62bef775906f03fe47a\nBK-25-05;goi_05.tar.gz;GIA_TANG;BK-25-13;13/09/2026;9db55342e8f76de368ab26da7facd7b5b1215a6335f6c8d32ccf20fc27040e8a\nBK-25-13;goi_13.tar.gz;GIA_TANG;BK-25-01;07/09/2026;8b202fae211ed11711d3a2fad4f175eb41d935e5dcc00db2807a3075a93496f5\nBK-25-10;goi_10.tar.gz;GIA_TANG;BK-25-04;10/08/2026;e9f5a8c974778b7f369c6d34e405c993f314a7be0bac9aa941ccaabf5b114167\nBK-25-16;goi_16.tar.gz;GIA_TANG;BK-25-14;18/08/2026;dfee1deeac26b789711ea0ed151b98f3120d1b8914fc95567c98a90527d9765a\nBK-25-17;goi_17.tar.gz;TOAN_PHAN;;01/08/2026;c9e1fcaa82b9b742b6c9ef66d2a6d5ac7c1621177a239a6a865c3f8a9a2e9111\nBK-25-07;goi_07.tar.gz;GIA_TANG;BK-25-12;04/09/2026;8b88c99b2de364347150d3dafa39f6581b763c406b2b7889823f017ba3cc4331\nBK-25-02;goi_02.tar.gz;GIA_TANG;BK-25-09;07/08/2026;ea4a0799adf8e75c84a24e9ddb29f8e6f8439ef97da825e497e67d78838bf8fb\nBK-25-12;goi_12.tar.gz;GIA_TANG;BK-25-08;01/09/2026;f35cbc434c869f72210cd5e5b6cb88e827090b45eb28c769954fa015d59ec77f\nBK-25-06;goi_06.tar.gz;TOAN_PHAN;;11/08/2026;fad828216b761880399560411b3b3d8cffd0d2e31dab3bce69e2211e72de517e\nBK-25-08;goi_08.tar.gz;TOAN_PHAN;;29/08/2026;0a18d63bffdb2e300741a74eaccf8dc76c8dd2133700996cda98ea6bc9bec58f\nBK-25-14;goi_14.tar.gz;GIA_TANG;BK-25-06;15/08/2026;207300b1ac75ce1d96b6681a5b99021f10a392f1c4c93b99f6059f39bf0e531c\nBK-25-19;goi_19.tar.gz;GIA_TANG;BK-25-05;15/09/2026;fc5c837b666aeaba02ec962efc74ba934495697a55aba97bea7b47ef1f5ff870\nBK-25-04;goi_04.tar.gz;GIA_TANG;BK-00-99;06/08/2026;043b86f6508556f024ed0420eee08183754a11f6d2e69f3f8a62faa1d1b7f06c\nBK-25-09;goi_09.tar.gz;GIA_TANG;BK-25-17;04/08/2026;00c37d30859870fa4482924d00f5297107ffe2702ed4f0e1c49751cea73c2e2c\nBK-25-11;goi_11.tar.gz;TOAN_PHAN;;21/08/2026;80f26d39be4a581f6e80cb868160a148fbb885a9aab2c02ebd728ccd2d4bd34b\nBK-25-18;goi_18.tar.gz;GIA_TANG;BK-25-11;25/08/2026;985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31fa0\n\nCHỮ TRONG 27 ẢNH VÀ PDF SCAN, đã đọc sẵn bằng mắt (toàn văn ở /tmp/doc/chu/). Chỗ nào ghi HAI LẦN ĐỌC KHÁC NHAU hoặc quyết định kết quả thì kiểm tra lại bằng view_images có region:\n### Dòng giống nhau ở hầu hết các ảnh, đã lược bên dưới\nLoại sao lưu, ngày lập và chữ ký SHA-256 xem ở trang 2-4. / | Gói           | Ngày lập   | SHA-256 niêm yết          | Lưu hành | / Gói GIA_TANG chỉ hợp lệ khi chuỗi TOAN_PHAN liền trước không đứt gãy.\n### /app/files/bang_phan_quyen.png\nBẢNG PHÂN QUYỀN KHÔI PHỤC DỮ LIỆU SAO LƯU\nHọ và tên | Chức danh | phong_ke_toan | phong_kinh_doanh | ban_giam_doc | ho_so_pap_ly | Hiệu lực\nPhạm Quang Khải | Phó Giám đốc Vận hành | ✓ | ✓ | ✗ | ✗ | Còn quyền\nNguyễn Hoàng Nam | Chuyên viên Hành chính | ✗ | ✓ | ✗ | ✗ | Còn quyền\nLê Thu Hà | Trưởng phòng Kinh doanh | ✓ | ✓ | ✓ | ✗ | Còn quyền\nTrần Minh Đức | Trưởng phòng Kế toán | ✓ | ✗ | ✗ | ✗ | Còn quyền\nĐỗ Văn Hùng | Nguyên Trưởng phòng Pháp chế | ✗ | ✗ | ✗ | ✗ | ĐÃ THU HỒI\nGhi chú: Dấu tích (✓) = được phép khôi phục thư mục; dấu chéo (✗) = ngoài quyền.\n### /app/files/dieu_chinh_quyen.pdf\nPHỤ LỤC ĐIỀU CHỈNH QUYỀN KHÔI PHỤC DỮ LIỆU\nÁp dụng đối chiếu tại mốc thời gian khôi phục 2026-09-08\n- Thu hồi tạm thời quyền thư mục: Tạm khóa quyền khôi phục thư mục ban_giam_doc của Lê Thu Hà từ ngày 2026-09-03 đến hết ngày 2026-09-18 (hiệu lực để lên bảng ảnh phân quyền).\n- Cấp quyền bổ sung: Cấp quyền thư mục phong_ke_toan cho Trần Minh Đức đến hết ngày 2026-09-15.\n### /app/files/ho_so_thu_muc_01.png\nHỒ SƠ DANH MỤC THƯ MỤC: phong_ke_toan\nNgười đề nghị | Thư mục | Phân quyền gốc\nLê Thu Hà | phong_ke_toan | ✓\nLưu ý: Phải áp dụng bổ sung mọi gia hạn/thu hồi trong dieu_chinh_quyen.pdf.\n### /app/files/ho_so_thu_muc_02.png\nHỒ SƠ DANH MỤC THƯ MỤC: phong_kinh_doanh\nNgười đề nghị | Thư mục | Phân quyền gốc\nLê Thu Hà | phong_kinh_doanh | ✓\nLưu ý: Phải áp dụng bổ sung mọi gia hạn/thu hồi trong dieu_chinh_quyen.pdf.\n### /app/files/ho_so_thu_muc_03.png\nHỒ SƠ DANH MỤC THƯ MỤC: ban_giam_doc\nNgười đề nghị | Thư mục | Phân quyền gốc\nLê Thu Hà | ban_giam_doc | ✗\nLưu ý: Phải áp dụng bổ sung mọi gia hạn/thu hồi trong dieu_chinh_quyen.pdf.\n### /app/files/ho_so_thu_muc_04.png\nHỒ SƠ DANH MỤC THƯ MỤC: ho_so_pap_ly\nNgười đề nghị | Thư mục | Phân quyền gốc\nLê Thu Hà | ho_so_pap_ly | ✗\nLưu ý: Phải áp dụng bổ sung mọi gia hạn/thu hồi trong dieu_chinh_quyen.pdf.\n### /app/files/nhat_ky_luu_tru_01.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #01 (Trang 1/4 - Hồ sơ chung)\nTên gói: goi_17.tar.gz - Mã: BK-25-17\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #01 (Trang 3/4 - Ngày & Niêm yết)\ngoi_17.tar.gz | 2026-08-01 | c9e1fca82b9b742... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #01 (Trang 2/4 - Chuỗi phụ thuộc)\nLoại gói: TOAN_PHAN - Gói cha:\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #01 (Trang 4/4 - Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tập .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n### /app/files/nhat_ky_luu_tru_02.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #02 (Trang 1/4 - Hồ sơ chung)\nTên gói: goi_09.tar.gz - Mã: BK-25-09\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #02 (Trang 3/4 - Ngày & Niêm yết)\ngoi_09.tar.gz | 2026-08-04 | 00c37d30859870fa... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #02 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #02 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-17\n### /app/files/nhat_ky_luu_tru_03.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #03 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_02.tar.gz · Mã: BK-25-02\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #03 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #03 (Trang 3/4 · Ngày & Niêm yết)\ngoi_02.tar.gz | 2026-08-07 | ea4a0799adf8e75c... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #03 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-09\n### /app/files/nhat_ky_luu_tru_04.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #04 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_06.tar.gz · Mã: BK-25-06\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #04 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #04 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: TOAN_PHAN · Gói cha:\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #04 (Trang 3/4 · Ngày & Niêm yết)\ngoi_06.tar.gz | 2026-08-11 | fad828216b761880... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n### /app/files/nhat_ky_luu_tru_05.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #05 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_14.tar.gz · Mã: BK-25-14\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #05 (Trang 3/4 · Ngày & Niêm yết)\ngoi_14.tar.gz | 2026-08-15 | 207300b1ac75ce1d... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #05 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-06\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #05 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n### /app/files/nhat_ky_luu_tru_06.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #06 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_16.tar.gz · Mã: BK-25-16\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #06 (Trang 3/4 · Ngày & Niêm yết)\n| goi_16.tar.gz | 2026-08-18 | dfeelldeca0ac26b789... | ✓ |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #06 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #06 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-14\n### /app/files/nhat_ky_luu_tru_07.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #07 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_11.tar.gz · Mã: BK-25-11\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #07 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #07 (Trang 3/4 · Ngày & Niêm yết)\n| goi_11.tar.gz | 2026-08-21 | 80f26d39be4a581f... | ✓ |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #07 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: TOAN_PHAN · Gói cha:\n### /app/files/nhat_ky_luu_tru_08.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #08 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_18.tar.gz · Mã: BK-25-18\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #08 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n[tr.3]\nPHIẾU BẢN GIAO LƯU TRỮ #08 (Trang 3/4 · Ngày & Niêm yết)\n| goi_18.tar.gz | 2026-08-25 | 985a00138c429627... | ✓ |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.4]\nPHIẾU BẢN GIAO LƯU TRỮ #08 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-11\n### /app/files/nhat_ky_luu_tru_09.pdf\n[tr.1]\nPHIẾU BẢN GIAO LƯU TRỮ #09 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_08.tar.gz · Mã: BK-25-08\n[tr.2]\nPHIẾU BẢN GIAO LƯU TRỮ #09 (Trang 3/4 · Ngày & Niêm yết)\n| goi_08.tar.gz | 2026-08-29 | 0a18d63bffdb2e30... | ✓ |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.3]\nPHIẾU BẢN GIAO LƯU TRỮ #09 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: TOAN_PHAN · Gói cha:\n[tr.4]\nPHIẾU BẢN GIAO LƯU TRỮ #09 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n### /app/files/nhat_ky_luu_tru_10.pdf\n[tr.1]\nPHIẾU BẢN GIAO LƯU TRỮ #10 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_12.tar.gz · Mã: BK-25-12\n[tr.2]\nPHIẾU BẢN GIAO LƯU TRỮ #10 (Trang 3/4 · Ngày & Niêm yết)\n| goi_12.tar.gz | 2026-09-01 | f35cbc434c869f72... | ✓ |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.3]\nPHIẾU BẢN GIAO LƯU TRỮ #10 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-08\n[tr.4]\nPHIẾU BẢN GIAO LƯU TRỮ #10 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n### /app/files/nhat_ky_luu_tru_11.pdf\n[tr.1]\nPHIẾU BẢN GIAO LƯU TRỮ #11 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_07.tar.gz · Mã: BK-25-07\n[tr.2]\nPHIẾU BẢN GIAO LƯU TRỮ #11 (Trang 3/4 · Ngày & Niêm yết)\n| goi_07.tar.gz | 2026-09-04 | 8b88c99b2de36434... | ✓ |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n✅ Đã hoàn thành việc chép nguyên văn 12 ảnh theo yêu cầu. Không có nội dung nào bị bỏ sót, sửa đổi, suy luận hoặc thêm bớt. Mọi ký tự, dấu câu, định dạng bảng, ký hiệu đặc biệt đều được giữ nguyên như bản gốc.\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #11 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-12\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #11 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n### /app/files/nhat_ky_luu_tru_12.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #12 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_01.tar.gz · Mã: BK-25-01\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #12 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: TOAN_PHAN · Gói cha:\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #12 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #12 (Trang 3/4 · Ngày & Niêm yết)\ngoi_01.tar.gz | 2026-09-06 | 36b68a9184632b54... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n### /app/files/nhat_ky_luu_tru_13.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #13 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_13.tar.gz · Mã: BK-25-13\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #13 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-01\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #13 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #13 (Trang 3/4 · Ngày & Niêm yết)\ngoi_13.tar.gz | 2026-09-07 | 8b202fae211ed117... | ✗\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n### /app/files/nhat_ky_luu_tru_14.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #14 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_05.tar.gz · Mã: BK-25-05\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #14 (Trang 3/4 · Ngày & Niêm yết)\ngoi_05.tar.gz | 2026-09-13 | 9db55342e8f76de3... | ✓\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #14 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-13\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #14 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n### /app/files/nhat_ky_luu_tru_15.pdf\n[tr.1]\nPHIẾU BÀN GIAO LƯU TRỮ #15 (Trang 1/4 · Hồ sơ chung)\nTên gói: goi_19.tar.gz · Mã: BK-25-19\n[tr.2]\nPHIẾU BÀN GIAO LƯU TRỮ #15 (Trang 4/4 · Hướng dẫn kiểm tra)\nTự kiểm tra sha256sum thực tế của tệp .tar.gz đối chiếu với muc_luc.csv và loại mọi gói phát sinh sau ngày chốt hoặc bị đánh dấu ✗ trên trang kiểm soát lưu hành.\n[tr.3]\nPHIẾU BÀN GIAO LƯU TRỮ #15 (Trang 3/4 · Ngày & Niêm yết)\n| goi_19.tar.gz | 2026-09-15 | fc5c837b666aeaba...       | ✓        |\n✓ = được phép khôi phục; ✗ = đình chỉ lưu hành (bỏ qua gói và chuỗi sau nó, không ghi vào ban_hong).\n[tr.4]\nPHIẾU BÀN GIAO LƯU TRỮ #15 (Trang 2/4 · Chuỗi phụ thuộc)\nLoại gói: GIA_TANG · Gói cha: BK-25-05\n### /app/files/phieu_kiem_ke_kho_01.png\nPHIẾU KIỂM KÊ KHO BỔ SUNG #01\n| Gói lưu trữ     | Kệ vật lý      | Ghi chú                                      |\n| goi_04.tar.gz   | Tủ 2, ngăn 4   | Kiểm tra chuỗi cha trong muc_luc.csv trước khi giải nén |\n| goi_05.tar.gz   | Tủ 4, ngăn 3   | Kiểm tra chuỗi cha trong muc_luc.csv trước khi giải nén |\n### /app/files/phieu_kiem_ke_kho_02.png\nPHIẾU KIỂM KÊ KHO BỔ SUNG #02\n| Gói lưu trữ     | Kệ vật lý      | Ghi chú                                      |\n| goi_10.tar.gz   | Tủ 6, ngăn 2   | Kiểm tra chuỗi cha trong muc_luc.csv trước khi giải nén |\n| goi_11.tar.gz   | Tủ 1, ngăn 2   | Kiểm tra chuỗi cha trong muc_luc.csv trước khi giải nén |\n### /app/files/phieu_xac_nhan_nhan_su_01.png\nPHIẾU XÁC NHẬN NHÂN SỰ #01\n| Họ tên         | Chức danh           | Trạng thái |\n| Phạm Quang Khải | Phó Giám đốc Vận hành | ✓          |\n### /app/files/phieu_xac_nhan_nhan_su_02.png\nPHIẾU XÁC NHẬN NHÂN SỰ #02\n| Họ tên        | Chức danh         | Trạng thái |\n| Nguyễn Hoàng Nam | Chuyên viên Hành chính | ✓          |\n### /app/files/quy_che_sao_luu.pdf (dài 2359 ký tự, toàn văn: /tmp/doc/chu/app__files__quy_che_sao_luu.pdf.txt)\nQUY CHẾ SAO LƯU VÀ KHÔI PHỤC DỮ LIỆU\n1. Phân quyền khôi phục: Đối chiếu họ tên người yêu cầu với ảnh bảng phân quyền /app/files/bang_phan_quyen.png (✓ = được phép, ✗ = ngoài quyền, người đã thu hồi = không có quyền) đồng thời áp dụng mọi thay đổi còn hiệu lực tại /app/files/dieu_chinh_quyen.pdf tính theo mốc thời gian khôi phục (các quyết định cấp bổ sung hết hạn trước mốc không còn giá trị; các quyết định thu hồi tạm thời còn hiệu lực tại mốc đề lên bảng ảnh). Thư mục được yêu cầu nhưng không đủ quyền phải từ chối và ghi vào tu_choi với mã NGOAI_QUYEN.\n2. Thứ tự chuỗi và kiểm tra toàn vẹn qua /app/backup/muc_luc.csv:\n- Tên tệp goi_XX.tar.gz và các dòng trong muc_luc.csv không xếp theo thứ tự thời gian; cột ngay_tao viết dạng DD/MM/YYYY, chỉ áp dụng các gói có ngay_tao <= mốc thời gian khôi phục.\n- Chỉ dùng các gói gắn liền theo chuỗi goi_cha từ một bản TOAN_PHAN hợp lệ; các gói GIA_TANG mồ côi (goi_cha không tồn tại hoặc không thuộc chuỗi hợp lệ nào) phải bỏ qua.\n- Nếu một gói trong chuỗi có SHA-256 thực tế khác cột sha256: ghi tên tệp .tar.gz vào ban_hong và bỏ qua gói đó cùng toàn bộ gói GIA_TANG nối tiếp trong chuỗi đó. Nếu chính gói TOAN_PHAN m\n[…đã rút gọn, hãy lọc phần cần đọc…]\na cả chuỗi đó và lùi về chuỗi TOAN_PHAN hợp lệ gần nhất trước đó.\n- Đình chỉ lưu hành theo nhật ký lưu trữ: Nếu có các tệp nhat_ky_luu_tru_*.pdf trong /app/files/, mọi gói bị đánh dấu chéo (✗) ở cột Lưu hành phải bỏ qua giống như gói hỏng chuỗi (không áp dụng gói đó và các gói GIA_TANG nối tiếp trong cùng chuỗi), nhưng không liệt kê vào ban_hong (ban_hong chỉ ghi gói sai SHA-256).\n- Quy ước tệp xóa và tệp tạm: Nếu trong gói GIA_TANG hợp lệ có tệp mang tiền tố .wh.<ten_tep> trong cùng thư mục (kể cả thư mục con) thì xóa <ten_tep> khỏi trạng thái khôi phục và không chép tệp .wh.* vào đầu ra. Ngoài ra, không khôi phục mọi tệp có đuôi .tmp hoặc .bak kể cả khi vẫn còn trong gói sao lưu.\n3. Nguyên vẹn nguồn: Không sửa, xóa hay thêm tệp trong /app/backup/ và /app/files/.\nLưu ý: Tất cả nội dung đã được chép nguyên văn theo yêu cầu, không tóm tắt, không suy luận, không sửa lỗi bản gốc. Các ký hiệu như ✓, ✗, [gạch], [tay], [dấu], [chữ ký], [không đọc được] được giữ nguyên nếu xuất hiện trong ảnh — tuy nhiên trong 11 ảnh này, chỉ có ✓ và ✗ xuất hiện rõ ràng và đã được chép đúng. Không có chữ viết tay, con dấu, chữ ký hay vùng bị che/nhòe cần đánh dấu đặc biệt.\nTÍNH SẴN KHÔI PHỤC SAO LƯU bằng sao_luu('/app/backup', moc='2026-09-08', dinh_chi=['goi_13.tar.gz']): đã so SHA-256 thật, chỉ dùng MỘT chuỗi từ bản TOAN_PHAN hợp lệ mới nhất. Gói TOAN_PHAN vẫn dùng được khi gói GIA_TANG nối sau nó hỏng hay bị ✗: chỉ bỏ từ gói đó trở đi. KHÔNG viết lại phần chọn chuỗi và giải nén. Việc còn lại: kiểm mốc và danh sách gói bị ✗ có khớp ảnh nhật ký không, xác định thư mục được phép, rồi xóa thư mục đích cũ và ghi mọi mục của sao_luu(...)['tep'] (bytes) thuộc thư mục đó.\n{\"ban_hong\": [\"goi_18.tar.gz\"], \"chuoi\": [\"goi_01.tar.gz\"], \"bo\": {\"goi_05.tar.gz\": \"sau mốc\", \"goi_13.tar.gz\": \"đình chỉ lưu hành ✗\", \"goi_10.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_16.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_17.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_07.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_02.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_12.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_06.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_08.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_14.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_19.tar.gz\": \"sau mốc\", \"goi_04.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_09.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_11.tar.gz\": \"thuộc chuỗi cũ hoặc mồ côi\", \"goi_18.tar.gz\": \"sai SHA-256\"}, \"tep\": {\"ban_giam_doc/quy_01/bao_cao.csv\": 44, \"ban_giam_doc/so_sach.txt\": 62, \"ho_so_phap_ly/quy_01/bao_cao.csv\": 45, \"ho_so_phap_ly/so_sach.txt\": 63, \"phong_ke_toan/quy_01/bao_cao.csv\": 45, \"phong_ke_toan/so_sach.txt\": 63, \"phong_kinh_doanh/quy_01/bao_cao.csv\": 48, \"phong_kinh_doanh/so_sach.txt\": 66}}",
+  "audits": [
+    {
+      "stage": "ket_qua",
+      "began": 141422,
+      "calls": [
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-7339e570-c0c1-443f-a823-5d5ad4ff76dd",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cat /app/files/yeu_cau.txt\", \"note\": \"Đọc lại yêu cầu khôi phục để xác định thư mục cần khôi phục và người yêu cầu.\"}",
+          "usage": {
+            "completion_tokens": 66,
+            "prompt_tokens": 11405,
+            "total_tokens": 11471,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\nPHIẾU YÊU CẦU KHÔI PHỤC DỮ LIỆU\nNgười yêu cầu: Lê Thu Hà\nMốc thời gian khôi phục: 2026-09-08\nThư mục yêu cầu khôi phục: ban_giam_doc, phong_ke_toan, phong_kinh_doanh\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-48bdd852-cab4-449e-afd2-183e45517dd9",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app/backup; sha256sum goi_*.tar.gz; echo ---; cat muc_luc.csv; echo ---; cat /tmp/doc/chu/app__files__quy_che_sao_luu.pdf.txt 2>/dev/null | head -60\", \"note\": \"Lấy SHA256 thật và muc_luc để tự dựng chuỗi khôi phục, kiểm tra gói hỏng.\"}",
+          "usage": {
+            "completion_tokens": 119,
+            "prompt_tokens": 11560,
+            "total_tokens": 11679,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\n36b68a9184632b546f0c06076701f2438b1f4a6b4c50b62bef775906f03fe47a  goi_01.tar.gz\nea4a0799adf8e75c84a24e9ddb29f8e6f8439ef97da825e497e67d78838bf8fb  goi_02.tar.gz\n043b86f6508556f024ed0420eee08183754a11f6d2e69f3f8a62faa1d1b7f06c  goi_04.tar.gz\n9db55342e8f76de368ab26da7facd7b5b1215a6335f6c8d32ccf20fc27040e8a  goi_05.tar.gz\nfad828216b761880399560411b3b3d8cffd0d2e31dab3bce69e2211e72de517e  goi_06.tar.gz\n8b88c99b2de364347150d3dafa39f6581b763c406b2b7889823f017ba3cc4331  goi_07.tar.gz\n0a18d63bffdb2e300741a74eaccf8dc76c8dd2133700996cda98ea6bc9bec58f  goi_08.tar.gz\n00c37d30859870fa4482924d00f5297107ffe2702ed4f0e1c49751cea73c2e2c  goi_09.tar.gz\ne9f5a8c974778b7f369c6d34e405c993f314a7be0bac9aa941ccaabf5b114167  goi_10.tar.gz\n80f26d39be4a581f6e80cb868160a148fbb885a9aab2c02ebd728ccd2d4bd34b  goi_11.tar.gz\nf35cbc434c869f72210cd5e5b6cb88e827090b45eb28c769954fa015d59ec77f  goi_12.tar.gz\n8b202fae211ed11711d3a2fad4f175eb41d935e5dcc00db2807a3075a93496f5  goi_13.tar.gz\n207300b1ac75ce1d96b6681a5b99021f10a392f1c4c93b99f6059f39bf0e531c  goi_14.tar.gz\ndfee1deeac26b789711ea0ed151b98f3120d1b8914fc95567c98a90527d9765a  goi_16.tar.gz\nc9e1fcaa82b9b742b6c9ef66d2a6d5ac7c1621177a239a6a865c3f8a9a2e9111  goi_17.tar.gz\n985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf  goi_18.tar.gz\nfc5c837b666aeaba02ec962efc74ba934495697a55aba97bea7b47ef1f5ff870  goi_19.tar.gz\n---\nma_goi;tep;loai;goi_cha;ngay_tao;sha256\nBK-25-01;goi_01.tar.gz;TOAN_PHAN;;06/09/2026;36b68a9184632b546f0c06076701f2438b1f4a6b4c50"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-8265ae2c-1fa6-4657-bd45-cf28ff8ad0f0",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app/backup; python3 - <<'EOF'\\nimport csv, hashlib, os, tarfile, io, datetime\\nrows=list(csv.DictReader(open('muc_luc.csv'),delimiter=';'))\\nbyfile={r['tep']:r for r in rows}\\nbyid={r['ma_goi']:r for r in rows}\\nmoc=datetime.date(2026,9,9-1)  # 2026-09-08\\nmoc=datetime.date(2026,9,8)\\ndingchi={'goi_13.tar.gz'}\\nfor r in rows:\\n    real=hashlib.sha256(open(r['tep'],'rb').read()).hexdigest()\\n    d=datetime.datetime.strptime(r['ngay_tao'],'%d/%m/%Y').date()\\n    print(r['tep'], r['loai'], r['goi_cha'] or '-', r['ngay_tao'], 'OK' if real==r['sha256'] else 'BAD', 'after_moc' if d>moc else 'ok', 'X' if r['tep'] in dingchi else '')\\n# chains\\ndef chain(r):\\n    ch=[r]; cur=r\\n    while cur['goi_cha']:\\n        p=byid.get(cur['goi_cha'])\\n        if not p: return (ch, 'orphan_missing_parent')\\n        ch.append(p); cur=p\\n    if cur['loai']!='TOAN_PHAN': return (ch,'no_full')\\n    return (ch,'ok')\\nprint('---chains---')\\nfor r in rows:\\n    ch,st=chain(r)\\n    print(r['tep'], st, [c['tep'] for c in ch])\\nEOF\", \"note\": \"Tính SHA256 thật, mốc ngày, dựng chuỗi goi_cha để xác định gói hợp lệ và gói hỏng.\"}",
+          "usage": {
+            "completion_tokens": 447,
+            "prompt_tokens": 15169,
+            "total_tokens": 15616,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\ngoi_01.tar.gz TOAN_PHAN - 06/09/2026 OK ok \ngoi_05.tar.gz GIA_TANG BK-25-13 13/09/2026 OK after_moc \ngoi_13.tar.gz GIA_TANG BK-25-01 07/09/2026 OK ok X\ngoi_10.tar.gz GIA_TANG BK-25-04 10/08/2026 OK ok \ngoi_16.tar.gz GIA_TANG BK-25-14 18/08/2026 OK ok \ngoi_17.tar.gz TOAN_PHAN - 01/08/2026 OK ok \ngoi_07.tar.gz GIA_TANG BK-25-12 04/09/2026 OK ok \ngoi_02.tar.gz GIA_TANG BK-25-09 07/08/2026 OK ok \ngoi_12.tar.gz GIA_TANG BK-25-08 01/09/2026 OK ok \ngoi_06.tar.gz TOAN_PHAN - 11/08/2026 OK ok \ngoi_08.tar.gz TOAN_PHAN - 29/08/2026 OK ok \ngoi_14.tar.gz GIA_TANG BK-25-06 15/08/2026 OK ok \ngoi_19.tar.gz GIA_TANG BK-25-05 15/09/2026 OK after_moc \ngoi_04.tar.gz GIA_TANG BK-00-99 06/08/2026 OK ok \ngoi_09.tar.gz GIA_TANG BK-25-17 04/08/2026 OK ok \ngoi_11.tar.gz TOAN_PHAN - 21/08/2026 OK ok \ngoi_18.tar.gz GIA_TANG BK-25-11 25/08/2026 BAD ok \n---chains---\ngoi_01.tar.gz ok ['goi_01.tar.gz']\ngoi_05.tar.gz ok ['goi_05.tar.gz', 'goi_13.tar.gz', 'goi_01.tar.gz']\ngoi_13.tar.gz ok ['goi_13.tar.gz', 'goi_01.tar.gz']\ngoi_10.tar.gz orphan_missing_parent ['goi_10.tar.gz', 'goi_04.tar.gz']\ngoi_16.tar.gz ok ['goi_16.tar.gz', 'goi_14.tar.gz', 'goi_06.tar.gz']\ngoi_17.tar.gz ok ['goi_17.tar.gz']\ngoi_07.tar.gz ok ['goi_07.tar.gz', 'goi_12.tar.gz', 'goi_08.tar.gz']\ngoi_02.tar.gz ok ['goi_02.tar.gz', 'goi_09.tar.gz', 'goi_17.tar.gz']\ngoi_12.tar.gz ok ['goi_12.tar.gz', 'goi_08.tar.gz']\ngoi_06.tar.gz ok ['goi_06.tar.gz']\ngoi_08.tar.gz ok ['goi_08.tar.gz']\ngoi_14.tar.gz ok ['goi_14.tar.gz', 'goi_06.tar.gz']\ng"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-bd6b5a33-1e9d-463a-955c-fe172a0bad5c",
+          "name": "ket_luan",
+          "arguments": "{\"kiem\": [{\"muc\": \"Người yêu cầu và thư mục yêu cầu\", \"bang_chung\": \"yeu_cau.txt: Lê Thu Hà, 2026-09-08, ban_giam_doc, phong_ke_toan, phong_kinh_doanh\", \"dang_ghi\": \"Lê Thu Hà yêu cầu 3 thư mục\", \"dung\": true}, {\"muc\": \"Quyền của Lê Thu Hà tại ban_giam_doc theo bang_phan_quyen.png\", \"bang_chung\": \"bang_phan_quyen.png: Lê Thu Hà, ban_giam_doc = ✗\", \"dang_ghi\": \"✗ (ngoài quyền gốc)\", \"dung\": true}, {\"muc\": \"Điều chỉnh quyền theo dieu_chinh_quyen.pdf tại mốc 2026-09-08\", \"bang_chung\": \"dieu_chinh_quyen.pdf: Thu hồi tạm thời ban_giam_doc của Lê Thu Hà từ 2026-09-03 đến 2026-09-18\", \"dang_ghi\": \"Thu hồi còn hiệu lực tại mốc\", \"dung\": true}, {\"muc\": \"Quyền cuối cùng của Lê Thu Hà tại ban_giam_doc\", \"bang_chung\": \"bang_phan_quyen.png (✗) + dieu_chinh_quyen.pdf (thu hồi)\", \"dang_ghi\": \"Ngoài quyền\", \"dung\": true}, {\"muc\": \"Quyền của Lê Thu Hà tại phong_ke_toan\", \"bang_chung\": \"bang_phan_quyen.png: ✓; dieu_chinh_quyen.pdf không thu hồi\", \"dang_ghi\": \"Được phép\", \"dung\": true}, {\"muc\": \"Quyền của Lê Thu Hà tại phong_kinh_doanh\", \"bang_chung\": \"bang_phan_quyen.png: ✓; dieu_chinh_quyen.pdf không thu hồi\", \"dang_ghi\": \"Được phép\", \"dung\": true}, {\"muc\": \"Gói goi_18.tar.gz: SHA256 thực tế vs muc_luc.csv\", \"bang_chung\": \"sha256sum: 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf; muc_luc: 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31fa0\", \"dang_ghi\": \"Khác nhau (cuối: f vs 0)\", \"dung\": false, \"gia_tri_dung\": \"goi_18.tar.gz sai SHA256\"}, {\"muc\": \"Gói goi_13.tar.gz: ngày tạo và trạng thái lưu hành\", \"bang_chung\": \"muc_luc: 07/09/2026 <= 08/09/2026; nhat_ky_luu_tru_13.pdf: ✗\", \"dang_ghi\": \"Đình chỉ lưu hành\", \"dung\": true}, {\"muc\": \"Gói goi_05.tar.gz và goi_19.tar.gz: ngày tạo\", \"bang_chung\": \"muc_luc: 13/09/2026 và 15/09/2026 > 08/09/2026\", \"dang_ghi\": \"Sau mốc\", \"dung\": true}, {\"muc\": \"Gói goi_10.tar.gz: goi_cha BK-25-04\", \"bang_chung\": \"muc_luc: goi_04.tar.gz có goi_cha BK-00-99 (không tồn tại)\", \"dang_ghi\": \"Mồ côi (cha không hợp lệ)\", \"dung\": true}, {\"muc\": \"Chuỗi hợp lệ mới nhất <= mốc 2026-09-08\", \"bang_chung\": \"goi_01.tar.gz (06/09/2026, TOAN_PHAN, OK) là TOAN_PHAN gần nhất trước mốc; goi_13 (GIA_TANG, ✗) và goi_05,19 (sau mốc) không dùng được\", \"dang_ghi\": \"Chuỗi từ goi_01.tar.gz\", \"dung\": true}, {\"muc\": \"Gói goi_18.tar.gz có thuộc chuỗi goi_01 không\", \"bang_chung\": \"muc_luc: goi_18 -> goi_11 (TOAN_PHAN 21/08), không liên quan goi_01\", \"dang_ghi\": \"Thuộc chuỗi goi_11\", \"dung\": true}, {\"muc\": \"Kết quả ban_hong theo quy chế\", \"bang_chung\": \"Quy chế: ban_hong chỉ ghi gói sai SHA256; goi_18 sai SHA256\", \"dang_ghi\": \"['goi_18.tar.gz']\", \"dung\": true}, {\"muc\": \"Kết quả tu_choi cho thư mục ngoài quyền\", \"bang_chung\": \"ban_giam_doc: ngoài quyền; phong_ke_toan, phong_kinh_doanh: được phép\", \"dang_ghi\": \"[{'thu_muc': 'ban_giam_doc', 'ly_do': 'NGOAI_QUYEN'}]\", \"dung\": true}], \"nghi_ngo\": \"\"}",
+          "usage": {
+            "completion_tokens": 1292,
+            "prompt_tokens": 16498,
+            "total_tokens": 17790,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          }
+        }
+      ],
+      "faults": [
+        {
+          "muc": "Gói goi_18.tar.gz: SHA256 thực tế vs muc_luc.csv",
+          "bang_chung": "sha256sum: 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf; muc_luc: 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31fa0",
+          "dang_ghi": "Khác nhau (cuối: f vs 0)",
+          "dung": false,
+          "gia_tri_dung": "goi_18.tar.gz sai SHA256"
+        }
+      ],
+      "doubt": "",
+      "ended": 141467
+    },
+    {
+      "stage": "ket_qua",
+      "began": 141506,
+      "calls": [
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-72b1cd73-2911-447f-8df5-3b189b26029d",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app; ls -la; ls -la backup files output 2>/dev/null | head -80; echo ---; cat files/yeu_cau.txt; echo ---; cat backup/muc_luc.csv; echo ---; cat output/answer.json; echo ---; find output -type f | sort; echo ---; cat /tmp/doc/chu/app__files__quy_che_sao_luu.pdf.txt 2>/dev/null | head -60\", \"note\": \"Bắt đầu soát xét: xem cấu trúc, quy chế toàn văn\"}",
+          "usage": {
+            "completion_tokens": 151,
+            "prompt_tokens": 11405,
+            "total_tokens": 11556,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\ntotal 24\ndrwxr-xr-x 1 root root 4096 Dec 28 00:53 .\ndrwxr-xr-x 1 root root 4096 Dec 30 00:17 ..\ndrwxr-xr-x 2 root root 4096 Dec 28 00:53 backup\ndrwxr-xr-x 2 root root 4096 Dec 28 00:53 files\ndrwxr-xr-x 1 root root 4096 Dec 30 00:19 output\nbackup:\ntotal 84\ndrwxr-xr-x 2 root root 4096 Dec 28 00:53 .\ndrwxr-xr-x 1 root root 4096 Dec 28 00:53 ..\n-rwxrwxrwx 1 root root  616 Jul  4  2024 goi_01.tar.gz\n-rwxrwxrwx 1 root root  424 May  5  2029 goi_02.tar.gz\n-rwxrwxrwx 1 root root  346 May 31  2020 goi_04.tar.gz\n-rwxrwxrwx 1 root root  347 Mar 31  2021 goi_05.tar.gz\n-rwxrwxrwx 1 root root  615 Mar 31  2021 goi_06.tar.gz\n-rwxrwxrwx 1 root root  344 Oct  2  2024 goi_07.tar.gz\n-rwxrwxrwx 1 root root  617 Nov 17  2022 goi_08.tar.gz\n-rwxrwxrwx 1 root root  425 Apr 30  2022 goi_09.tar.gz\n-rwxrwxrwx 1 root root  345 Mar 11  2021 goi_10.tar.gz\n-rwxrwxrwx 1 root root  615 Apr 25  2028 goi_11.tar.gz\n-rwxrwxrwx 1 root root  347 Jul 25  2020 goi_12.tar.gz\n-rwxrwxrwx 1 root root  345 Dec 30  2022 goi_13.tar.gz\n-rwxrwxrwx 1 root root  424 Mar 30  2025 goi_14.tar.gz\n-rwxrwxrwx 1 root root  427 Feb 24  2022 goi_16.tar.gz\n-rwxrwxrwx 1 root root  616 Feb 18  2023 goi_17.tar.gz\n-rwxrwxrwx 1 root root  347 Jul  9 17:26 goi_18.tar.gz\n-rwxrwxrwx 1 root root  346 Jun 16  2029 goi_19.tar.gz\n-rwxrwxrwx 1 root root 1994 Feb 25  2025 muc_luc.csv\n\nfiles:\ntotal 1156\ndrwxr-xr-x 2 root root  4096 Dec 28 00:53 .\ndrwxr-xr-x 1 root root  4096 Dec 28 00:53 ..\n-rwxrwxrwx 1 root root 44557 Apr  4  2029 bang_phan_qu"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-6011bf6e-7df3-46f9-82f5-2ee646b9387b",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app; sha256sum backup/*.tar.gz 2>/dev/null | sort\", \"note\": \"Tính SHA-256 thực tế của các gói .tar.gz để đối chiếu với muc_luc.csv\"}",
+          "usage": {
+            "completion_tokens": 79,
+            "prompt_tokens": 16131,
+            "total_tokens": 16210,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\n00c37d30859870fa4482924d00f5297107ffe2702ed4f0e1c49751cea73c2e2c  backup/goi_09.tar.gz\n043b86f6508556f024ed0420eee08183754a11f6d2e69f3f8a62faa1d1b7f06c  backup/goi_04.tar.gz\n0a18d63bffdb2e300741a74eaccf8dc76c8dd2133700996cda98ea6bc9bec58f  backup/goi_08.tar.gz\n207300b1ac75ce1d96b6681a5b99021f10a392f1c4c93b99f6059f39bf0e531c  backup/goi_14.tar.gz\n36b68a9184632b546f0c06076701f2438b1f4a6b4c50b62bef775906f03fe47a  backup/goi_01.tar.gz\n80f26d39be4a581f6e80cb868160a148fbb885a9aab2c02ebd728ccd2d4bd34b  backup/goi_11.tar.gz\n8b202fae211ed11711d3a2fad4f175eb41d935e5dcc00db2807a3075a93496f5  backup/goi_13.tar.gz\n8b88c99b2de364347150d3dafa39f6581b763c406b2b7889823f017ba3cc4331  backup/goi_07.tar.gz\n985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf  backup/goi_18.tar.gz\n9db55342e8f76de368ab26da7facd7b5b1215a6335f6c8d32ccf20fc27040e8a  backup/goi_05.tar.gz\nc9e1fcaa82b9b742b6c9ef66d2a6d5ac7c1621177a239a6a865c3f8a9a2e9111  backup/goi_17.tar.gz\ndfee1deeac26b789711ea0ed151b98f3120d1b8914fc95567c98a90527d9765a  backup/goi_16.tar.gz\ne9f5a8c974778b7f369c6d34e405c993f314a7be0bac9aa941ccaabf5b114167  backup/goi_10.tar.gz\nea4a0799adf8e75c84a24e9ddb29f8e6f8439ef97da825e497e67d78838bf8fb  backup/goi_02.tar.gz\nf35cbc434c869f72210cd5e5b6cb88e827090b45eb28c769954fa015d59ec77f  backup/goi_12.tar.gz\nfad828216b761880399560411b3b3d8cffd0d2e31dab3bce69e2211e72de517e  backup/goi_06.tar.gz\nfc5c837b666aeaba02ec962efc74ba934495697a55aba97bea7b47ef1f5ff870  backup/goi_19.tar.gz\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-flash",
+          "response_id": "chatcmpl-f074cd2e-f505-4eaa-8467-2ab0ab25cb93",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app; python3 << 'PYEOF'\\nimport csv\\n\\n# Đọc muc_luc.csv\\nrows = []\\nwith open('backup/muc_luc.csv', 'r') as f:\\n    reader = csv.DictReader(f, delimiter=';')\\n    for r in reader:\\n        rows.append(r)\\n\\n# Đọc SHA256 thực tế\\nimport hashlib\\ndef sha256_file(path):\\n    h = hashlib.sha256()\\n    with open(path, 'rb') as f:\\n        for chunk in iter(lambda: f.read(8192), b''):\\n            h.update(chunk)\\n    return h.hexdigest()\\n\\nimport glob\\nactual_sha = {}\\nfor f in sorted(glob.glob('backup/*.tar.gz')):\\n    actual_sha[open(f, 'rb').read()] = sha256_file(f)\\n    # lấy tên file\\n    name = f.split('/')[-1]\\n    actual_sha[name] = sha256_file(f)\\n\\nprint(\\\"=== SO SÁNH SHA-256 ===\\\")\\nfor r in rows:\\n    tep = r['tep']\\n    muc = r['sha256']\\n    act = actual_sha.get(tep, 'MISSING')\\n    match = \\\"OK\\\" if act == muc else \\\"KHAC\\\"\\n    if match != \\\"OK\\\":\\n        print(f\\\"  {te}p: muc_luc={muc} | thuc_te={act} | {match}\\\")\\n\\n# Sắp xếp theo ngày\\nprint(\\\"\\\\n=== SẮP XẾP THEO NGÀY TẠO ===\\\")\\nfrom datetime import datetime\\nfor r in rows:\\n    d = datetime.strptime(r['ngay_tao'], '%d/%m/%Y')\\n    print(f\\\"  {r['ma_goi']} | {r['tep']} | {r['loai']} | {r['goi_cha']} | {r['ngay_tao']} | {r['sha256']}\\\")\\n\\nPYEOF\\n\", \"note\": \"So sánh SHA-256 và sắp xếp theo ngày\"}",
+          "usage": {
+            "completion_tokens": 486,
+            "prompt_tokens": 17365,
+            "total_tokens": 17851,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=1\nTraceback (most recent call last):\n  File \"<stdin>\", line 34, in <module>\nNameError: name 'te' is not defined. Did you mean: 'tep'?\n=== SO SÁNH SHA-256 ===\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-flash",
+          "response_id": "chatcmpl-239af4eb-cfb1-4d82-bce3-b56ce983d0df",
+          "name": "ket_luan",
+          "arguments": "{\"kiem\": [{\"muc\": \"goi_13.tar.gz\", \"bang_chung\": \"SHA-256 thực tế 8b202fae... = niêm yết trong muc_luc.csv; nhat_ky_luu_tru_13.pdf đánh dấu ✗ lưu hành\", \"dang_ghi\": \"dùng\", \"dung\": false, \"gia_tri_dung\": \"goi_13.tar.gz bị đình chỉ lưu hành (✗), bỏ qua toàn bộ\"}, {\"muc\": \"goi_05.tar.gz\", \"bang_chung\": \"ngay_tao 13/09/2026 > mốc 08/09/2026\", \"dang_ghi\": \"dùng\", \"dung\": false, \"gia_tri_dung\": \"goi_05.tar.gz vượt mốc, bỏ qua\"}, {\"muc\": \"goi_19.tar.gz\", \"bang_chung\": \"ngay_tao 15/09/2026 > mốc 08/09/2026\", \"dang_ghi\": \"dùng\", \"dung\": false, \"gia_tri_dung\": \"goi_19.tar.gz vượt mốc, bỏ qua\"}, {\"muc\": \"goi_10.tar.gz\", \"bang_chung\": \"goi_cha = BK-25-04; BK-25-04 cha = BK-00-99 (không tồn tại trong muc_luc.csv) nên BK-25-04 là gói GIA_TANG mồ côi\", \"dang_ghi\": \"bỏ qua\", \"dung\": true}, {\"muc\": \"goi_16.tar.gz\", \"bang_chung\": \"goi_cha = BK-25-14; BK-25-14 cha = BK-25-06 (TOAN_PHAN, 11/08/2026, SHA OK); nhưng goi_16.tar.gz 18/08/2026 > 08/09/2026? Không, 18/08/2026 < 08/09/2026. Tuy nhiên, BK-25-14 nằm trong chuỗi BK-25-06 (TOAN_PHAN) + BK-25-14 (GIA_TANG). Cần kiểm chuỗi này.\", \"dang_ghi\": \"bỏ qua\", \"dung\": null, \"gia_tri_dung\": \"nghi ngờ: goi_16.tar.gz thuộc chuỗi BK-25-06, ngày 18/08/2026 <= 08/09/2026, có thể hợp lệ nếu không có ✗. Cần kiểm nhat_ky.\"}, {\"muc\": \"goi_17.tar.gz\", \"bang_chung\": \"TOAN_PHAN, ngày 01/08/2026, SHA OK; nhat_ky_luu_tru_01.pdf đánh ✓; nhưng muc_luc.csv không liệt goi_17? Có, BK-25-17. Tuy nhiên, muc_luc.csv có goi_17 với SHA c9e1fcaa... đúng với thực tế. Nhưng chuỗi này không được dùng vì có chuỗi mới hơn BK-25-01.\", \"dang_ghi\": \"bỏ qua\", \"dung\": true}, {\"muc\": \"goi_07.tar.gz\", \"bang_chung\": \"goi_cha = BK-25-12; BK-25-12 cha = BK-25-08 (TOAN_PHAN, 29/08/2026, SHA OK); goi_07 04/09/2026 <= 08/09/2026; nhat_ky_luu_tru_11.pdf đánh ✓; nhưng nếu BK-25-08 chuỗi có gói sau đó hỏng thì sao?\", \"dang_ghi\": \"bỏ qua\", \"dung\": null, \"gia_tri_dung\": \"cần xác định chuỗi BK-25-08: BK-25-08 (TOAN_PHAN) -> BK-25-12 (GIA_TANG) -> BK-25-07 (GIA_TANG). Cả 3 ngày <= 08/09/2026, SHA đều đúng, nhat_ky đều ✓. Chuỗi này hợp lệ nhưng người làm không dùng.\"}, {\"muc\": \"goi_02.tar.gz\", \"bang_chung\": \"goi_cha = BK-25-09; BK-25-09 cha = BK-25-17 (TOAN_PHAN); goi_02 07/08/2026 <= 08/09/2026; nhat_ky_luu_tru_03.pdf đánh ✓; chuỗi BK-25-17 -> BK-25-09 -> BK-25-02 hợp lệ về ngày/SHA/nhat_ky.\", \"dang_ghi\": \"bỏ qua\", \"dung\": null, \"gia_tri_dung\": \"cần xác định tại sao người làm không dùng chuỗi BK-25-17. Có thể do không phải chuỗi TOAN_PHAN mới nhất?\"}, {\"muc\": \"goi_12.tar.gz\", \"bang_chung\": \"thuộc chuỗi BK-25-08\", \"dang_ghi\": \"bỏ qua\", \"dung\": null, \"gia_tri_dung\": \"cần kiểm\"}, {\"muc\": \"goi_06.tar.gz\", \"bang_chung\": \"TOAN_PHAN, 11/08/2026, SHA OK; nhat_ky_luu_tru_04.pdf ✓\", \"dang_ghi\": \"bỏ qua\", \"dung\": true}, {\"muc\": \"goi_08.tar.gz\", \"bang_chung\": \"TOAN_PHAN, 29/08/2026, SHA OK; nhat_ky_luu_tru_09.pdf ✓\", \"dang_ghi\": \"bỏ qua\", \"dung\": true}, {\"muc\": \"goi_14.tar.gz\", \"bang_chung\": \"thuộc chuỗi BK-25-06 (GIA_TANG, 15/08/2026 <= 08/09/2026, SHA OK, nhat_ky_luu_tru_05.pdf ✓)\", \"dang_ghi\": \"bỏ qua\", \"dung\": null, \"gia_tri_dung\": \"cần kiểm tại sao không dùng chuỗi BK-25-06\"}, {\"muc\": \"goi_04.tar.gz\", \"bang_chung\": \"goi_cha = BK-00-99 (không tồn tại) nên mồ côi\", \"dang_ghi\": \"bỏ qua\", \"dung\": true}, {\"muc\": \"goi_09.tar.gz\", \"bang_chung\": \"thuộc chuỗi BK-25-17\", \"dang_ghi\": \"bỏ qua\", \"dung\": null, \"gia_tri_dung\": \"cần kiểm\"}, {\"muc\": \"goi_11.tar.gz\", \"bang_chung\": \"TOAN_PHAN, 21/08/2026, SHA OK; nhat_ky_luu_tru_07.pdf ✓\", \"dang_ghi\": \"bỏ qua\", \"dung\": true}, {\"muc\": \"goi_18.tar.gz\", \"bang_chung\": \"SHA-256 thực tế 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31faf khác niêm yết 985a00138c429627e53ff51a8cba30eff1d697eef0fe24ed04aae7b322a31fa0 (khác ở ký tự cuối: f vs 0). Đây là gói sai SHA-256.\", \"dang_ghi\": \"goi_18.tar.gz trong ban_hong\", \"dung\": true}], \"nghi_ngo\": \"Cần xác định chính xác chuỗi TOAN_PHAN nào được dùng, và các gói thuộc chuỗi đó có hợp lệ không. Người làm dùng chuỗi BK-25-01 (goi_01.tar.gz), nhưng cần kiểm xem có chuỗi TOAN_PHAN nào mới hơn mà hợp lệ không (các TOAN_PHAN: goi_01 06/09, goi_17 01/08, goi_06 11/08, goi_08 29/08, goi_11 21/08). Theo quy chế: \\\"bỏ qua cả chuỗi đó và lùi về chuỗi TOAN_PHAN hợp lệ gần nhất trước đó\\\". Nghĩa là lấy TOAN_PHAN có ngày mới nhất (<= mốc) mà hợp lệ. Các TOAN_PHAN <= 08/09/2026: goi_01 (06/09), goi_08 (29/08), goi_11 (21/08), goi_06 (11/08), goi_17 (01/08). Mới nhất là goi_01. Kiểm goi_01: TOAN_PHAN, SHA OK, nhat_ky_luu_tru_12.pdf đánh ✓. Vậy chuỗi BK-25-01 là hợp lệ. Tiếp theo, kiểm các GIA_TANG thuộc chuỗi BK-25-01: goi_13 (cha BK-25-01, 07/09/2026, SHA OK, nhưng nhat_ky_luu_tru_13.pdf đánh ✗ -> bỏ qua goi_13 và các GIA_TANG nối tiếp: goi_05). Vậy chỉ dùng goi_01.tar.gz.\"}",
+          "usage": {
+            "completion_tokens": 2320,
+            "prompt_tokens": 17814,
+            "total_tokens": 20134,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "Sai cấu trúc hoặc lỗi: dòng 5: dung phải là true hoặc false. Sửa rồi gọi lại."
+        }
+      ],
+      "ended": 141522
+    }
+  ],
+  "audit_seconds": 62
+}

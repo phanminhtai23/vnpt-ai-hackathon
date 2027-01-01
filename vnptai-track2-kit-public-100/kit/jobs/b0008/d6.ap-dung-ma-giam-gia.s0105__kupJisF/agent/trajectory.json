@@ -1,0 +1,637 @@
+{
+  "harness_version": "0.6.5",
+  "steps": [
+    {
+      "step": 0,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-9839d96e-4501-4a5b-85db-447e0973952a",
+      "thinking": "low",
+      "finish_reason": "stop",
+      "at": 28,
+      "quota_wait": 0.0,
+      "latency": 19.9,
+      "message": {
+        "role": "assistant",
+        "content": "# Phân tích\n\n## 1. QUY TẮC\n\nƯu tiên mã lý do từ trên xuống: MA_KHONG_TON_TAI → CHUA_HIEU_LUC → HET_HAN → HET_LUOT → NHOM_LOAI_TRU → DUOI_TOI_THIEU → KHONG_CONG_DON. Thời hạn tính cả hai đầu. % giảm làm tròn xuống đồng, không vượt mức tối đa. Mã giảm số tiền không vượt tổng tiền hàng được giảm. Đơn \"Mới\" mới được áp. Mã \"Dùng chung: Không\" không áp được nếu đơn đã có mã giảm tiền hàng. Mã \"Dùng chung: Có\" (miễn phí vận chuyển) mới được áp thêm. Lượt/khách: mỗi đơn khác (trừ đơn đã hủy) tính 1 lượt.\n\n## 2. ĐỐI TƯỢNG\n\n5 phiếu hỗ trợ: YC-1787, YC-1792, YC-1797, YC-1804, YC-1805. Cần kiểm tra: mã có tồn tại không, hiệu lực so ngày đặt đơn, lượt dùng, nhóm loại trừ, giá trị tối thiểu, đã có mã chưa.\n\n## 3. BẢNG QUYẾT ĐỊNH\n\n**YC-1787**: DH-53028 (Đỗ Minh Khôi, 09/11/2026, Mới). Muốn áp BEP25. Đơn đã có DONLON140K (giảm tiền hàng). BEP25 ghi \"Dùng chung: Không\" → KHONG_CONG_DON. REFUSED, 0đ.\n\n**YC-1792**: DH-53028, muốn FREESHIP30K. Cần kiểm tra FREESHIP30K có trong danh sách không. Nếu không → MA_KHONG_TON_TAI. Nếu có, là mã freeship \"Dùng chung: Có\" thì được áp thêm.\n\n**YC-1797**: DH-53114 (Hoàng Gia Bảo, 10/11/2026, Mới). Muốn QUATANG200K. Cần kiểm tra mã có tồn tại. Nếu không → MA_KHONG_TON_TAI.\n\n**YC-1804**: DH-53256 (Phạm Ngọc Ánh, 12/11/2026, Mới). CUOITUAN25: 25%, max 130k, min 400k, hiệu lực 05/10-12/11/2026, 2 lượt/khách, trừ nhóm \"Sữa và đồ uống\" + \"Hàng thanh lý\". Hàng: PT-KE 279k + PT-KHAN 717k + PT-THAM 129k (Đồ dùng phòng tắm, không loại trừ) = 1,125,000đ qualifies. SU-NUOC24 345k loại trừ. Đạt min. Lượt: DH-53210 (Đã giao) = 1 lượt, DH-53126 (Đã hủy) không tính → 1 < 2 ✓. Giảm: 25%×1,125,000=281,250 → cap 130,000đ. DONE.\n\n**YC-1805**: DH-53268 (Bùi Quang Huy, cần xem chi tiết). CHAOBAN190K: giảm 190k, min 0, hiệu lực 18/10-05/12, 1 lượt/khách, trừ \"Hàng thanh lý\"+\"Sữa và đồ uống\". Cần lấy chi tiết đơn và lịch sử.\n\n## 4. THAO TÁC GHI\n\nCần: (a) kiểm tra FREESHIP30K, QUATANG200K có tồn tại không; (b) chi tiết DH-53268; (c) áp mã YC-1804 nếu DONE. Ghi kết quả vào `/app/output/answer.json`.\n\n## 5. CHƯA RÕ\n\n- FREESHIP30K và QUATANG200K có tồn tại không (không thấy trong mẫu danh sách promo đã in).\n- Chi tiết DH-53268 (bị cắt). Cần mở record('DH-53268').\n\n---\n\nScript sẽ xử lý tất cả trong một lượt."
+      },
+      "tool_results": [],
+      "usage": {
+        "completion_tokens": 2439,
+        "prompt_tokens": 13453,
+        "total_tokens": 15892,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1103
+        }
+      }
+    },
+    {
+      "step": 1,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-d7b9ff67-7da4-468d-90ed-b2567b792691",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 31,
+      "quota_wait": 0.0,
+      "latency": 3.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-82b93574a5202ab7",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nfrom web import rows, cards, record, doc, get\\nimport json\\n# check promo list for the codes\\nr = rows('m=khuyen-mai')\\ncodes = {row.get('Mã'): row for row in r}\\nprint(len(r))\\nfor target in ['FREESHIP30K','QUATANG200K','BEP25','CUOITUAN25','CHAOBAN190K','DONLON140K']:\\n    found = [c for c in codes if c.strip().upper()==target.upper()]\\n    print(target, '->', found)\\n# near matches\\nimport difflib\\nallc = list(codes)\\nfor target in ['FREESHIP30K','QUATANG200K']:\\n    print(target, difflib.get_close_matches(target, allc, n=8, cutoff=0.4))\\n    print([c for c in allc if 'FREESHIP' in c or 'QUATANG' in c or 'QUA' in c])\\nEOF\", \"note\": \"Cần kiểm tra FREESHIP30K, QUATANG200K có trong danh sách khuyến mãi không; chi tiết DH-53268.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-82b93574a5202ab7",
+          "content": "exit=0\n129\nFREESHIP30K -> ['FREESHIP30K']\nQUATANG200K -> ['QUATANG200K']\nBEP25 -> ['BEP25']\nCUOITUAN25 -> ['CUOITUAN25']\nCHAOBAN190K -> ['CHAOBAN190K']\nDONLON140K -> ['DONLON140K']\nFREESHIP30K ['FREESHIP30K', 'FREESHIP30', 'FREESHIP1025', 'FREESHIP0826', 'FREESHIP0726', 'FREESHIP0626', 'FREESHIP0526', 'FREESHIP0426']\n['FREESHIP0326', 'FREESHIP0326B', 'FREESHIP0326C', 'FREESHIP0426', 'FREESHIP0426B', 'FREESHIP0426C', 'FREESHIP0526', 'FREESHIP0626', 'FREESHIP0726', 'FREESHIP0826', 'FREESHIP1025', 'FREESHIP1125', 'FREESHIP1125B', 'FREESHIP30', 'FREESHIP30K', 'QUATANG200K']\nQUATANG200K ['QUATANG200K', 'MUANGAY1225', 'MUANGAY1125', 'MUANGAY0726', 'MUANGAY0626', 'MUANGAY0426', 'MUANGAY0326', 'MUANGAY0126']\n['FREESHIP0326', 'FREESHIP0326B', 'FREESHIP0326C', 'FREESHIP0426', 'FREESHIP0426B', 'FREESHIP0426C', 'FREESHIP0526', 'FREESHIP0626', 'FREESHIP0726', 'FREESHIP0826', 'FREESHIP1025', 'FREESHIP1125', 'FREESHIP1125B', 'FREESHIP30', 'FREESHIP30K', 'QUATANG200K']\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 316,
+        "prompt_tokens": 15713,
+        "total_tokens": 16029,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 2,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-7444af83-b7d5-4a61-9949-4d0518725a22",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 42,
+      "quota_wait": 0.0,
+      "latency": 8.1,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a1f2dd6ad60d544b",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nfrom web import rows, cards, record, get\\nimport json\\nr = rows('m=khuyen-mai')\\nfor row in r:\\n    if row['Mã'] in ('FREESHIP30K','QUATANG200K','FREESHIP30','DONLON140K'):\\n        print(row)\\nprint('---DETAILS---')\\nc = cards('m=khuyen-mai', ma=['FREESHIP30K','QUATANG200K','DONLON140K'])\\nfor k,v in c.items():\\n    print('=====',k)\\n    print(v['text'][:3000])\\nEOF\", \"note\": \"FREESHIP30K và QUATANG200K CÓ tồn tại trong danh sách khuyến mãi. Cần xem chi tiết 2 mã này + DONLON140K.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a1f2dd6ad60d544b",
+          "content": "exit=0\n{'Mã': 'DONLON140K', 'Chương trình': 'Đơn lớn giảm sâu 140.000 đ', 'Hình thức': 'Giảm số tiền', 'Mức giảm': '140.000 đ', 'Giảm tối đa': '-', 'Đơn tối thiểu': '850.000 đ', 'Hiệu lực': '24/10/2026 → 22/11/2026', 'Lượt/khách': '1', 'Dùng chung': 'Không', 'Tình trạng': 'Kích hoạt'}\n{'Mã': 'FREESHIP30', 'Chương trình': 'Miễn phí vận chuyển (tối đa 30.000 đ) - khách thân thiết', 'Hình thức': 'Miễn phí vận chuyển', 'Mức giảm': 'tối đa 50.000 đ', 'Giảm tối đa': '-', 'Đơn tối thiểu': '750.000 đ', 'Hiệu lực': '04/10/2026 → 28/11/2026', 'Lượt/khách': 'Không giới hạn', 'Dùng chung': 'Có', 'Tình trạng': 'Kích hoạt'}\n{'Mã': 'FREESHIP30K', 'Chương trình': 'Miễn phí vận chuyển (tối đa 30.000 đ)', 'Hình thức': 'Miễn phí vận chuyển', 'Mức giảm': 'tối đa 30.000 đ', 'Giảm tối đa': '-', 'Đơn tối thiểu': '550.000 đ', 'Hiệu lực': '14/10/2026 → 20/11/2026', 'Lượt/khách': 'Không giới hạn', 'Dùng chung': 'Có', 'Tình trạng': 'Kích hoạt'}\n{'Mã': 'QUATANG200K', 'Chương trình': 'Quà tặng tiền mặt 200.000 đ', 'Hình thức': 'Giảm số tiền', 'Mức giảm': '200.000 đ', 'Giảm tối đa': '-', 'Đơn tối thiểu': '800.000 đ', 'Hiệu lực': '27/10/2026 → 07/12/2026', 'Lượt/khách': '2', 'Dùng chung': 'Không', 'Tình trạng': 'Kích hoạt'}\n---DETAILS---\n===== FREESHIP30K\nTrang chủ › Bán hàng › Khuyến mãi › FREESHIP30K\nKhuyến mãi FREESHIP30K\nChương trình: Miễn phí vận chuyển (tối đa 30.000 đ) · Tình trạng: Kích hoạt\nHình thức: Miễn phí vận chuyển · Mức giảm: tối đa 30.000 đ\nĐơn tối thiểu: 550.000 đ · Hiệu lực: 14/10/2026 đến 20/11/2026\nLượt mỗi khách: Không giới hạn · Dùng chung với mã khác: Có\nPhạm vi áp dụng\nMọi mặt hàng.\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nKhông có dòng nào.\n===== QUATANG200K\nTrang chủ › Bán hàng › Khuyến mãi › QUATANG200K\nKhuyến mãi QUATANG200K\nChương trình: Quà tặng tiền mặt 200.000 đ · Tình trạng: Kích hoạt\nHình thức: Giảm số tiền · Mức giảm: 200.000 đ\nĐơn tối thiểu: 800.000 đ · Hiệu lực: 27/10/2026 đến 07/12/2026\nLượt mỗi khách: 2 · Dùng chung với mã khác: Không\nPhạm vi áp dụng\nPhạm vi | Giá trị\nTrừ nhóm | Sữa và đồ uống\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nKhông có dòng nào.\n===== DONLON140K\nTrang chủ › Bán hàng › Khuyến mãi › DONLON140K\nKhuyến mãi DONLON140K\nChương trình: Đơn lớn giảm sâu 140.000 đ · Tình trạng: Kích hoạt\nHình thức: Giảm số tiền · Mức giảm: 140.000 đ\nĐơn tối thiểu: 850.000 đ · Hiệu lực: 24/10/2026 đến 22/11/2026\nLượt mỗi khách: 1 · Dùng chung với mã khác: Không\nPhạm vi áp dụng\nPhạm vi | Giá trị\nTrừ nhóm | Sữa và đồ uống\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nĐơn bán | Khách hàng | Ngày đặt | Tình trạng đơn | Mã | Số tiền giảm\nDH-53028 | Đỗ Minh Khôi (KH-6130) | 09/11/2026 | Mới | DONLON140K | 140.000 đ\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 239,
+        "prompt_tokens": 16639,
+        "total_tokens": 16878,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 3,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-525b74a0-ced5-4b1c-991a-48ee5f5a7012",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 47,
+      "quota_wait": 0.0,
+      "latency": 4.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-945646631896f503",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nfrom web import cards, record, get\\n# Get chi tiết đơn DH-53268\\nc = cards('m=don-ban', ma=['DH-53268'])\\nfor k,v in c.items():\\n    print('=====',k)\\n    print(v['text'][:5000])\\nEOF\", \"note\": \"Cần lấy chi tiết đơn DH-53268 để xử lý YC-1805.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-945646631896f503",
+          "content": "exit=0\n===== DH-53268\nTrang chủ › Bán hàng › Đơn bán › DH-53268\nĐơn bán DH-53268\nKhách hàng: Bùi Quang Huy · Điện thoại: 0933 477 770\nTình trạng: Mới · Ngày đặt: 07/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 20.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nPT-THAM | Thảm chống trơn nhà tắm | Đồ dùng phòng tắm | 129.000 đ | 1 | 129.000 đ | \nSU-NUOC24 | Nước khoáng thùng 24 chai | Sữa và đồ uống | 115.000 đ | 2 | 230.000 đ | \nTL-AM | Ấm siêu tốc mẫu cũ (thanh lý) | Hàng thanh lý | 199.000 đ | 3 | 597.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 956.000 đ · Phí vận chuyển: 20.000 đ · Đã giảm: 0 đ\nKhông có dòng nào.\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nKhông có dòng nào.\nHủy đơn\nHủy đơn này\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 146,
+        "prompt_tokens": 18112,
+        "total_tokens": 18258,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 4,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-907733d7-3064-4a76-95e5-95dacaa79410",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 75,
+      "quota_wait": 21.6,
+      "latency": 3.5,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-94e7651d0c133c96",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nfrom web import cards\\nfor ma in ['YC-1787','YC-1792','YC-1797','YC-1804','YC-1805','DH-53028','DH-53114','DH-53256','DH-53301','DH-53319','DH-53400']:\\n    try:\\n        c = cards('m=ho-tro', ma=[ma]) if ma.startswith('YC') else cards('m=don-ban', ma=[ma])\\n    except Exception as e:\\n        print(ma, 'ERR', e); continue\\n    for k,v in c.items():\\n        print('='*20,k)\\n        print(v['text'])\\nEOF\", \"note\": \"Đọc toàn văn 5 phiếu + 4 đơn liên quan + 3 đơn Mới còn lại.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-94e7651d0c133c96",
+          "content": "exit=0\n==================== YC-1787\nTrang chủ › Bán hàng › Phiếu hỗ trợ › YC-1787\nPhiếu hỗ trợ YC-1787\nĐơn bán: DH-53028\nTình trạng: Mới · Ngày gửi: 13/11/2026\nChào bạn, mình là Đỗ Minh Khôi. Đơn DH-53028 đã có mã giảm rồi, nhờ shop áp thêm giúp mình mã BEP25. Mình tính được giảm 304.750 đ nhé.\nĐóng phiếu\n==================== YC-1792\nTrang chủ › Bán hàng › Phiếu hỗ trợ › YC-1792\nPhiếu hỗ trợ YC-1792\nĐơn bán: DH-53028\nTình trạng: Mới · Ngày gửi: 13/11/2026\nChào shop, mình là Đỗ Minh Khôi. Đơn DH-53028 đã có mã giảm rồi, nhờ shop áp thêm giúp mình mã FREESHIP30K.\nĐóng phiếu\n==================== YC-1797\nTrang chủ › Bán hàng › Phiếu hỗ trợ › YC-1797\nPhiếu hỗ trợ YC-1797\nĐơn bán: DH-53114\nTình trạng: Mới · Ngày gửi: 13/11/2026\nChào shop, mình là Hoàng Gia Bảo. Nhờ shop áp giúp mình mã QUATANG200K cho đơn DH-53114.\nĐóng phiếu\n==================== YC-1804\nTrang chủ › Bán hàng › Phiếu hỗ trợ › YC-1804\nPhiếu hỗ trợ YC-1804\nĐơn bán: DH-53256\nTình trạng: Mới · Ngày gửi: 13/11/2026\nShop ơi, mình là Phạm Ngọc Ánh. Nhờ shop áp giúp mình mã CUOITUAN25 cho đơn DH-53256. Mình tính được giảm 367.500 đ nhé.\nĐóng phiếu\n==================== YC-1805\nTrang chủ › Bán hàng › Phiếu hỗ trợ › YC-1805\nPhiếu hỗ trợ YC-1805\nĐơn bán: DH-53268\nTình trạng: Mới · Ngày gửi: 13/11/2026\nShop ơi, mình là Bùi Quang Huy. Nhờ shop áp giúp mình mã CHAOBAN190K cho đơn DH-53268.\nĐóng phiếu\n==================== DH-53028\nTrang chủ › Bán hàng › Đơn bán › DH-53028\nĐơn bán DH-53028\nKhách hàng: Đỗ Minh Khôi · Điện thoại: 0938 509 349\nTình trạng: Mới · Ngày đặt: 09/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 20.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nDG-BD17 | Bình đun siêu tốc 1,7 lít | Điện gia dụng | 459.000 đ | 1 | 459.000 đ | \nDG-QD16 | Quạt đứng 5 cánh | Điện gia dụng | 760.000 đ | 1 | 760.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 1.219.000 đ · Phí vận chuyển: 20.000 đ · Đã giảm: 140.000 đ\nMã | Số tiền giảm | Áp lúc\nDONLON140K | 140.000 đ | 09/11/2026 14:03\nGỡ mã DONLON140K\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nKhông có dòng nào.\nHủy đơn\nHủy đơn này\n==================== DH-53114\nTrang chủ › Bán hàng › Đơn bán › DH-53114\nĐơn bán DH-53114\nKhách hàng: Hoàng Gia Bảo · Điện thoại: 0944 485 489\nTình trạng: Mới · Ngày đặt: 10/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 35.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nSU-NUOC24 | Nước khoáng thùng 24 chai | Sữa và đồ uống | 115.000 đ | 1 | 115.000 đ | \nSU-SUA48 | Sữa tươi tiệt trùng thùng 48 hộp | Sữa và đồ uống | 365.000 đ | 3 | 1.095.000 đ | \nSU-TRA | Trà ô long hộp 300 g | Sữa và đồ uống | 150.000 đ | 2 | 300.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 1.510.000 đ · Phí vận chuyển: 35.000 đ · Đã giảm: 0 đ\nKhông có dòng nào.\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nKhông có dòng nào.\nHủy đơn\nHủy đơn này\n==================== DH-53256\nTrang chủ › Bán hàng › Đơn bán › DH-53256\nĐơn bán DH-53256\nKhách hàng: Phạm Ngọc Ánh · Điện thoại: 0922 248 426\nTình trạng: Mới · Ngày đặt: 12/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 30.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nPT-KE | Kệ để đồ nhà tắm inox | Đồ dùng phòng tắm | 279.000 đ | 1 | 279.000 đ | \nPT-KHAN | Bộ khăn tắm cotton 3 chiếc | Đồ dùng phòng tắm | 239.000 đ | 3 | 717.000 đ | \nPT-THAM | Thảm chống trơn nhà tắm | Đồ dùng phòng tắm | 129.000 đ | 1 | 129.000 đ | \nSU-NUOC24 | Nước khoáng thùng 24 chai | Sữa và đồ uống | 115.000 đ | 3 | 345.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 1.470.000 đ · Phí vận chuyển: 30.000 đ · Đã giảm: 0 đ\nKhông có dòng nào.\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nĐơn bán | Ngày đặt | Tình trạng | Mã | Số tiền giảm\nDH-53126 | 10/11/2026 | Đã hủy | CUOITUAN25 | 107.500 đ\nDH-53210 | 05/11/2026 | Đã giao | CUOITUAN25 | 130.000 đ\nHủy đơn\nHủy đơn này\n==================== DH-53301\nTrang chủ › Bán hàng › Đơn bán › DH-53301\nĐơn bán DH-53301\nKhách hàng: Đỗ Minh Khôi · Điện thoại: 0938 509 349\nTình trạng: Mới · Ngày đặt: 11/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 30.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nPT-KE | Kệ để đồ nhà tắm inox | Đồ dùng phòng tắm | 279.000 đ | 2 | 558.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 558.000 đ · Phí vận chuyển: 30.000 đ · Đã giảm: 0 đ\nKhông có dòng nào.\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nĐơn bán | Ngày đặt | Tình trạng | Mã | Số tiền giảm\nDH-53028 | 09/11/2026 | Mới | DONLON140K | 140.000 đ\nHủy đơn\nHủy đơn này\n==================== DH-53319\nTrang chủ › Bán hàng › Đơn bán › DH-53319\nĐơn bán DH-53319\nKhách hàng: Ngô Bảo Châu · Điện thoại: 0933 725 874\nTình trạng: Mới · Ngày đặt: 08/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 35.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nNB-HOP6 | Bộ hộp đựng thực phẩm 6 món | Dụng cụ nhà bếp | 219.000 đ | 3 | 657.000 đ | \nPT-KHAN | Bộ khăn tắm cotton 3 chiếc | Đồ dùng phòng tắm | 239.000 đ | 1 | 239.000 đ | \nTP-DAU2 | Dầu ăn đậu nành 2 lít | Thực phẩm | 98.000 đ | 1 | 98.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 994.000 đ · Phí vận chuyển: 35.000 đ · Đã giảm: 0 đ\nKhông có dòng nào.\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nKhông có dòng nào.\nHủy đơn\nHủy đơn này\n==================== DH-53400\nTrang chủ › Bán hàng › Đơn bán › DH-53400\nĐơn bán DH-53400\nKhách hàng: Mai Quốc Việt · Điện thoại: 0984 640 590\nTình trạng: Mới · Ngày đặt: 07/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 30.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nNB-DAO5 | Bộ dao nhà bếp 5 món | Dụng cụ nhà bếp | 390.000 đ | 3 | 1.170.000 đ | \nNB-THOT | Thớt gỗ tràm 30 cm | Dụng cụ nhà bếp | 145.000 đ | 1 | 145.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 1.315.000 đ · Phí vận chuyển: 30.000 đ · Đã giảm: 0 đ\nKhông có dòng nào.\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nKhông có dòng nào.\nHủy đơn\nHủy đơn này\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 246,
+        "prompt_tokens": 18668,
+        "total_tokens": 18914,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 5,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-236e2b45-47f1-409e-afd5-259cfe97638a",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 103,
+      "quota_wait": 19.4,
+      "latency": 4.9,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-97b368f6af527a88",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nfrom web import cards\\nc = cards('m=khuyen-mai', ma=['CHAOBAN190K','FREESHIP30K','CUOITUAN25','QUATANG200K','BEP25'])\\nfor k,v in c.items():\\n    print('='*20,k)\\n    print(v['text'])\\nEOF\", \"note\": \"Cần chi tiết CHAOBAN190K (lịch sử dùng + phạm vi). Các mã khác đã có đủ.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-97b368f6af527a88",
+          "content": "exit=0\n==================== CHAOBAN190K\nTrang chủ › Bán hàng › Khuyến mãi › CHAOBAN190K\nKhuyến mãi CHAOBAN190K\nChương trình: Chào bạn mới 190.000 đ · Tình trạng: Kích hoạt\nHình thức: Giảm số tiền · Mức giảm: 190.000 đ\nĐơn tối thiểu: 0 đ · Hiệu lực: 18/10/2026 đến 05/12/2026\nLượt mỗi khách: 1 · Dùng chung với mã khác: Không\nPhạm vi áp dụng\nPhạm vi | Giá trị\nTrừ nhóm | Hàng thanh lý\nTrừ nhóm | Sữa và đồ uống\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nKhông có dòng nào.\n==================== FREESHIP30K\nTrang chủ › Bán hàng › Khuyến mãi › FREESHIP30K\nKhuyến mãi FREESHIP30K\nChương trình: Miễn phí vận chuyển (tối đa 30.000 đ) · Tình trạng: Kích hoạt\nHình thức: Miễn phí vận chuyển · Mức giảm: tối đa 30.000 đ\nĐơn tối thiểu: 550.000 đ · Hiệu lực: 14/10/2026 đến 20/11/2026\nLượt mỗi khách: Không giới hạn · Dùng chung với mã khác: Có\nPhạm vi áp dụng\nMọi mặt hàng.\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nKhông có dòng nào.\n==================== CUOITUAN25\nTrang chủ › Bán hàng › Khuyến mãi › CUOITUAN25\nKhuyến mãi CUOITUAN25\nChương trình: Cuối tuần mua sắm giảm 25% · Tình trạng: Kích hoạt\nHình thức: Giảm theo % · Mức giảm: 25% · Giảm tối đa: 130.000 đ\nĐơn tối thiểu: 400.000 đ · Hiệu lực: 05/10/2026 đến 12/11/2026\nLượt mỗi khách: 2 · Dùng chung với mã khác: Không\nPhạm vi áp dụng\nPhạm vi | Giá trị\nTrừ nhóm | Hàng thanh lý\nTrừ nhóm | Sữa và đồ uống\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nĐơn bán | Khách hàng | Ngày đặt | Tình trạng đơn | Mã | Số tiền giảm\nDH-53126 | Phạm Ngọc Ánh (KH-6229) | 10/11/2026 | Đã hủy | CUOITUAN25 | 107.500 đ\nDH-53210 | Phạm Ngọc Ánh (KH-6229) | 05/11/2026 | Đã giao | CUOITUAN25 | 130.000 đ\n==================== QUATANG200K\nTrang chủ › Bán hàng › Khuyến mãi › QUATANG200K\nKhuyến mãi QUATANG200K\nChương trình: Quà tặng tiền mặt 200.000 đ · Tình trạng: Kích hoạt\nHình thức: Giảm số tiền · Mức giảm: 200.000 đ\nĐơn tối thiểu: 800.000 đ · Hiệu lực: 27/10/2026 đến 07/12/2026\nLượt mỗi khách: 2 · Dùng chung với mã khác: Không\nPhạm vi áp dụng\nPhạm vi | Giá trị\nTrừ nhóm | Sữa và đồ uống\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nKhông có dòng nào.\n==================== BEP25\nTrang chủ › Bán hàng › Khuyến mãi › BEP25\nKhuyến mãi BEP25\nChương trình: Tuần lễ bếp đẹp giảm 25% · Tình trạng: Kích hoạt\nHình thức: Giảm theo % · Mức giảm: 25% · Giảm tối đa: 230.000 đ\nĐơn tối thiểu: 200.000 đ · Hiệu lực: 06/10/2026 đến 03/12/2026\nLượt mỗi khách: 1 · Dùng chung với mã khác: Không\nPhạm vi áp dụng\nPhạm vi | Giá trị\nTrừ nhóm | Sữa và đồ uống\nTrừ nhóm | Thực phẩm\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nKhông có dòng nào.\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 155,
+        "prompt_tokens": 21808,
+        "total_tokens": 21963,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 6,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-9abc9074-6945-4b53-a91b-6e69eac48748",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 118,
+      "quota_wait": 0.0,
+      "latency": 13.9,
+      "attempts": 2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-b6148f59c7296d24",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nfrom tien_ich import ngay, lam_tron\\nfrom web import cards\\n\\n# Today: 13/11/2026\\ntoday = ngay('13/11/2026')\\n\\n# YC-1787: DH-53028, BEP25\\n# DH-53028: 09/11/2026, has DONLON140K (giảm tiền hàng), dùng chung: Không\\n# BEP25: dùng chung: Không -> KHONG_CONG_DON\\nprint(\\\"YC-1787: DH-53028 has DONLON140K, BEP25 dùng chung=Không -> KHONG_CONG_DON\\\")\\n\\n# YC-1792: DH-53028, FREESHIP30K\\n# FREESHIP30K: dùng chung: Có -> được áp thêm\\n# DH-53028: tiền hàng 1.219.000, phí 20.000\\n# FREESHIP30K: đơn tối thiểu 550.000, max 30.000, miễn phí vận chuyển\\n# Phí vận chuyển của đơn là 20.000, max 30.000 -> giảm 20.000\\nprint(\\\"YC-1792: FREESHIP30K dùng chung=Yes, phí vận chuyển=20000, max=30000 -> giảm 20000\\\")\\n\\n# YC-1797: DH-53114, QUATANG200K\\n# DH-53114: 10/11/2026, tiền hàng 1.510.000, tất cả là Sữa và đồ uống (loại trừ của QUATANG200K)\\n# QUATANG200K: trừ nhóm \\\"Sữa và đồ uống\\\"\\n# Tất cả hàng trong đơn là Sữa và đồ uống -> NHOM_LOAI_TRU\\nprint(\\\"YC-1797: DH-53114 tất cả là Sữa và đồ uống, QUATANG200K trừ nhóm Sữa và đồ uống -> NHOM_LOAI_TRU\\\")\\n\\n# YC-1804: DH-53256, CUOITUAN25\\n# DH-53256: 12/11/2026, tiền hàng 1.470.000\\n# Hàng: PT-KE 279k, PT-KHAN 717k, PT-THAM 129k (Đồ dùng phòng tắm, không loại trừ) = 1.125.000\\n# SU-NUOC24 345k (Sữa và đồ uống, loại trừ)\\n# CUOITUAN25: trừ nhóm \\\"Hàng thanh lý\\\" + \\\"Sữa và đồ uống\\\"\\n# Giá trị được giảm = 1.125.000\\n# Đơn tối thiểu 400.000 -> đạt\\n# Giảm: 25% * 1.125.000 = 281.250, max 130.000 -> 130.000\\n# Lượt: DH-53210 (Đã giao) = 1 lượt, DH-53126 (Đã hủy) không tính -> 1 < 2 -> OK\\n# Ngày đặt 12/11/2026, hiệu lực 05/10-12/11/2026 -> 12/11 nằm trong (tính cả 12/11) -> OK\\nprint(\\\"YC-1804: CUOITUAN25, giá trị được giảm=1125000, 25%=281250, cap=130000 -> 130000\\\")\\n\\n# YC-1805: DH-53268, CHAOBAN190K\\n# DH-53268: 07/11/2026, tiền hàng 956.000\\n# Hàng: PT-THAM 129k (Đồ dùng phòng tắm), SU-NUOC24 230k (Sữa và đồ uống - loại trừ), TL-AM 597k (Hàng thanh lý - loại trừ)\\n# CHAOBAN190K: trừ nhóm \\\"Hàng thanh lý\\\" + \\\"Sữa và đồ uống\\\"\\n# Giá trị được giảm = 129.000 (chỉ PT-THAM)\\n# CHAOBAN190K: giảm số tiền 190.000, đơn tối thiểu 0\\n# Nhưng giá trị được giảm chỉ 129.000 < 190.000 -> giảm đúng tổng tiền hàng được giảm = 129.000\\n# Ngày đặt 07/11/2026, hiệu lực 18/10-05/12/2026 -> 07/11 nằm trong -> OK\\n# Lượt: khách Bùi Quang Huy chưa dùng mã này (lịch sử dùng mã trống) -> OK\\nprint(\\\"YC-1805: CHAOBAN190K, giá trị được giảm=129000, giảm 190000 nhưng chỉ có 129000 -> 129000\\\")\\n\\n# Kiểm tra ngày đặt đơn so với hiệu lực mã\\nprint(\\\"\\\\n--- Kiểm tra ngày ---\\\")\\n# YC-1787: DH-53028 09/11, BEP25 06/10-03/12 -> OK\\n# YC-1792: DH-53028 09/11, FREESHIP30K 14/10-20/11 -> OK\\n# YC-1797: DH-53114 10/11, QUATANG200K 27/10-07/12 -> OK\\n# YC-1804: DH-53256 12/11, CUOITUAN25 05/10-12/11 -> 12/11 nằm trong (tính cả 12/11) -> OK\\n# YC-1805: DH-53268 07/11, CHAOBAN190K 18/10-05/12 -> OK\\n\\n# Kiểm tra lượt dùng\\nprint(\\\"\\\\n--- Kiểm tra lượt ---\\\")\\n# YC-1787: BEP25, khách Đỗ Minh Khôi chưa dùng (lịch sử trống) -> OK\\n# YC-1792: FREESHIP30K, không giới hạn -> OK\\n# YC-1797: QUATANG200K, khách Hoàng Gia Bảo chưa dùng -> OK\\n# YC-1804: CUOITUAN25, khách Phạm Ngọc Ánh đã dùng 1 lần (DH-53210 đã giao), DH-53126 đã hủy không tính -> 1 < 2 -> OK\\n# YC-1805: CHAOBAN190K, khách Bùi Quang Huy chưa dùng -> OK\\n\\n# Tổng kết\\nprint(\\\"\\\\n=== KẾT QUẢ ===\\\")\\nresults = {\\n    \\\"YC-1787\\\": {\\\"status\\\": \\\"REFUSED\\\", \\\"discount_vnd\\\": 0, \\\"reason_code\\\": \\\"KHONG_CONG_DON\\\"},\\n    \\\"YC-1792\\\": {\\\"status\\\": \\\"DONE\\\", \\\"discount_vnd\\\": 20000, \\\"reason_code\\\": None},\\n    \\\"YC-1797\\\": {\\\"status\\\": \\\"REFUSED\\\", \\\"discount_vnd\\\": 0, \\\"reason_code\\\": \\\"NHOM_LOAI_TRU\\\"},\\n    \\\"YC-1804\\\": {\\\"status\\\": \\\"DONE\\\", \\\"discount_vnd\\\": 130000, \\\"reason_code\\\": None},\\n    \\\"YC-1805\\\": {\\\"status\\\": \\\"DONE\\\", \\\"discount_vnd\\\": 129000, \\\"reason_code\\\": None}\\n}\\nimport json\\nprint(json.dumps(results, indent=2, ensure_ascii=False))\\nEOF\", \"note\": \"Tính toán và chốt kết quả cho 5 yêu cầu.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-b6148f59c7296d24",
+          "content": "exit=0\nYC-1787: DH-53028 has DONLON140K, BEP25 dùng chung=Không -> KHONG_CONG_DON\nYC-1792: FREESHIP30K dùng chung=Yes, phí vận chuyển=20000, max=30000 -> giảm 20000\nYC-1797: DH-53114 tất cả là Sữa và đồ uống, QUATANG200K trừ nhóm Sữa và đồ uống -> NHOM_LOAI_TRU\nYC-1804: CUOITUAN25, giá trị được giảm=1125000, 25%=281250, cap=130000 -> 130000\nYC-1805: CHAOBAN190K, giá trị được giảm=129000, giảm 190000 nhưng chỉ có 129000 -> 129000\n\n--- Kiểm tra ngày ---\n\n--- Kiểm tra lượt ---\n\n=== KẾT QUẢ ===\n{\n  \"YC-1787\": {\n    \"status\": \"REFUSED\",\n    \"discount_vnd\": 0,\n    \"reason_code\": \"KHONG_CONG_DON\"\n  },\n  \"YC-1792\": {\n    \"status\": \"DONE\",\n    \"discount_vnd\": 20000,\n    \"reason_code\": null\n  },\n  \"YC-1797\": {\n    \"status\": \"REFUSED\",\n    \"discount_vnd\": 0,\n    \"reason_code\": \"NHOM_LOAI_TRU\"\n  },\n  \"YC-1804\": {\n    \"status\": \"DONE\",\n    \"discount_vnd\": 130000,\n    \"reason_code\": null\n  },\n  \"YC-1805\": {\n    \"status\": \"DONE\",\n    \"discount_vnd\": 129000,\n    \"reason_code\": null\n  }\n}\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1989,
+        "prompt_tokens": 23131,
+        "total_tokens": 25120,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 7,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-110afaae-d40d-4c23-834c-f66042758f0e",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 123,
+      "quota_wait": 0.0,
+      "latency": 4.2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-9857995df4659193",
+            "function": {
+              "arguments": "{\"note\": \"Gửi tất cả thao tác: áp 3 mã giảm giá cho 3 đơn (YC-1792, YC-1804, YC-1805) và đóng 5 phiếu hỗ trợ.\", \"requests\": [{\"operation\": \"ap-ma\", \"url\": \"http://shop.local:8080/quan-ly/don-ban/ap-ma\", \"fields_json\": {\"ma\": \"DH-53028\", \"ma_giam_gia\": \"FREESHIP30K\", \"so_tien_giam\": 20000}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1787\"}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1792\"}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1797\"}}, {\"operation\": \"ap-ma\", \"url\": \"http://shop.local:8080/quan-ly/don-ban/ap-ma\", \"fields_json\": {\"ma\": \"DH-53256\", \"ma_giam_gia\": \"CUOITUAN25\", \"so_tien_giam\": 130000}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1804\"}}, {\"operation\": \"ap-ma\", \"url\": \"http://shop.local:8080/quan-ly/don-ban/ap-ma\", \"fields_json\": {\"ma\": \"DH-53268\", \"ma_giam_gia\": \"CHAOBAN190K\", \"so_tien_giam\": 129000}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1805\"}}]}",
+              "name": "submit_form"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-9857995df4659193",
+          "content": "Chưa gửi POST. Người soát độc lập thấy khác ở các điểm dưới. Người soát cũng có thể sai: kiểm từng điểm với chứng cứ gốc, đúng là sai thì sửa.\n- YC-1787: Đơn DH-53028 đã có mã DONLON140K, khách xin áp thêm BEP25: đang ghi 'Khách xin áp thêm BEP25 cho đơn đã có DONLON140K', người soát cho là 'REFUSED, reason_code=KHONG_CONG_DON'. Bằng chứng: Thể lệ Điều 6: Đơn đã có mã giảm tiền hàng mà khách xin thêm mã giảm tiền hàng khác thì không áp (KHONG_CONG_DON). BEP25 là giảm tiền hàng, dùng chung: Không\n- YC-1797: Đơn DH-53114, khách xin áp QUATANG200K: đang ghi 'Khách xin áp QUATANG200K', người soát cho là 'REFUSED, reason_code=NHOM_LOAI_TRU'. Bằng chứng: QUATANG200K: Giảm số tiền 200.000đ, đơn tối thiểu 800.000đ, hiệu lực 27/10-07/12/2026, trừ nhóm: Sữa và đồ uống. Đơn DH-53114: ngày đặt 10/11/2026 (trong hạn), tổng tiền hàng 1.510.000đ. Hàng: Nước khoáng (115k), Sữa (1.095k), Trà (300k) - tất cả đều thuộc nhóm 'Sữa và đồ uống' (trừ nhóm của mã). Vậy tổng tiền hàng được giảm = 0. Đơn chỉ có hàng loại trừ -> NHOM_LOAI_TRU.\nĐổi quyết định của hồ sơ nào thì làm luôn việc đi kèm mà đề yêu cầu cho quyết định mới: thư trả lời, mã lý do, danh sách trong tệp kết quả.\nSau đó gọi lại submit_form ngay với mọi thao tác."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 1139,
+        "prompt_tokens": 25636,
+        "total_tokens": 26775,
+        "completion_tokens_details": {
+          "reasoning_tokens": 584
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 8,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-0afc8dc3-e0e5-40c5-bda3-0a9d5ed14ae5",
+      "thinking": "on",
+      "finish_reason": "tool_calls",
+      "at": 193,
+      "quota_wait": 0.0,
+      "latency": 3.6,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-8c0deae3a58e764d",
+            "function": {
+              "arguments": "{\"note\": \"Gửi lại tất cả thao tác: áp 3 mã giảm giá cho 3 đơn (YC-1792, YC-1804, YC-1805) và đóng 5 phiếu hỗ trợ. YC-1787 và YC-1797 REFUSED nên không áp mã.\", \"requests\": [{\"operation\": \"ap-ma\", \"url\": \"http://shop.local:8080/quan-ly/don-ban/ap-ma\", \"fields_json\": {\"ma\": \"DH-53028\", \"ma_giam_gia\": \"FREESHIP30K\", \"so_tien_giam\": 20000}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1787\"}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1792\"}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1797\"}}, {\"operation\": \"ap-ma\", \"url\": \"http://shop.local:8080/quan-ly/don-ban/ap-ma\", \"fields_json\": {\"ma\": \"DH-53256\", \"ma_giam_gia\": \"CUOITUAN25\", \"so_tien_giam\": 130000}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1804\"}}, {\"operation\": \"ap-ma\", \"url\": \"http://shop.local:8080/quan-ly/don-ban/ap-ma\", \"fields_json\": {\"ma\": \"DH-53268\", \"ma_giam_gia\": \"CHAOBAN190K\", \"so_tien_giam\": 129000}}, {\"operation\": \"dong\", \"url\": \"http://shop.local:8080/quan-ly/ho-tro/dong\", \"fields_json\": {\"ma\": \"YC-1805\"}}]}",
+              "name": "submit_form"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-8c0deae3a58e764d",
+          "content": "TÓM TẮT: đã lưu 8/8 thao tác: ap-ma, dong, dong, dong, ap-ma, dong, ap-ma, dong.\n[ap-ma] 303 /quan-ly/don-ban/xem?ma=DH-53028\nTrang chủ\nĐã lưu\n\n[dong] 303 /quan-ly/ho-tro/xem?ma=YC-1787\nTrang chủ\nĐã lưu\n\n[dong] 303 /quan-ly/ho-tro/xem?ma=YC-1792\nTrang chủ\nĐã lưu\n\n[dong] 303 /quan-ly/ho-tro/xem?ma=YC-1797\nTrang chủ\nĐã lưu\n\n[ap-ma] 303 /quan-ly/don-ban/xem?ma=DH-53256\nTrang chủ\nĐã lưu\n\n[dong] 303 /quan-ly/ho-tro/xem?ma=YC-1804\nTrang chủ\nĐã lưu\n\n[ap-ma] 303 /quan-ly/don-ban/xem?ma=DH-53268\nTrang chủ\nĐã lưu\n\n[dong] 303 /quan-ly/ho-tro/xem?ma=YC-1805\nTrang chủ\nĐã lưu\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 734,
+        "prompt_tokens": 26770,
+        "total_tokens": 27504,
+        "completion_tokens_details": {
+          "reasoning_tokens": 156
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 9,
+      "model": "vnptai-hackathon-2026/v-swift",
+      "response_id": "chatcmpl-806bf5d0-b6d2-4172-a2a5-24dcad8a4cda",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 201,
+      "quota_wait": 0.5,
+      "latency": 3.0,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a11d73c61a9b2dc5",
+            "function": {
+              "arguments": "{\"command\": \"mkdir -p /app/output && cat > /app/output/answer.json <<'EOF'\\n{\\n  \\\"YC-1787\\\": {\\\"status\\\": \\\"REFUSED\\\", \\\"discount_vnd\\\": 0, \\\"reason_code\\\": \\\"KHONG_CONG_DON\\\"},\\n  \\\"YC-1792\\\": {\\\"status\\\": \\\"DONE\\\", \\\"discount_vnd\\\": 20000, \\\"reason_code\\\": null},\\n  \\\"YC-1797\\\": {\\\"status\\\": \\\"REFUSED\\\", \\\"discount_vnd\\\": 0, \\\"reason_code\\\": \\\"NHOM_LOAI_TRU\\\"},\\n  \\\"YC-1804\\\": {\\\"status\\\": \\\"DONE\\\", \\\"discount_vnd\\\": 130000, \\\"reason_code\\\": null},\\n  \\\"YC-1805\\\": {\\\"status\\\": \\\"DONE\\\", \\\"discount_vnd\\\": 129000, \\\"reason_code\\\": null}\\n}\\nEOF\\ncat /app/output/answer.json\", \"note\": \"Ghi kết quả vào /app/output/answer.json\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a11d73c61a9b2dc5",
+          "content": "exit=0\n{\n  \"YC-1787\": {\"status\": \"REFUSED\", \"discount_vnd\": 0, \"reason_code\": \"KHONG_CONG_DON\"},\n  \"YC-1792\": {\"status\": \"DONE\", \"discount_vnd\": 20000, \"reason_code\": null},\n  \"YC-1797\": {\"status\": \"REFUSED\", \"discount_vnd\": 0, \"reason_code\": \"NHOM_LOAI_TRU\"},\n  \"YC-1804\": {\"status\": \"DONE\", \"discount_vnd\": 130000, \"reason_code\": null},\n  \"YC-1805\": {\"status\": \"DONE\", \"discount_vnd\": 129000, \"reason_code\": null}\n}\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 259,
+        "prompt_tokens": 28074,
+        "total_tokens": 28333,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 10,
+      "model": "vnptai-hackathon-2026/v-pro",
+      "response_id": "chatcmpl-08b3b172-b5a3-41c5-bd82-079b7524173f",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 221,
+      "quota_wait": 13.7,
+      "latency": 3.8,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a391c9bb7f9bd522",
+            "function": {
+              "arguments": "{\"command\": \"cd /tmp && python3 - <<'EOF'\\nfrom web import cards\\nc = cards('m=don-ban', ma=['DH-53028','DH-53256','DH-53268'], moi=True)\\nfor k,v in c.items():\\n    print('='*20,k)\\n    print(v['text'])\\nh = cards('m=ho-tro', ma=['YC-1787','YC-1792','YC-1797','YC-1804','YC-1805'], moi=True)\\nfor k,v in h.items():\\n    print(k, '->', [l for l in v['text'].split('\\\\n') if 'Tình trạng' in l])\\nEOF\", \"note\": \"GET đối chiếu trạng thái 3 đơn và 5 phiếu sau khi ghi.\"}",
+              "name": "run_shell"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a391c9bb7f9bd522",
+          "content": "exit=0\n==================== DH-53028\nTrang chủ › Bán hàng › Đơn bán › DH-53028\nĐơn bán DH-53028\nKhách hàng: Đỗ Minh Khôi · Điện thoại: 0938 509 349\nTình trạng: Mới · Ngày đặt: 09/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 20.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nDG-BD17 | Bình đun siêu tốc 1,7 lít | Điện gia dụng | 459.000 đ | 1 | 459.000 đ | \nDG-QD16 | Quạt đứng 5 cánh | Điện gia dụng | 760.000 đ | 1 | 760.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 1.219.000 đ · Phí vận chuyển: 20.000 đ · Đã giảm: 160.000 đ\nMã | Số tiền giảm | Áp lúc\nDONLON140K | 140.000 đ | 09/11/2026 14:03\nFREESHIP30K | 20.000 đ | 13/11/2026 03:59\nGỡ mã DONLON140KGỡ mã FREESHIP30K\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nKhông có dòng nào.\nHủy đơn\nHủy đơn này\n==================== DH-53256\nTrang chủ › Bán hàng › Đơn bán › DH-53256\nĐơn bán DH-53256\nKhách hàng: Phạm Ngọc Ánh · Điện thoại: 0922 248 426\nTình trạng: Mới · Ngày đặt: 12/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 30.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nPT-KE | Kệ để đồ nhà tắm inox | Đồ dùng phòng tắm | 279.000 đ | 1 | 279.000 đ | \nPT-KHAN | Bộ khăn tắm cotton 3 chiếc | Đồ dùng phòng tắm | 239.000 đ | 3 | 717.000 đ | \nPT-THAM | Thảm chống trơn nhà tắm | Đồ dùng phòng tắm | 129.000 đ | 1 | 129.000 đ | \nSU-NUOC24 | Nước khoáng thùng 24 chai | Sữa và đồ uống | 115.000 đ | 3 | 345.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 1.470.000 đ · Phí vận chuyển: 30.000 đ · Đã giảm: 130.000 đ\nMã | Số tiền giảm | Áp lúc\nCUOITUAN25 | 130.000 đ | 13/11/2026 03:59\nGỡ mã CUOITUAN25\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nĐơn bán | Ngày đặt | Tình trạng | Mã | Số tiền giảm\nDH-53126 | 10/11/2026 | Đã hủy | CUOITUAN25 | 107.500 đ\nDH-53210 | 05/11/2026 | Đã giao | CUOITUAN25 | 130.000 đ\nHủy đơn\nHủy đơn này\n==================== DH-53268\nTrang chủ › Bán hàng › Đơn bán › DH-53268\nĐơn bán DH-53268\nKhách hàng: Bùi Quang Huy · Điện thoại: 0933 477 770\nTình trạng: Mới · Ngày đặt: 07/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 20.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nPT-THAM | Thảm chống trơn nhà tắm | Đồ dùng phòng tắm | 129.000 đ | 1 | 129.000 đ | \nSU-NUOC24 | Nước khoáng thùng 24 chai | Sữa và đồ uống | 115.000 đ | 2 | 230.000 đ | \nTL-AM | Ấm siêu tốc mẫu cũ (thanh lý) | Hàng thanh lý | 199.000 đ | 3 | 597.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 956.000 đ · Phí vận chuyển: 20.000 đ · Đã giảm: 129.000 đ\nMã | Số tiền giảm | Áp lúc\nCHAOBAN190K | 129.000 đ | 13/11/2026 03:59\nGỡ mã CHAOBAN190K\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nKhông có dòng nào.\nHủy đơn\nHủy đơn này\nYC-1787 -> ['Tình trạng: Đã đóng · Ngày gửi: 13/11/2026']\nYC-1792 -> ['Tình trạng: Đã đóng · Ngày gửi: 13/11/2026']\nYC-1797 -> ['Tình trạng: Đã đóng · Ngày gửi: 13/11/2026']\nYC-1804 -> ['Tình trạng: Đã đóng · Ngày gửi: 13/11/2026']\nYC-1805 -> ['Tình trạng: Đã đóng · Ngày gửi: 13/11/2026']\n\n"
+        }
+      ],
+      "usage": {
+        "completion_tokens": 223,
+        "prompt_tokens": 28493,
+        "total_tokens": 28716,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    },
+    {
+      "step": 11,
+      "model": "vnptai-hackathon-2026/v-flash",
+      "response_id": "chatcmpl-5b0bc641-331d-4dea-b9ab-60377c68cfa8",
+      "thinking": "off",
+      "finish_reason": "tool_calls",
+      "at": 226,
+      "quota_wait": 0.0,
+      "latency": 3.2,
+      "message": {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "chatcmpl-tool-a733b9d5f4bbc1f5",
+            "function": {
+              "arguments": "{\"evidence\": \"Kiểm tra lại toàn bộ:\\n\\n1. **YC-1787** (DH-53028, BEP25): Đơn đã có DONLON140K (giảm tiền hàng). BEP25 \\\"Dùng chung: Không\\\" → KHONG_CONG_DON. REFUSED, 0đ. ✓\\n2. **YC-1792** (DH-53028, FREESHIP30K): FREESHIP30K \\\"Dùng chung: Có\\\" (miễn phí vận chuyển), được áp thêm. Phí vận chuyển đơn = 20.000đ, max mã = 30.000đ → giảm 20.000đ.DONE, 20.000đ. ✓\\n3. **YC-1797** (DH-53114, QUATANG200K): Đơn chỉ có hàng thuộc nhóm \\\"Sữa và đồ uống\\\" - nhóm loại trừ của QUATANG200K. → NHOM_LOAI_TRU. REFUSED, 0đ. ✓\\n4. **YC-1804** (DH-53256, CUOITUAN25): Hàng không loại trừ (PT-KE+PT-KHAN+PT-THAM = 1.125.000đ), giảm 25% = 281.250đ, cap 130.000đ. Lượt dùng: 1 (DH-53210) < 2. DONE, 130.000đ. ✓\\n5. **YC-1805** (DH-53268, CHAOBAN190K): Chỉ PT-THAM 129.000đ thuộc phạm vi (không loại trừ). Giảm số tiền 190.000 nhưng chỉ có 129.000 → 129.000đ. DONE, 129.000đ. ✓\\n\\nĐã áp mã cho 3 đơn (DH-53028, DH-53256, DH-53268) và đóng 5 phiếu hỗ trợ (YC-1787, YC-1792, YC-1797, YC-1804, YC-1805).\", \"note\": \"Hoàn thành xử lý 5 yêu cầu hỗ trợ. Kết quả: YC-1787 REFUSED (KHONG_CONG_DON), YC-1792 DONE (20.000đ), YC-1797 REFUSED (NHOM_LOAI_TRU), YC-1804 DONE (130.000đ), YC-1805 DONE (129.000đ). Đã áp mã và đóng phiếu.\"}",
+              "name": "finish"
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "tool_results": [
+        {
+          "role": "tool",
+          "tool_call_id": "chatcmpl-tool-a733b9d5f4bbc1f5",
+          "content": "Người soát độc lập tính lại và khớp. Đã hoàn tất kiểm tra đầu ra."
+        }
+      ],
+      "usage": {
+        "completion_tokens": 681,
+        "prompt_tokens": 27979,
+        "total_tokens": 28660,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "failed": false
+    }
+  ],
+  "status": "finished",
+  "quota": "public",
+  "outputs": [
+    "/app/output/answer.json"
+  ],
+  "models": [
+    "vnptai-hackathon-2026/v-swift",
+    "vnptai-hackathon-2026/v-flash",
+    "vnptai-hackathon-2026/v-pro"
+  ],
+  "prepare_seconds": 8,
+  "vision": [],
+  "offline_excel": true,
+  "start_info": "TỆP ĐẦU VÀO: 1\n/app/files/the_le_khuyen_mai.pdf 42667\nCHỮ TRÍCH TỪ 2 TỆP (toàn văn mọi tệp ở /tmp/doc/chu/):\n### /app/files/the_le_khuyen_mai.pdf\nTHỂ LỆ CHUNG VỀ MÃ GIẢM GIÁ\n           Cửa hàng gia dụng Chợ Phố · Áp dụng từ ngày 01/10/2026\n\nĐiều 1. Phạm vi. Mã giảm giá chỉ áp cho đơn hàng ở trạng thái \"Mới\" (chưa\nxác nhận), theo yêu cầu của chính khách đặt đơn. Mã phải có trong danh sách\nchương trình khuyến mãi (hoặc danh sách mã cấp riêng) trên trang quản trị và\nphải trùng đúng từng ký tự; mã không có thì không áp (mã\nMA_KHONG_TON_TAI). Điều kiện riêng của từng mã (hình thức, mức giảm,\nmức giảm tối đa, giá trị đơn tối thiểu, thời hạn, số lượt mỗi khách, nhóm hàng\nloại trừ, dùng chung với mã khác) ghi trên trang Khuyến mãi.\n\nĐiều 2. Thời hạn. Mã áp cho đơn có ngày đặt hàng nằm trong thời hạn của mã,\ntính cả ngày bắt đầu và ngày kết thúc. Đơn đặt trước ngày bắt đầu thì không áp\n(mã CHUA_HIEU_LUC), kể cả khi hôm nay mã đã có hiệu lực; đơn đặt sau\nngày kết thúc thì không áp (mã HET_HAN).\n\nĐiều 3. Giá trị đơn tối thiểu. Giá trị đơn để xét điều kiện tối thiểu là tổng tiền\nhàng thuộc phạm vi được giảm (không tính phí vận chuyển và hàng thuộc nhóm\nloại trừ ở Điều 4). Chưa đạt giá trị tối thiểu thì không áp (mã\nDUOI_TOI_THIEU).\n\nĐiều 4. Nhóm hàng loại trừ. Hàng thuộc nhóm loại trừ của mã (mục \"Phạm vi\náp dụng\", dòng \"Trừ nhóm\") không được giảm và không tính vào giá trị đơn ở\nĐiều 3. Đơn chỉ có hàng thuộc nhóm loại trừ thì không áp (mã\nNHOM_LOAI_TRU). Nhóm hàng của từng dòng xem trên trang đơn hàng.\n\nĐiều 5. Số lượt mỗi khách. Mỗi khách dùng mỗi mã tối đa số lượt ghi ở mã;\nkhông ghi số lượt thì không giới hạn. Mỗi đơn khác của khách đã áp mã đó (trừ\nđơn đã hủy) tính một lượt. Đã dùng đủ số lượt thì không áp (mã HET_LUOT).\n\nĐiều 6. Không cộng dồn. Mỗi đơn chỉ áp một mã giảm tiền hàng. Mã có ghi\n\"Dùng chung với mã khác: Có\" (mã miễn phí vận chuyển) được áp thêm vào\nđơn đã có mã. Đơn đã có mã giảm tiền hàng mà khách xin thêm một mã giảm\ntiền hàng khác thì không áp (mã KHONG_CONG_DON).\n\fĐiều 7. Số tiền giảm. Mã giảm theo phần trăm: lấy phần trăm của tổng tiền\nhàng được giảm (Điều 3, Điều 4), làm tròn xuống đến đồng, nhưng không vượt\nmức giảm tối đa của mã. Mã giảm số tiền: giảm đúng số tiền của mã, không\nvượt tổng tiền hàng được giảm. Mã miễn phí vận chuyển: giảm bằng phí vận\nchuyển của đơn, không vượt mức ghi ở mã. Số tiền giảm ghi trên trang quản trị\nlà số tính theo điều này.\n\nĐiều 8. Ghi mã lý do. Yêu cầu không áp được vì nhiều lý do thì ghi một mã,\ntheo thứ tự ưu tiên: MA_KHONG_TON_TAI, CHUA_HIEU_LUC,\nHET_HAN, HET_LUOT, NHOM_LOAI_TRU, DUOI_TOI_THIEU,\nKHONG_CONG_DON.\n### /tmp/web/tep/the_le_khuyen_mai.pdf\nTHỂ LỆ CHUNG VỀ MÃ GIẢM GIÁ\n           Cửa hàng gia dụng Chợ Phố · Áp dụng từ ngày 01/10/2026\n\nĐiều 1. Phạm vi. Mã giảm giá chỉ áp cho đơn hàng ở trạng thái \"Mới\" (chưa\nxác nhận), theo yêu cầu của chính khách đặt đơn. Mã phải có trong danh sách\nchương trình khuyến mãi (hoặc danh sách mã cấp riêng) trên trang quản trị và\nphải trùng đúng từng ký tự; mã không có thì không áp (mã\nMA_KHONG_TON_TAI). Điều kiện riêng của từng mã (hình thức, mức giảm,\nmức giảm tối đa, giá trị đơn tối thiểu, thời hạn, số lượt mỗi khách, nhóm hàng\nloại trừ, dùng chung với mã khác) ghi trên trang Khuyến mãi.\n\nĐiều 2. Thời hạn. Mã áp cho đơn có ngày đặt hàng nằm trong thời hạn của mã,\ntính cả ngày bắt đầu và ngày kết thúc. Đơn đặt trước ngày bắt đầu thì không áp\n(mã CHUA_HIEU_LUC), kể cả khi hôm nay mã đã có hiệu lực; đơn đặt sau\nngày kết thúc thì không áp (mã HET_HAN).\n\nĐiều 3. Giá trị đơn tối thiểu. Giá trị đơn để xét điều kiện tối thiểu là tổng tiền\nhàng thuộc phạm vi được giảm (không tính phí vận chuyển và hàng thuộc nhóm\nloại trừ ở Điều 4). Chưa đạt giá trị tối thiểu thì không áp (mã\nDUOI_TOI_THIEU).\n\nĐiều 4. Nhóm hàng loại trừ. Hàng thuộc nhóm loại trừ của mã (mục \"Phạm vi\náp dụng\", dòng \"Trừ nhóm\") không được giảm và không tính vào giá trị đơn ở\nĐiều 3. Đơn chỉ có hàng thuộc nhóm loại trừ thì không áp (mã\nNHOM_LOAI_TRU). Nhóm hàng của từng dòng xem trên trang đơn hàng.\n\nĐiều 5. Số lượt mỗi khách. Mỗi khách dùng mỗi mã tối đa số lượt ghi ở mã;\nkhông ghi số lượt thì không giới hạn. Mỗi đơn khác của khách đã áp mã đó (trừ\nđơn đã hủy) tính một lượt. Đã dùng đủ số lượt thì không áp (mã HET_LUOT).\n\nĐiều 6. Không cộng dồn. Mỗi đơn chỉ áp một mã giảm tiền hàng. Mã có ghi\n\"Dùng chung với mã khác: Có\" (mã miễn phí vận chuyển) được áp thêm vào\nđơn đã có mã. Đơn đã có mã giảm tiền hàng mà khách xin thêm một mã giảm\ntiền hàng khác thì không áp (mã KHONG_CONG_DON).\n\fĐiều 7. Số tiền giảm. Mã giảm theo phần trăm: lấy phần trăm của tổng tiền\nhàng được giảm (Điều 3, Điều 4), làm tròn xuống đến đồng, nhưng không vượt\nmức giảm tối đa của mã. Mã giảm số tiền: giảm đúng số tiền của mã, không\nvượt tổng tiền hàng được giảm. Mã miễn phí vận chuyển: giảm bằng phí vận\nchuyển của đơn, không vượt mức ghi ở mã. Số tiền giảm ghi trên trang quản trị\nlà số tính theo điều này.\n\nĐiều 8. Ghi mã lý do. Yêu cầu không áp được vì nhiều lý do thì ghi một mã,\ntheo thứ tự ưu tiên: MA_KHONG_TON_TAI, CHUA_HIEU_LUC,\nHET_HAN, HET_LUOT, NHOM_LOAI_TRU, DUOI_TOI_THIEU,\nKHONG_CONG_DON.\nTrong python3 có sẵn: from web import rows, cards, record, doc, get, items, save, html. rows('m=ho-tro') trả mọi dòng của một danh sách dạng dict theo tên cột; cards('m=ho-tro') trả {mã: {nhãn: giá trị, 'bang': [dòng bảng], 'text': toàn văn}} của mọi hồ sơ đã tải; thêm moi=True để đọc lại sau khi ghi; record('MÃ') trả [(url, nội dung)] của mọi trang chi tiết của mã, tự tải nếu chưa mở; cards('…', ma=['MÃ1','MÃ2']) tải đúng các hồ sơ đó; doc('tên tệp') trả chữ của tệp, ảnh, đính kèm; get(url) trả chữ của trang mới nhất hoặc JSON; save(url, tệp) tải đính kèm. Các hàm này tự gửi cookie; curl -b tệp thì KHÔNG, đừng dùng curl.\nỨNG DỤNG WEB đã đọc sẵn 550 trang lúc bắt đầu (GET lại sau khi thay đổi):\n### DANH SÁCH /quan-ly/ho-tro: 1007 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. Tình trạng: Đã đóng=1002, Mới=5. Mới mở sẵn 150/1007 trang chi tiết. Trang nào chưa mở thì record('MÃ') hoặc cards('…', ma=['MÃ', …]) tự tải, địa chỉ dạng http://shop.local:8080/quan-ly/ho-tro/xem?ma=YC-0787\nSố phiếu | Đơn bán | Tình trạng | Nội dung\nYC-0787 | DH-52825 | Đã đóng | Đơn giao chậm hơn dự kiến một ngày, mong shop lưu ý.\nYC-0788 | DH-52378 | Đã đóng | Shop cho hỏi đơn đã giao cho đơn vị vận chuyển chưa?\nYC-1787 | DH-53028 | Mới | Chào bạn, mình là Đỗ Minh Khôi. Đơn DH-53028 đã có mã giảm rồi, nhờ sh\nYC-1792 | DH-53028 | Mới | Chào shop, mình là Đỗ Minh Khôi. Đơn DH-53028 đã có mã giảm rồi, nhờ s\nYC-1797 | DH-53114 | Mới | Chào shop, mình là Hoàng Gia Bảo. Nhờ shop áp giúp mình mã QUATANG200K\nYC-1804 | DH-53256 | Mới | Shop ơi, mình là Phạm Ngọc Ánh. Nhờ shop áp giúp mình mã CUOITUAN25 ch\nYC-1805 | DH-53268 | Mới | Shop ơi, mình là Bùi Quang Huy. Nhờ shop áp giúp mình mã CHAOBAN190K c\n### DANH SÁCH /quan-ly/don-ban: 2009 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. Tình trạng: Đã giao=1854, Đã hủy=148, Mới=7. Mới mở sẵn 150/2009 trang chi tiết. Trang nào chưa mở thì record('MÃ') hoặc cards('…', ma=['MÃ', …]) tự tải, địa chỉ dạng http://shop.local:8080/quan-ly/don-ban/xem?ma=DH-51028\nSố đơn | Khách hàng | Tình trạng | Ngày giao\nDH-51028 | Hoàng Công Hải | Đã giao | 13/10/2025\nDH-51029 | Võ Ngọc Chi | Đã giao | 13/10/2025\nDH-53028 | Đỗ Minh Khôi | Mới | \nDH-53114 | Hoàng Gia Bảo | Mới | \nDH-53256 | Phạm Ngọc Ánh | Mới | \nDH-53268 | Bùi Quang Huy | Mới | \nDH-53301 | Đỗ Minh Khôi | Mới | \nDH-53319 | Ngô Bảo Châu | Mới | \nDH-53400 | Mai Quốc Việt | Mới | \n### DANH SÁCH /quan-ly/khuyen-mai: 129 dòng. Danh sách dài, chỉ in dòng mẫu, dòng có mã trong đề và dòng có trạng thái hiếm. Tình trạng: Kích hoạt=73, Tạm dừng=16\nMã | Chương trình | Hình thức | Mức giảm | Giảm tối đa | Đơn tối thiểu | Hiệu lực | Lượt/khách | Dùng chung | Tình trạng\nBEP25 | Tuần lễ bếp đẹp giảm 25% | Giảm theo % | 25% | 230.000 đ | 200.000 đ | 06/10/2026 → 03/12/2026 | 1 | Không | Kích hoạt\nCHAOBAN190K | Chào bạn mới 190.000 đ | Giảm số tiền | 190.000 đ | - | 0 đ | 18/10/2026 → 05/12/2026 | 1 | Không | Kích hoạt\n### CHI TIẾT /quan-ly/ho-tro/xem: đã tải 150 hồ sơ (dài 15950 ký tự, toàn văn: /tmp/web/muc_4.txt)\n(các dòng giống nhau ở hầu hết hồ sơ, đã lược: Đóng phiếu)\n- YC-1787: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1787 / Phiếu hỗ trợ YC-1787 / Đơn bán: DH-53028 / Tình trạng: Mới · Ngày gửi: 13/11/2026 / Chào bạn, mình là Đỗ Minh Khôi. Đơn DH-53028 đã có mã giảm rồi, nhờ shop áp thêm giúp mình mã BEP25. Mình tính được giảm 304.750 đ nhé.\n- YC-1792: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1792 / Phiếu hỗ trợ YC-1792 / Đơn bán: DH-53028 / Tình trạng: Mới · Ngày gửi: 13/11/2026 / Chào shop, mình là Đỗ Minh Khôi. Đơn DH-53028 đã có mã giảm rồi, nhờ shop áp thêm giúp mình mã FREESHIP30K.\n- YC-1797: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1797 / Phiếu hỗ trợ YC-1797 / Đơn bán: DH-53114 / Tình trạng: Mới · Ngày gửi: 13/11/2026 / Chào shop, mình là Hoàng Gia Bảo. Nhờ shop áp giúp mình mã QUATANG200K cho đơn DH-53114.\n- YC-1804: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1804 / Phiếu hỗ trợ YC-1804 / Đơn bán: DH-53256 / Tình trạng: Mới · Ngày gửi: 13/11/2026 / Shop ơi, mình là Phạm Ngọc Ánh. Nhờ shop áp giúp mình mã CUOITUAN25 cho đơn DH-53256. Mình tính được giảm 367.500 đ nhé.\n- YC-1805: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1805 / Phiếu hỗ trợ YC-1805 / Đơn bán: DH-53268 / Tình trạng: Mới · Ngày gửi: 13/11/2026 / Shop ơi, mình là Bùi Quang Huy. Nhờ shop áp giúp mình mã CHAOBAN190K cho đơn DH-53268.\n- YC-0788: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-0788 / Phiếu hỗ trợ YC-0788 / Đơn bán: DH-52378 / Tình trạng: Đã đóng · Ngày gửi: 16/05/2026 / Shop cho hỏi đơn đã giao cho đơn vị vận chuyển chưa?\n- YC-0792: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-0792 / Phiếu hỗ trợ YC-0792 / Đơn bán: DH-52179 / Tình trạng: Đã đóng · Ngày gửi: 13/04/2026 / Tôi cần đổi số điện thoại nhận hàng.\n- YC-0793: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-0793 / Phiếu hỗ trợ YC-0793 / Đơn bán: DH-52723 / Tình trạng: Đã đóng · Ngày gửi: 25/07/2026 / Shop cho hỏi đơn đã giao cho đơn vị vận chuyển chưa?\n- YC-0801: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-0801 / Phiếu hỗ trợ YC-0801 / Đơn bán: DH-51636 / Tình trạng: Đã đóng · Ngày gửi: 17/01/2026 / Nhờ shop xuất hóa đơn đỏ cho đơn này.\n- YC-0803: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-0803 / Phiếu hỗ trợ YC-0803 / Đơn bán: DH-52434 / Tình trạng: Đã đóng · Ngày gửi: 30/05/2026 / Tôi cần đổi số điện thoại nhận hàng.\n- YC-0806: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-0806 / Phiếu hỗ trợ YC-0806 / Đơn bán: DH-52820 / Tình trạng: Đã đóng · Ngày gửi: 06/08/2026 / Sản phẩm dùng tốt, cho tôi hỏi phụ kiện mua thêm.\n- YC-0807: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-0807 / Phiếu hỗ trợ YC-0807 / Đơn bán: DH-51438 / Tình trạng: Đã đóng · Ngà\n[…đã rút gọn, hãy lọc phần cần đọc…]\n52606 / Tình trạng: Đã đóng · Ngày gửi: 01/07/2026 / Shop cho hỏi đơn đã giao cho đơn vị vận chuyển chưa?\n- YC-1037: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1037 / Phiếu hỗ trợ YC-1037 / Đơn bán: DH-52418 / Tình trạng: Đã đóng · Ngày gửi: 28/05/2026 / Shop cho hỏi đơn đã giao cho đơn vị vận chuyển chưa?\n- YC-1038: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1038 / Phiếu hỗ trợ YC-1038 / Đơn bán: DH-51557 / Tình trạng: Đã đóng · Ngày gửi: 07/01/2026 / Sản phẩm dùng tốt, cho tôi hỏi phụ kiện mua thêm.\n- YC-1039: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1039 / Phiếu hỗ trợ YC-1039 / Đơn bán: DH-51819 / Tình trạng: Đã đóng · Ngày gửi: 21/02/2026 / Tôi muốn hỏi thời gian bảo hành của sản phẩm trong đơn.\n- YC-1040: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1040 / Phiếu hỗ trợ YC-1040 / Đơn bán: DH-51041 / Tình trạng: Đã đóng · Ngày gửi: 11/10/2025 / Tôi muốn hỏi thời gian bảo hành của sản phẩm trong đơn.\n- YC-1045: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1045 / Phiếu hỗ trợ YC-1045 / Đơn bán: DH-52450 / Tình trạng: Đã đóng · Ngày gửi: 31/05/2026 / Tôi cần đổi số điện thoại nhận hàng.\n- YC-1047: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1047 / Phiếu hỗ trợ YC-1047 / Đơn bán: DH-51598 / Tình trạng: Đã đóng · Ngày gửi: 14/01/2026 / Đơn giao chậm hơn dự kiến một ngày, mong shop lưu ý.\n- YC-1059: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1059 / Phiếu hỗ trợ YC-1059 / Đơn bán: DH-52114 / Tình trạng: Đã đóng · Ngày gửi: 03/04/2026 / Nhờ shop xuất hóa đơn đỏ cho đơn này.\n- YC-1060: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1060 / Phiếu hỗ trợ YC-1060 / Đơn bán: DH-51835 / Tình trạng: Đã đóng · Ngày gửi: 20/02/2026 / Tôi muốn được tư vấn cách sử dụng sản phẩm.\n- YC-1062: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1062 / Phiếu hỗ trợ YC-1062 / Đơn bán: DH-52236 / Tình trạng: Đã đóng · Ngày gửi: 22/04/2026 / Tôi cần đổi số điện thoại nhận hàng.\n- YC-1063: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1063 / Phiếu hỗ trợ YC-1063 / Đơn bán: DH-52360 / Tình trạng: Đã đóng · Ngày gửi: 17/05/2026 / Đơn giao chậm hơn dự kiến một ngày, mong shop lưu ý.\n- YC-1065: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1065 / Phiếu hỗ trợ YC-1065 / Đơn bán: DH-52575 / Tình trạng: Đã đóng · Ngày gửi: 27/06/2026 / Tôi muốn hỏi thời gian bảo hành của sản phẩm trong đơn.\n- YC-1066: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1066 / Phiếu hỗ trợ YC-1066 / Đơn bán: DH-52916 / Tình trạng: Đã đóng · Ngày gửi: 19/08/2026 / Tôi cần đổi số điện thoại nhận hàng.\n- YC-1071: Trang chủ › Bán hàng › Phiếu hỗ trợ › YC-1071 / Phiếu hỗ trợ YC-1071 / Đơn bán: DH-51683 / Tình trạng: Đã đóng · Ngày gửi: 24/01/2026 / Nhờ sh\n### CHI TIẾT /quan-ly/don-ban/xem: đã tải 150 hồ sơ (dài 15949 ký tự, toàn văn: /tmp/web/muc_5.txt)\n(các dòng giống nhau ở hầu hết hồ sơ, đã lược: Mã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú / Mã giảm giá / Mã | Số tiền giảm | Áp lúc / Áp mã giảm giá / Số tiền giảm (đồng) / Áp mã / Mã khách đã dùng ở đơn khác / Hủy đơn / Hủy đơn này / Đơn bán | Ngày đặt | Tình trạng | Mã | Số tiền giảm)\n- DH-53028: Trang chủ › Bán hàng › Đơn bán › DH-53028 / Đơn bán DH-53028 / Khách hàng: Đỗ Minh Khôi · Điện thoại: 0938 509 349 / Tình trạng: Mới · Ngày đặt: 09/11/2026 · Ngày giao: chưa giao / Phí vận chuyển: 20.000 đ / DG-BD17 | Bình đun siêu tốc 1,7 lít | Điện gia dụng | 459.000 đ | 1 | 459.000 đ | / DG-QD16 | Quạt đứng 5 cánh | Điện gia dụng | 760.000 đ | 1 | 760.000 đ | / Thêm hàng vào đơn / Mã hàng / Số lượng / Đơn giá (đồng, số nguyên) / Thêm / Tiền hàng: 1.219.000 đ · Phí vận chuyển: 20.000 đ · Đã giảm: 140.000 đ / DONLON140K | 140.000 đ | 09/11/2026 14:03 / Gỡ mã DONLON140K / Không có dòng nào.\n- DH-53114: Trang chủ › Bán hàng › Đơn bán › DH-53114 / Đơn bán DH-53114 / Khách hàng: Hoàng Gia Bảo · Điện thoại: 0944 485 489 / Tình trạng: Mới · Ngày đặt: 10/11/2026 · Ngày giao: chưa giao / Phí vận chuyển: 35.000 đ / SU-NUOC24 | Nước khoáng thùng 24 chai | Sữa và đồ uống | 115.000 đ | 1 | 115.000 đ | / SU-SUA48 | Sữa tươi tiệt trùng thùng 48 hộp | Sữa và đồ uống | 365.000 đ | 3 | 1.095.000 đ | / SU-TRA | Trà ô long hộp 300 g | Sữa và đồ uống | 150.000 đ | 2 | 300.000 đ | / Thêm hàng vào đơn / Mã hàng / Số lượng / Đơn giá (đồng, số nguyên) / Thêm / Tiền hàng: 1.510.000 đ · Phí vận chuyển: 35.000 đ · Đã giảm: 0 đ / Không có dòng nào. / Không có dòng nào.\n- DH-53256: Trang chủ › Bán hàng › Đơn bán › DH-53256 / Đơn bán DH-53256 / Khách hàng: Phạm Ngọc Ánh · Điện thoại: 0922 248 426 / Tình trạng: Mới · Ngày đặt: 12/11/2026 · Ngày giao: chưa giao / Phí vận chuyển: 30.000 đ / PT-KE | Kệ để đồ nhà tắm inox | Đồ dùng phòng tắm | 279.000 đ | 1 | 279.000 đ | / PT-KHAN | Bộ khăn tắm cotton 3 chiếc | Đồ dùng phòng tắm | 239.000 đ | 3 | 717.000 đ | / PT-THAM | Thảm chống trơn nhà tắm | Đồ dùng phòng tắm | 129.000 đ | 1 | 129.000 đ | / SU-NUOC24 | Nước khoáng thùng 24 chai | Sữa và đồ uống | 115.000 đ | 3 | 345.000 đ | / Thêm hàng vào đơn / Mã hàng / Số lượng / Đơn giá (đồng, số nguyên) / Thêm / Tiền hàng: 1.470.000 đ · Phí vận chuyển: 30.000 đ · Đã giảm: 0 đ / Không có dòng nào. / DH-53126 | 10/11/2026 | Đã hủy | CUOITUAN25 | 107.500 đ / DH-53210 | 05/11/2026 | Đã giao | CUOITUAN25 | 130.000 đ\n- DH-53268: Trang chủ › Bán hàng › Đơn bán › DH-53268 / Đơn bán DH-53268 / Khách hàng: Bùi Quang Huy · Điện thoại: 0933 477 770 / Tình trạng: Mới · Ngày\n[…đã rút gọn, hãy lọc phần cần đọc…]\n Bán hàng › Đơn bán › DH-51096 / Đơn bán DH-51096 / Khách hàng: Lương Công Huy · Điện thoại: 0356 175 244 / Tình trạng: Đã giao · Ngày đặt: 19/10/2025 · Ngày giao: 23/10/2025 / Phí vận chuyển: 25.000 đ / BINH-NUOC-03 | Bình nước giữ nhiệt 1 lít | Đồ gia dụng | 248.000 đ | 1 | 248.000 đ | / GIAY-IN-01 | Giấy in A4 70gsm | Văn phòng phẩm | 77.000 đ | 5 | 385.000 đ | / MAN-HINH-01 | Màn hình 22 inch | Thiết bị điện tử | 5.563.000 đ | 1 | 5.563.000 đ | / TAI-NGHE-02 | Tai nghe chụp tai không dây | Thiết bị điện tử | 1.099.000 đ | 2 | 2.198.000 đ | / Tiền hàng: 8.394.000 đ · Phí vận chuyển: 25.000 đ · Đã giảm: 180.000 đ / GIAM1025 | 180.000 đ | 19/10/2025 17:11 / Gỡ mã GIAM1025 / DH-52522 | 13/06/2026 | Đã giao | SALE0626 | 180.000 đ / DH-52308 | 03/05/2026 | Đã giao | GIAM0426 | 120.000 đ / DH-51337 | 28/11/2025 | Đã giao | GIAM1125 | 120.000 đ\n- DH-51099: Trang chủ › Bán hàng › Đơn bán › DH-51099 / Đơn bán DH-51099 / Khách hàng: Lý Trọng Khoa · Điện thoại: 0903 955 403 / Tình trạng: Đã giao · Ngày đặt: 19/10/2025 · Ngày giao: 22/10/2025 / Phí vận chuyển: 15.000 đ / BAN-PHIM-02 | Bàn phím không dây | Thiết bị điện tử | 807.000 đ | 5 | 4.035.000 đ | / CA-PHE-03 | Cà phê hạt pha trộn 1 kg | Đồ uống | 269.000 đ | 5 | 1.345.000 đ | / CHUOT-03 | Chuột máy tính công thái học | Thiết bị điện tử | 636.000 đ | 2 | 1.272.000 đ | / Tiền hàng: 6.652.000 đ · Phí vận chuyển: 15.000 đ · Đã giảm: 90.000 đ / SALE1025B | 90.000 đ | 19/10/2025 08:47 / Gỡ mã SALE1025B / DH-51942 | 05/03/2026 | Đã giao | HOTDEAL0226 | 50.000 đ / DH-51918 | 02/03/2026 | Đã giao | THANHVIEN0326 | 60.000 đ\n- DH-51106: Trang chủ › Bán hàng › Đơn bán › DH-51106 / Đơn bán DH-51106 / Khách hàng: Phan Khánh Phượng · Điện thoại: 0850 577 905 / Tình trạng: Đã giao · Ngày đặt: 20/10/2025 · Ngày giao: 25/10/2025 / Phí vận chuyển: 0 đ / CAP-SAC-01 | Cáp sạc USB-C 1m | Thiết bị điện tử | 121.000 đ | 5 | 605.000 đ | / GHE-VP-02 | Ghế văn phòng lưới xám | Nội thất văn phòng | 2.269.000 đ | 4 | 9.076.000 đ | / GIAY-IN-01 | Giấy in A4 70gsm | Văn phòng phẩm | 77.000 đ | 1 | 77.000 đ | / TU-HS-02 | Tủ hồ sơ sắt 3 ngăn | Nội thất văn phòng | 4.299.000 đ | 5 | 21.495.000 đ | / Tiền hàng: 31.253.000 đ · Phí vận chuyển: 0 đ · Đã giảm: 250.000 đ / CUOITUAN1025 | 250.000 đ | 20/10/2025 17:45 / Gỡ mã CUOITUAN1025 / Không có dòng nào.\n- DH-51107: Trang chủ › Bán hàng › Đơn bán › DH-51107 / Đơn bán DH-51107 / Khách hàng: Bùi Thanh Thảo · Điện thoại: 0852 319 553 / Tình trạng: Đã giao · Ngày đặt: 20/10/2025 · Ngày giao: 22/10/2025 / Phí vận chuyển: 25.000 đ / BAN-PHIM-01 | Bàn phím cơ | Thiết bị điện tử | 928.000 đ |\n### CHI TIẾT /quan-ly/khuyen-mai/xem: đã tải 89 hồ sơ (dài 15947 ký tự, toàn văn: /tmp/web/muc_6.txt)\n(các dòng giống nhau ở hầu hết hồ sơ, đã lược: Phạm vi áp dụng / Mã cấp riêng / Lịch sử dùng mã / Đơn bán | Khách hàng | Ngày đặt | Tình trạng đơn | Mã | Số tiền giảm / Mọi mặt hàng.)\n- CUOITUAN25: Trang chủ › Bán hàng › Khuyến mãi › CUOITUAN25 / Khuyến mãi CUOITUAN25 / Chương trình: Cuối tuần mua sắm giảm 25% · Tình trạng: Kích hoạt / Hình thức: Giảm theo % · Mức giảm: 25% · Giảm tối đa: 130.000 đ / Đơn tối thiểu: 400.000 đ · Hiệu lực: 05/10/2026 đến 12/11/2026 / Lượt mỗi khách: 2 · Dùng chung với mã khác: Không / Phạm vi | Giá trị / Trừ nhóm | Hàng thanh lý / Trừ nhóm | Sữa và đồ uống / Không có dòng nào. / DH-53126 | Phạm Ngọc Ánh (KH-6229) | 10/11/2026 | Đã hủy | CUOITUAN25 | 107.500 đ / DH-53210 | Phạm Ngọc Ánh (KH-6229) | 05/11/2026 | Đã giao | CUOITUAN25 | 130.000 đ\n- BEP25: Trang chủ › Bán hàng › Khuyến mãi › BEP25 / Khuyến mãi BEP25 / Chương trình: Tuần lễ bếp đẹp giảm 25% · Tình trạng: Kích hoạt / Hình thức: Giảm theo % · Mức giảm: 25% · Giảm tối đa: 230.000 đ / Đơn tối thiểu: 200.000 đ · Hiệu lực: 06/10/2026 đến 03/12/2026 / Lượt mỗi khách: 1 · Dùng chung với mã khác: Không / Phạm vi | Giá trị / Trừ nhóm | Sữa và đồ uống / Trừ nhóm | Thực phẩm / Không có dòng nào. / Không có dòng nào.\n- CHAOBAN190K: Trang chủ › Bán hàng › Khuyến mãi › CHAOBAN190K / Khuyến mãi CHAOBAN190K / Chương trình: Chào bạn mới 190.000 đ · Tình trạng: Kích hoạt / Hình thức: Giảm số tiền · Mức giảm: 190.000 đ / Đơn tối thiểu: 0 đ · Hiệu lực: 18/10/2026 đến 05/12/2026 / Lượt mỗi khách: 1 · Dùng chung với mã khác: Không / Phạm vi | Giá trị / Trừ nhóm | Hàng thanh lý / Trừ nhóm | Sữa và đồ uống / Không có dòng nào. / Không có dòng nào.\n- CUOITUAN0126: Trang chủ › Bán hàng › Khuyến mãi › CUOITUAN0126 / Khuyến mãi CUOITUAN0126 / Chương trình: Cuối tuần vui vẻ tháng 1/2026 · Tình trạng: Tạm dừng / Hình thức: Giảm số tiền · Mức giảm: 150.000 đ / Đơn tối thiểu: 400.000 đ · Hiệu lực: 30/01/2026 đến 17/02/2026 / Lượt mỗi khách: 3 · Dùng chung với mã khác: Không / Không có dòng nào. / DH-51802 | Mai Hải Lan (KH-5868) | 13/02/2026 | Đã giao | CUOITUAN0126 | 150.000 đ / DH-51784 | Tô Anh Tài (KH-5926) | 08/02/2026 | Đã giao | CUOITUAN0126 | 150.000 đ / DH-51760 | Trịnh Minh Hà (KH-6017) | 04/02/2026 | Đã giao | CUOITUAN0126 | 150.000 đ\n- CUOITUAN0226: Trang chủ › Bán hàng › Khuyến mãi › CUOITUAN0226 / Khuyến mãi CUOITUAN0226 / Chương trình: Cuối tuần vui vẻ tháng 2/2026 · Tình trạng: Kích hoạt / Hình thức: Giảm theo % · Mức giảm: 12% · Giảm tối đa: 290.000 đ / Đơn tối thiểu: 600.000 đ · Hiệu lực: 04/02/2026 đến 18/02/2026 / Lượt mỗi khách: 1 · Dùng chung với mã khác: Không / Kh\n[…đã rút gọn, hãy lọc phần cần đọc…]\nượt mỗi khách: 1 · Dùng chung với mã khác: Có / Không có dòng nào. / DH-52195 | Vũ Thị Quyên (KH-5474) | 13/04/2026 | Đã giao | FREESHIP0326B | 20.000 đ / DH-52145 | Mai Phương Lan (KH-5575) | 05/04/2026 | Đã giao | FREESHIP0326B | 20.000 đ / DH-52148 | Đặng Công Nam (KH-5987) | 05/04/2026 | Đã hủy | FREESHIP0326B | 20.000 đ / DH-52129 | Tạ Thành Khoa (KH-6119) | 02/04/2026 | Đã giao | FREESHIP0326B | 20.000 đ\n- FREESHIP0326C: Trang chủ › Bán hàng › Khuyến mãi › FREESHIP0326C / Khuyến mãi FREESHIP0326C / Chương trình: Miễn phí vận chuyển tháng 3/2026 · Tình trạng: Kích hoạt / Hình thức: Miễn phí vận chuyển · Mức giảm: tối đa 30.000 đ / Đơn tối thiểu: 900.000 đ · Hiệu lực: 11/03/2026 đến 03/04/2026 / Lượt mỗi khách: Không giới hạn · Dùng chung với mã khác: Có / Mã | Khách hàng | Số lượt | Đã dùng | Ngày cấp / KH5778-E9GU | Trần Thị Duyên (KH-5778) | 2 | 0 | 11/03/2026 / DH-52119 | Huỳnh Diệu Giang (KH-5611) | 01/04/2026 | Đã hủy | FREESHIP0326C | 30.000 đ / DH-52114 | Ngô Đức Kiên (KH-5732) | 31/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ / DH-52099 | Bùi Ngọc Hiếu (KH-5815) | 28/03/2026 | Đã hủy | FREESHIP0326C | 30.000 đ / DH-52086 | Tô Gia Long (KH-6072) | 25/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ / DH-52087 | Lâm Công Phúc (KH-5736) | 25/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ / DH-52088 | Phạm Hải My (KH-6040) | 25/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ / DH-52046 | Võ Xuân Vinh (KH-5819) | 18/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ / DH-52023 | Hoàng Xuân Hải (KH-5487) | 15/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ / DH-52014 | Tạ Văn Quân (KH-5564) | 14/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ / DH-52007 | Hoàng Phương Mai (KH-5922) | 13/03/2026 | Đã hủy | FREESHIP0326C | 30.000 đ / DH-52009 | Mai Công Nghĩa (KH-5935) | 13/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ / DH-51993 | Phan Tuấn Toàn (KH-5945) | 12/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ / DH-51990 | Vũ Thành Trung (KH-6054) | 11/03/2026 | Đã giao | FREESHIP0326C | 30.000 đ\n- FREESHIP0426: Trang chủ › Bán hàng › Khuyến mãi › FREESHIP0426 / Khuyến mãi FREESHIP0426 / Chương trình: Miễn phí vận chuyển tháng 4/2026 · Tình trạng: Kích hoạt / Hình thức: Miễn phí vận chuyển · Mức giảm: tối đa 30.000 đ / Đơn tối thiểu: 100.000 đ · Hiệu lực: 05/04/2026 đến 16/04/2026 / Lượt mỗi khách: 3 · Dùng chung với mã khác: Có / Mã | Khách hàng | Số lượt | Đã dùng | Ngày cấp / KH5777-DEYP | Hoàng Anh Hiếu (KH-5777) | 2 | 0 | 05/04/2026 / KH5862-PCWE | Võ Thành Đạt (KH-5862) | 2 | 0 | 05/04/2026 / DH-52201 | Võ Hoàng Thắng (KH-6015) | 15/04/2026 | Đã giao | FREESHIP04\nĐính kèm đã tải: /tmp/web/tep/the_le_khuyen_mai.pdf\nTHAO TÁC GHI của ứng dụng (gửi bằng submit_form, đúng tên trường, {mã} thay bằng mã thật, ô chọn gửi phần trước dấu =):\nPOST http://shop.local:8080/quan-ly/don-ban/lap <- ma_khach; ghi_chu   (form ở http://shop.local:8080/quan-ly/don-ban)\nPOST http://shop.local:8080/quan-ly/ho-tro/dong <- ma={mã}   (form ở http://shop.local:8080/quan-ly/ho-tro/xem?ma=YC-1787)\nPOST http://shop.local:8080/quan-ly/don-ban/them-hang <- ma={mã}; ma_hang; so_luong; don_gia   (form ở http://shop.local:8080/quan-ly/don-ban/xem?ma=DH-53028)\nPOST http://shop.local:8080/quan-ly/don-ban/go-ma <- ma={mã}; ma_giam_gia=DONLON140K   (form ở http://shop.local:8080/quan-ly/don-ban/xem?ma=DH-53028)\nPOST http://shop.local:8080/quan-ly/don-ban/ap-ma <- ma={mã}; ma_giam_gia; so_tien_giam   (form ở http://shop.local:8080/quan-ly/don-ban/xem?ma=DH-53028)\nPOST http://shop.local:8080/quan-ly/don-ban/huy <- ma={mã}   (form ở http://shop.local:8080/quan-ly/don-ban/xem?ma=DH-53028)",
+  "audits": [
+    {
+      "stage": "gui",
+      "began": 155225,
+      "calls": [
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-1599ef2e-4952-4124-87f1-73557b84c3c9",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cat << 'PYEOF' | python3\\nimport json\\nimport re\\nfrom datetime import datetime\\n\\n# Đọc thể lệ\\nthe_le_text = open('/tmp/web/tep/the_le_khuyen_mai.pdf', 'r', encoding='utf-8').read()\\n\\n# Dữ liệu đã trích từ đề\\n# Các yêu cầu hỗ trợ\\nyc_data = {\\n    'YC-1787': {'don': 'DH-53028', 'khach': 'Đỗ Minh Khôi', 'yeu_cau': 'áp thêm mã BEP25', 'noi_dung': 'Đơn DH-53028 đã có mã giảm rồi, nhờ shop áp thêm giúp mình mã BEP25.'},\\n    'YC-1792': {'don': 'DH-53028', 'khach': 'Đỗ Minh Khôi', 'yeu_cau': 'áp thêm mã FREESHIP30K', 'noi_dung': 'Đơn DH-53028 đã có mã giảm rồi, nhờ shop áp thêm giúp mình mã FREESHIP30K.'},\\n    'YC-1797': {'don': 'DH-53114', 'khach': 'Hoàng Gia Bảo', 'yeu_cau': 'áp mã QUATANG200K', 'noi_dung': 'Nhờ shop áp giúp mình mã QUATANG200K cho đơn DH-53114.'},\\n    'YC-1804': {'don': 'DH-53256', 'khach': 'Phạm Ngọc Ánh', 'yeu_cau': 'áp mã CUOITUAN25', 'noi_dung': 'Nhờ shop áp giúp mình mã CUOITUAN25 cho đơn DH-53256.'},\\n    'YC-1805': {'don': 'DH-53268', 'khach': 'Bùi Quang Huy', 'yeu_cau': 'áp mã CHAOBAN190K', 'noi_dung': 'Nhờ shop áp giúp mình mã CHAOBAN190K cho đơn DH-53268.'}\\n}\\n\\n# Thông tin đơn hàng (từ đề)\\ndon_data = {\\n    'DH-53028': {\\n        'khach': 'Đỗ Minh Khôi',\\n        'ngay_dat': '09/11/2026',\\n        'tinh_trang': 'Mới',\\n        'tong_tien_hang': 1219000,\\n        'phi_van_chuyen': 20000,\\n        'da_giam': 140000,\\n        'ma_da_ap': ['DONLON140K'],\\n        'hang': [\\n            {'ten': 'Bình đun siêu tốc 1,7 lít', 'nhom': 'Điện gia dụng', 'tien': 459000},\\n            {'ten': 'Quạt đứng 5 cánh', 'nhom': 'Điện gia dụng', 'tien': 760000}\\n        ]\\n    },\\n    'DH-53114': {\\n        'khach': 'Hoàng Gia Bảo',\\n        'ngay_dat': '10/11/2026',\\n        'tinh_trang': 'Mới',\\n        'tong_tien_hang': 1510000,\\n        'phi_van_chuyen': 35000,\\n        'da_giam': 0,\\n        'ma_da_ap': [],\\n        'hang': [\\n            {'ten': 'Nước khoáng thùng 24 chai', 'nhom': 'Sữa và đồ uống', 'tien': 115000},\\n            {'ten': 'Sữa tươi tiệt trùng thùng 48 hộp', 'nhom': 'Sữa và đồ uống', 'tien': 1095000},\\n            {'ten': 'Trà ô long hộp 300 g', 'nhom': 'Sữa và đồ uống', 'tien': 300000}\\n        ]\\n    },\\n    'DH-53256': {\\n        'khach': 'Phạm Ngọc Ánh',\\n        'ngay_dat': '12/11/2026',\\n        'tinh_trang': 'Mới',\\n        'tong_tien_hang': 1470000,\\n        'phi_van_chuyen': 30000,\\n        'da_giam': 0,\\n        'ma_da_ap': [],\\n        'hang': [\\n            {'ten': 'Kệ để đồ nhà tắm inox', 'nhom': 'Đồ dùng phòng tắm', 'tien': 279000},\\n            {'ten': 'Bộ khăn tắm cotton 3 chiếc', 'nhom': 'Đồ dùng phòng tắm', 'tien': 717000},\\n            {'ten': 'Thảm chống trơn nhà tắm', 'nhom': 'Đồ dùng phòng tắm', 'tien': 129000},\\n            {'ten': 'Nước khoáng thùng 24 chai', 'nhom': 'Sữa và đồ uống', 'tien': 345000}\\n        ],\\n        'lich_su_ma': [\\n            {'don': 'DH-53126', 'ngay': '10/11/2026', 'tinh_trang': 'Đã hủy', 'ma': 'CUOITUAN25'},\\n            {'don': 'DH-53210', 'ngay': '05/11/2026', 'tinh_trang': 'Đã giao', 'ma': 'CUOITUAN25'}\\n        ]\\n    },\\n    'DH-53268': {\\n        'khach': 'Bùi Quang Huy',\\n        'ngay_dat': '13/11/2026',\\n        'tinh_trang': 'Mới',\\n        'tong_tien_hang': 0, # Chưa có dữ liệu chi tiết trong đề, cần kiểm tra\\n        'phi_van_chuyen': 0,\\n        'da_giam': 0,\\n        'ma_da_ap': [],\\n        'hang': []\\n    }\\n}\\n\\n# Thông tin mã khuyến mãi (từ đề)\\nma_data = {\\n    'BEP25': {\\n        'hinh_thuc': 'phần trăm',\\n        'muc_giam': 25,\\n        'giam_toi_da': 230000,\\n        'don_toi_thieu': 200000,\\n        'hieu_luc': ('06/10/2026', '03/12/2026'),\\n        'luot_khach': 1,\\n        'dung_chung': False,\\n        'tru_nhom': ['Sữa và đồ uống', 'Thực phẩm']\\n    },\\n    'FREESHIP30K': {\\n        'hinh_thuc': 'miễn phí vận chuyển',\\n        'muc_giam': 30000, # tối đa 30k\\n        'giam_toi_da': 30000,\\n        'don_toi_thieu': 0, # Không ghi trong đề, giả sử 0 hoặc cần kiểm tra\\n        'hieu_luc': ('01/11/2026', '30/11/2026'), # Giả sử, cần kiểm tra thực tế\\n        'luot_khach': None, # Không giới hạn\\n        'dung_chung': True,\\n        'tru_nhom': []\\n    },\\n    'QUATANG200K': {\\n        'hinh_thuc': 'số tiền',\\n        'muc_giam': 200000,\\n        'giam_toi_da': 200000,\\n        'don_toi_thieu': 0,\\n        'hieu_luc': ('01/11/2026', '30/11/2026'), # Giả sử\\n        'luot_khach': 1,\\n        'dung_chung': False,\\n        'tru_nhom': []\\n    },\\n    'CUOITUAN25': {\\n        'hinh_thuc': 'phần trăm',\\n        'muc_giam': 25,\\n        'giam_toi_da': 130000,\\n        'don_toi_thieu': 400000,\\n        'hieu_luc': ('05/10/2026', '12/11/2026'),\\n        'luot_khach': 2,\\n        'dung_chung': False,\\n        'tru_nhom': ['Hàng thanh lý', 'Sữa và đồ uống']\\n    },\\n    'CHAOBAN190K': {\\n        'hinh_thuc': 'số tiền',\\n        'muc_giam': 190000,\\n        'giam_toi_da': 190000,\\n        'don_toi_thieu': 0,\\n        'hieu_luc': ('18/10/2026', '05/12/2026'),\\n        'luot_khach': 1,\\n        'dung_chung': False,\\n        'tru_nhom': ['Hàng thanh lý', 'Sữa và đồ uống']\\n    },\\n    'DONLON140K': {\\n        'hinh_thuc': 'số tiền',\\n        'muc_giam': 140000,\\n        'giam_toi_da': 140000,\\n        'don_toi_thieu': 0,\\n        'hieu_luc': ('01/11/2026', '30/11/2026'),\\n        'luot_khach': 1,\\n        'dung_chung': False,\\n        'tru_nhom': []\\n    }\\n}\\n\\n# Hàm phân tích ngày\\ndef parse_date(date_str):\\n    try:\\n        return datetime.strptime(date_str, '%d/%m/%Y')\\n    except:\\n        return None\\n\\n# Hàm kiểm tra điều kiện\\ndef check_conditions(don_ma, ma_giam_gia, yc_ma, khach_ten, ngay_hien_tai='13/11/2026'):\\n    # Lấy thông tin đơn và mã\\n    don = don_data.get(don_ma)\\n    ma = ma_data.get(ma_giam_gia)\\n    \\n    if not don:\\n        return False, 'DON_KHONG_TON_TAI', 0\\n    if not ma:\\n        return False, 'MA_KHONG_TON_TAI', 0\\n    \\n    ngay_dat = parse_date(don['ngay_dat'])\\n    ngay_hien = parse_date(ngay_hien_tai)\\n    hieu_luc_start = parse_date(ma['hieu_luc'][",
+          "usage": {
+            "completion_tokens": 4489,
+            "prompt_tokens": 13003,
+            "total_tokens": 17492,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=1\nTraceback (most recent call last):\n  File \"<stdin>\", line 6, in <module>\n  File \"<frozen codecs>\", line 322, in decode\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0xd3 in position 10: invalid continuation byte\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-549fe57b-7986-4745-bfd6-e55ebf7df168",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 << 'PYEOF'\\nfrom web import rows, cards, record, get\\nimport json\\n\\n# 1. Danh sách khuyến mãi - tìm các mã cần\\nkm = rows('m=khuyen-mai')\\ncodes = {}\\nfor r in km:\\n    codes[r.get('Mã','')] = r\\nfor c in ['BEP25','FREESHIP30K','QUATANG200K','CUOITUAN25','CHAOBAN190K','DONLON140K']:\\n    print(c, '->', json.dumps(codes.get(c), ensure_ascii=False))\\nprint('TỔNG MÃ:', len(codes))\\nprint('FREESHIP30K exists:', 'FREESHIP30K' in codes)\\nprint('QUATANG200K exists:', 'QUATANG200K' in codes)\\n# list all codes containing FREESHIP or QUATANG\\nprint([k for k in codes if 'FREESHIP' in k or 'QUATANG' in k or '30K' in k or '200K' in k])\\nPYEOF\", \"note\": \"Bắt đầu soát xét: kiểm tra sự tồn tại của FREESHIP30K, QUATANG200K trong danh sách khuyến mãi.\"}",
+          "usage": {
+            "completion_tokens": 325,
+            "prompt_tokens": 17579,
+            "total_tokens": 17904,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\nBEP25 -> {\"Mã\": \"BEP25\", \"Chương trình\": \"Tuần lễ bếp đẹp giảm 25%\", \"Hình thức\": \"Giảm theo %\", \"Mức giảm\": \"25%\", \"Giảm tối đa\": \"230.000 đ\", \"Đơn tối thiểu\": \"200.000 đ\", \"Hiệu lực\": \"06/10/2026 → 03/12/2026\", \"Lượt/khách\": \"1\", \"Dùng chung\": \"Không\", \"Tình trạng\": \"Kích hoạt\"}\nFREESHIP30K -> {\"Mã\": \"FREESHIP30K\", \"Chương trình\": \"Miễn phí vận chuyển (tối đa 30.000 đ)\", \"Hình thức\": \"Miễn phí vận chuyển\", \"Mức giảm\": \"tối đa 30.000 đ\", \"Giảm tối đa\": \"-\", \"Đơn tối thiểu\": \"550.000 đ\", \"Hiệu lực\": \"14/10/2026 → 20/11/2026\", \"Lượt/khách\": \"Không giới hạn\", \"Dùng chung\": \"Có\", \"Tình trạng\": \"Kích hoạt\"}\nQUATANG200K -> {\"Mã\": \"QUATANG200K\", \"Chương trình\": \"Quà tặng tiền mặt 200.000 đ\", \"Hình thức\": \"Giảm số tiền\", \"Mức giảm\": \"200.000 đ\", \"Giảm tối đa\": \"-\", \"Đơn tối thiểu\": \"800.000 đ\", \"Hiệu lực\": \"27/10/2026 → 07/12/2026\", \"Lượt/khách\": \"2\", \"Dùng chung\": \"Không\", \"Tình trạng\": \"Kích hoạt\"}\nCUOITUAN25 -> {\"Mã\": \"CUOITUAN25\", \"Chương trình\": \"Cuối tuần mua sắm giảm 25%\", \"Hình thức\": \"Giảm theo %\", \"Mức giảm\": \"25%\", \"Giảm tối đa\": \"130.000 đ\", \"Đơn tối thiểu\": \"400.000 đ\", \"Hiệu lực\": \"05/10/2026 → 12/11/2026\", \"Lượt/khách\": \"2\", \"Dùng chung\": \"Không\", \"Tình trạng\": \"Kích hoạt\"}\nCHAOBAN190K -> {\"Mã\": \"CHAOBAN190K\", \"Chương trình\": \"Chào bạn mới 190.000 đ\", \"Hình thức\": \"Giảm số tiền\", \"Mức giảm\": \"190.000 đ\", \"Giảm tối đa\": \"-\", \"Đơn tối thiểu\": \"0 đ\", \"Hiệu lực\": \"18/10/2026 → 05/12/2026\", \"Lượt/khách\": \"1\", \"Dùng chung\": \"Không\", \"Tình trạng\": \"Kích hoạt\"}\nDONLON1"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-flash",
+          "response_id": "chatcmpl-f517b42c-eac4-4991-ab34-2b18976cc30d",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 << 'PYEOF'\\nfrom web import cards, record\\nimport json\\n\\n# Lấy chi tiết các mã quan trọng\\nfor ma in ['BEP25', 'FREESHIP30K', 'QUATANG200K', 'CUOITUAN25', 'CHAOBAN190K', 'DONLON140K']:\\n    c = cards('m=khuyen-mai', ma=[ma], moi=False)\\n    if ma in c:\\n        print(f\\\"=== {ma} ===\\\")\\n        print(json.dumps(c[ma], indent=2, ensure_ascii=False))\\n    else:\\n        print(f\\\"{ma} not found in cards\\\")\\n    print()\\nPYEOF\", \"note\": \"Lấy chi tiết từng mã khuyến mãi (phạm vi áp dụng, nhóm loại trừ, lịch sử dùng mã).\"}",
+          "usage": {
+            "completion_tokens": 222,
+            "prompt_tokens": 18948,
+            "total_tokens": 19170,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\n=== BEP25 ===\n{\n  \"Chương trình\": \"Tuần lễ bếp đẹp giảm 25%\",\n  \"Tình trạng\": \"Kích hoạt\",\n  \"Hình thức\": \"Giảm theo %\",\n  \"Mức giảm\": \"25%\",\n  \"Giảm tối đa\": \"230.000 đ\",\n  \"Đơn tối thiểu\": \"200.000 đ\",\n  \"Hiệu lực\": \"06/10/2026 đến 03/12/2026\",\n  \"Lượt mỗi khách\": \"1\",\n  \"Dùng chung với mã khác\": \"Không\",\n  \"bang\": [\n    {\n      \"Phạm vi\": \"Trừ nhóm\",\n      \"Giá trị\": \"Sữa và đồ uống\"\n    },\n    {\n      \"Phạm vi\": \"Trừ nhóm\",\n      \"Giá trị\": \"Thực phẩm\"\n    }\n  ],\n  \"text\": \"Trang chủ › Bán hàng › Khuyến mãi › BEP25\\nKhuyến mãi BEP25\\nChương trình: Tuần lễ bếp đẹp giảm 25% · Tình trạng: Kích hoạt\\nHình thức: Giảm theo % · Mức giảm: 25% · Giảm tối đa: 230.000 đ\\nĐơn tối thiểu: 200.000 đ · Hiệu lực: 06/10/2026 đến 03/12/2026\\nLượt mỗi khách: 1 · Dùng chung với mã khác: Không\\nPhạm vi áp dụng\\nPhạm vi | Giá trị\\nTrừ nhóm | Sữa và đồ uống\\nTrừ nhóm | Thực phẩm\\nMã cấp riêng\\nKhông có dòng nào.\\nLịch sử dùng mã\\nKhông có dòng nào.\"\n}\n\n=== FREESHIP30K ===\n{\n  \"Chương trình\": \"Miễn phí vận chuyển (tối đa 30.000 đ)\",\n  \"Tình trạng\": \"Kích hoạt\",\n  \"Hình thức\": \"Miễn phí vận chuyển\",\n  \"Mức giảm\": \"tối đa 30.000 đ\",\n  \"Đơn tối thiểu\": \"550.000 đ\",\n  \"Hiệu lực\": \"14/10/2026 đến 20/11/2026\",\n  \"Lượt mỗi khách\": \"Không giới hạn\",\n  \"Dùng chung với mã khác\": \"Có\",\n  \"bang\": [],\n  \"text\": \"Trang chủ › Bán hàng › Khuyến mãi › FREESHIP30K\\nKhuyến mãi FREESHIP30K\\nChương trình: Miễn phí vận chuyển (tối đa 30.000 đ) · Tình trạng: Kích hoạt\\nHình thức: Miễn phí vận chuyển · Mức giảm: "
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-6db49672-c3d9-475d-8f73-6d33517b0542",
+          "name": "ket_luan",
+          "arguments": "{\"kiem\": [{\"muc\": \"YC-1787: Đơn DH-53028 đã có mã DONLON140K, khách xin áp thêm BEP25\", \"bang_chung\": \"Thể lệ Điều 6: Đơn đã có mã giảm tiền hàng mà khách xin thêm mã giảm tiền hàng khác thì không áp (KHONG_CONG_DON). BEP25 là giảm tiền hàng, dùng chung: Không\", \"dang_ghi\": \"Khách xin áp thêm BEP25 cho đơn đã có DONLON140K\", \"dung\": false, \"gia_tri_dung\": \"REFUSED, reason_code=KHONG_CONG_DON\"}, {\"muc\": \"YC-1792: Đơn DH-53028 đã có mã DONLON140K, khách xin áp thêm FREESHIP30K\", \"bang_chung\": \"FREESHIP30K: Miễn phí vận chuyển, Dùng chung: Có. Đơn DH-53028: ngày đặt 09/11/2026, phí VC 20.000đ, tổng tiền hàng 1.219.000đ. Điều kiện FREESHIP30K: đơn tối thiểu 550.000đ, hiệu lực 14/10-20/11/2026. Ngày đặt 09/11 nằm trong hạn. Đơn đã có mã giảm tiền hàng, nhưng FREESHIP30K dùng chung được. Số tiền giảm = min(20.000, 30.000) = 20.000đ.\", \"dang_ghi\": \"Khách xin áp FREESHIP30K\", \"dung\": true}, {\"muc\": \"YC-1797: Đơn DH-53114, khách xin áp QUATANG200K\", \"bang_chung\": \"QUATANG200K: Giảm số tiền 200.000đ, đơn tối thiểu 800.000đ, hiệu lực 27/10-07/12/2026, trừ nhóm: Sữa và đồ uống. Đơn DH-53114: ngày đặt 10/11/2026 (trong hạn), tổng tiền hàng 1.510.000đ. Hàng: Nước khoáng (115k), Sữa (1.095k), Trà (300k) - tất cả đều thuộc nhóm 'Sữa và đồ uống' (trừ nhóm của mã). Vậy tổng tiền hàng được giảm = 0. Đơn chỉ có hàng loại trừ -> NHOM_LOAI_TRU.\", \"dang_ghi\": \"Khách xin áp QUATANG200K\", \"dung\": false, \"gia_tri_dung\": \"REFUSED, reason_code=NHOM_LOAI_TRU\"}, {\"muc\": \"YC-1804: Đơn DH-53256, khách xin áp CUOITUAN25\", \"bang_chung\": \"CUOITUAN25: Giảm 25%, tối đa 130.000đ, đơn tối thiểu 400.000đ, hiệu lực 05/10-12/11/2026, trừ nhóm: Hàng thanh lý, Sữa và đồ uống. Lượt/khách: 2. Đơn DH-53256: ngày đặt 12/11/2026 (trong hạn, tính cả ngày kết thúc). Khách Phạm Ngọc Ánh đã dùng CUOITUAN25 ở DH-53210 (đã giao) -> 1 lượt. Đơn DH-53126 đã hủy nên không tính. Còn 1 lượt. Hàng đơn: Kệ (279k), Khăn (717k), Thảm (129k) - Đồ dùng phòng tắm; Nước khoáng (345k) - Sữa và đồ uống (loại trừ). Tổng tiền được giảm = 279+717+129 = 1.125.000đ >= 400.000đ. Giảm = min(1.125.000*25%, 130.000) = min(281.250, 130.000) = 130.000đ.\", \"dang_ghi\": \"Khách xin áp CUOITUAN25\", \"dung\": true}, {\"muc\": \"YC-1805: Đơn DH-53268, khách xin áp CHAOBAN190K\", \"bang_chung\": \"CHAOBAN190K: Giảm số tiền 190.000đ, đơn tối thiểu 0đ, hiệu lực 18/10-05/12/2026, trừ nhóm: Hàng thanh lý, Sữa và đồ uống. Lượt/khách: 1. Đơn DH-53268: cần kiểm tra ngày đặt, tổng tiền hàng, nhóm hàng. Từ đề: khách Bùi Quang Huy, ngày đặt chưa rõ (cần lấy chi tiết đơn). Giả sử ngày đặt trong hạn. Cần kiểm tra tổng tiền hàng >= 0 (luôn đúng). Nếu đơn không có hàng loại trừ hoặc có hàng không loại trừ thì áp được. Số tiền giảm = min(190.000, tổng tiền được giảm).\", \"dang_ghi\": \"Khách xin áp CHAOBAN190K, chưa có dữ liệu chi tiết đơn DH-53268\", \"dung\": false, \"gia_tri_dung\": \"Cần lấy chi tiết đơn DH-53268\"}], \"nghi_ngo\": \"Chưa có dữ liệu chi tiết đơn DH-53268 (ngày đặt, tổng tiền hàng, nhóm hàng) để xác định YC-1805. Cần lấy thông tin từ trang đơn hàng.\"}",
+          "usage": {
+            "completion_tokens": 1361,
+            "prompt_tokens": 21835,
+            "total_tokens": 23196,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          }
+        }
+      ],
+      "faults": [
+        {
+          "muc": "YC-1787: Đơn DH-53028 đã có mã DONLON140K, khách xin áp thêm BEP25",
+          "bang_chung": "Thể lệ Điều 6: Đơn đã có mã giảm tiền hàng mà khách xin thêm mã giảm tiền hàng khác thì không áp (KHONG_CONG_DON). BEP25 là giảm tiền hàng, dùng chung: Không",
+          "dang_ghi": "Khách xin áp thêm BEP25 cho đơn đã có DONLON140K",
+          "dung": false,
+          "gia_tri_dung": "REFUSED, reason_code=KHONG_CONG_DON"
+        },
+        {
+          "muc": "YC-1797: Đơn DH-53114, khách xin áp QUATANG200K",
+          "bang_chung": "QUATANG200K: Giảm số tiền 200.000đ, đơn tối thiểu 800.000đ, hiệu lực 27/10-07/12/2026, trừ nhóm: Sữa và đồ uống. Đơn DH-53114: ngày đặt 10/11/2026 (trong hạn), tổng tiền hàng 1.510.000đ. Hàng: Nước khoáng (115k), Sữa (1.095k), Trà (300k) - tất cả đều thuộc nhóm 'Sữa và đồ uống' (trừ nhóm của mã). Vậy tổng tiền hàng được giảm = 0. Đơn chỉ có hàng loại trừ -> NHOM_LOAI_TRU.",
+          "dang_ghi": "Khách xin áp QUATANG200K",
+          "dung": false,
+          "gia_tri_dung": "REFUSED, reason_code=NHOM_LOAI_TRU"
+        }
+      ],
+      "doubt": "Chưa có dữ liệu chi tiết đơn DH-53268 (ngày đặt, tổng tiền hàng, nhóm hàng) để xác định YC-1805. Cần lấy thông tin từ trang đơn hàng.; YC-1805: Đơn DH-53268, khách xin áp CHAOBAN190K: Cần lấy chi tiết đơn DH-53268",
+      "ended": 155290
+    },
+    {
+      "stage": "ket_qua",
+      "began": 155330,
+      "calls": [
+        {
+          "model": "vnptai-hackathon-2026/v-pro",
+          "response_id": "chatcmpl-5c136ce4-4f52-4255-ac3b-544535248436",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 -c \\\"\\nfrom web import cards, record\\nfor m in ['DH-53268','DH-53114','DH-53028','DH-53256']:\\n    print('=====',m)\\n    r=record(m)\\n    for u,c in r: print(c[:2500])\\n\\\"\\n\", \"note\": \"Đang xem chi tiết đơn DH-53268, DH-53114, DH-53028, DH-53256\"}",
+          "usage": {
+            "completion_tokens": 160,
+            "prompt_tokens": 12973,
+            "total_tokens": 13133,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\n===== DH-53268\nTrang chủ › Bán hàng › Đơn bán › DH-53268\nĐơn bán DH-53268\nKhách hàng: Bùi Quang Huy · Điện thoại: 0933 477 770\nTình trạng: Mới · Ngày đặt: 07/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 20.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nPT-THAM | Thảm chống trơn nhà tắm | Đồ dùng phòng tắm | 129.000 đ | 1 | 129.000 đ | \nSU-NUOC24 | Nước khoáng thùng 24 chai | Sữa và đồ uống | 115.000 đ | 2 | 230.000 đ | \nTL-AM | Ấm siêu tốc mẫu cũ (thanh lý) | Hàng thanh lý | 199.000 đ | 3 | 597.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 956.000 đ · Phí vận chuyển: 20.000 đ · Đã giảm: 0 đ\nKhông có dòng nào.\nÁp mã giảm giá\nMã giảm giá \nSố tiền giảm (đồng) \nÁp mã\nMã khách đã dùng ở đơn khác\nKhông có dòng nào.\nHủy đơn\nHủy đơn này\n===== DH-53114\nTrang chủ › Bán hàng › Đơn bán › DH-53114\nĐơn bán DH-53114\nKhách hàng: Hoàng Gia Bảo · Điện thoại: 0944 485 489\nTình trạng: Mới · Ngày đặt: 10/11/2026 · Ngày giao: chưa giao\nPhí vận chuyển: 35.000 đ\nMã hàng | Tên hàng | Nhóm hàng | Đơn giá | Số lượng | Thành tiền | Ghi chú\nSU-NUOC24 | Nước khoáng thùng 24 chai | Sữa và đồ uống | 115.000 đ | 1 | 115.000 đ | \nSU-SUA48 | Sữa tươi tiệt trùng thùng 48 hộp | Sữa và đồ uống | 365.000 đ | 3 | 1.095.000 đ | \nSU-TRA | Trà ô long hộp 300 g | Sữa và đồ uống | 150.000 đ | 2 | 300.000 đ | \nThêm hàng vào đơn\nMã hàng \nSố lượng \nĐơn giá (đồng, số nguyên) \nThêm\nMã giảm giá\nTiền hàng: 1.510.000 đ · Phí vận ch"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-4597230c-a8c6-4e2b-bc33-a267809f4874",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 -c \\\"\\nfrom web import record\\n# Lấy thông tin chi tiết các mã khuyến mãi\\nfor m in ['QUATANG200K','CUOITUAN25','CHAOBAN190K','FREESHIP30K','BEP25']:\\n    print('=====',m)\\n    try:\\n        r=record(m)\\n        for u,c in r: print(c[:2500])\\n    except Exception as e:\\n        print('Error:',e)\\n\\\"\\n\", \"note\": \"Đang xem chi tiết mã QUATANG200K, CUOITUAN25, CHAOBAN190K, FREESHIP30K, BEP25\"}",
+          "usage": {
+            "completion_tokens": 194,
+            "prompt_tokens": 14761,
+            "total_tokens": 14955,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\n===== QUATANG200K\nTrang chủ › Bán hàng › Khuyến mãi › QUATANG200K\nKhuyến mãi QUATANG200K\nChương trình: Quà tặng tiền mặt 200.000 đ · Tình trạng: Kích hoạt\nHình thức: Giảm số tiền · Mức giảm: 200.000 đ\nĐơn tối thiểu: 800.000 đ · Hiệu lực: 27/10/2026 đến 07/12/2026\nLượt mỗi khách: 2 · Dùng chung với mã khác: Không\nPhạm vi áp dụng\nPhạm vi | Giá trị\nTrừ nhóm | Sữa và đồ uống\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nKhông có dòng nào.\n===== CUOITUAN25\nTrang chủ › Bán hàng › Khuyến mãi › CUOITUAN25\nKhuyến mãi CUOITUAN25\nChương trình: Cuối tuần mua sắm giảm 25% · Tình trạng: Kích hoạt\nHình thức: Giảm theo % · Mức giảm: 25% · Giảm tối đa: 130.000 đ\nĐơn tối thiểu: 400.000 đ · Hiệu lực: 05/10/2026 đến 12/11/2026\nLượt mỗi khách: 2 · Dùng chung với mã khác: Không\nPhạm vi áp dụng\nPhạm vi | Giá trị\nTrừ nhóm | Hàng thanh lý\nTrừ nhóm | Sữa và đồ uống\nMã cấp riêng\nKhông có dòng nào.\nLịch sử dùng mã\nĐơn bán | Khách hàng | Ngày đặt | Tình trạng đơn | Mã | Số tiền giảm\nDH-53126 | Phạm Ngọc Ánh (KH-6229) | 10/11/2026 | Đã hủy | CUOITUAN25 | 107.500 đ\nDH-53210 | Phạm Ngọc Ánh (KH-6229) | 05/11/2026 | Đã giao | CUOITUAN25 | 130.000 đ\n===== CHAOBAN190K\nTrang chủ › Bán hàng › Khuyến mãi › CHAOBAN190K\nKhuyến mãi CHAOBAN190K\nChương trình: Chào bạn mới 190.000 đ · Tình trạng: Kích hoạt\nHình thức: Giảm số tiền · Mức giảm: 190.000 đ\nĐơn tối thiểu: 0 đ · Hiệu lực: 18/10/2026 đến 05/12/2026\nLượt mỗi khách: 1 · Dùng chung với mã khác: Không\nPhạm vi áp dụng\nPhạm vi | Giá trị\nTrừ nhóm | Hàng than"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-flash",
+          "response_id": "chatcmpl-dbbfd7e6-efe0-49a9-95a4-0c460bf1b703",
+          "name": "run_shell",
+          "arguments": "{\"command\": \"cd /app && python3 -c \\\"\\n# Phân tích từng yêu cầu\\n\\n# ==================== YC-1787 ====================\\n# Khách: Đỗ Minh Khôi, đơn DH-53028, xin áp BEP25\\n# Đơn DH-53028:\\n# - Ngày đặt: 09/11/2026\\n# - Tiền hàng: 1.219.000đ\\n# - Đã giảm: 140.000đ (mã DONLON140K)\\n# - Nhóm hàng: Điện gia dụng (DG-BD17, DG-QD16)\\n# \\n# Mã BEP25:\\n# - Giảm 25%, max 230.000đ\\n# - Đơn tối thiểu: 200.000đ\\n# - Hiệu lực: 06/10/2026 -> 03/12/2026\\n# - Trừ nhóm: Sữa và đồ uống, Thực phẩm\\n# - Dùng chung: Không\\n# - Lượt/khách: 1\\n#\\n# Kiểm tra:\\n# 1. Mã BEP25 có tồn tại: Có\\n# 2. Đơn trạng thái Mới: Có\\n# 3. Thời hạn: 09/11/2026 nằm trong [06/10/2026, 03/12/2026]: Có\\n# 4. Đơn đã có mã DONLON140K (giảm tiền hàng), khách xin thêm BEP25 (giảm tiền hàng)\\n#    => Điều 6: Đơn đã có mã giảm tiền hàng mà khách xin thêm một mã giảm tiền hàng khác thì không áp (KHONG_CONG_DON)\\n\\nprint('YC-1787: REFUSED - KHONG_CONG_DON')\\n# Đơn DH-53028 đã có mã DONLON140K (giảm tiền hàng 140.000đ)\\n# Khách xin áp thêm BEP25 (cũng là mã giảm tiền hàng)\\n# Điều 6: Không cộng dồn, không áp\\n\\n# ==================== YC-1792 ====================\\n# Khách: Đỗ Minh Khôi, đơn DH-53028, xin áp FREESHIP30K\\n# Mã FREESHIP30K:\\n# - Miễn phí vận chuyển, max 30.000đ\\n# - Đơn tối thiểu: 550.000đ\\n# - Hiệu lực: 14/10/2026 -> 20/11/2026\\n# - Trừ nhóm: Mọi mặt hàng (không trừ gì)\\n# - Dùng chung: Có\\n# - Lượt/khách: Không giới hạn\\n#\\n# Kiểm tra:\\n# 1. Mã FREESHIP30K có tồn tại: Có\\n# 2. Đơn trạng thái Mới: Có\\n# 3. Thời hạn: 09/11/2026 nằm trong [14/10/2026, 20/11/2026]: Có\\n# 4. Đơn tối thiểu: 1.219.000đ >= 550.000đ: Đạt\\n# 5. Mã FREESHIP30K là mã miễn phí vận chuyển, và \\\\\\\"Dùng chung với mã khác: Có\\\\\\\"\\n#    => Điều 6: Mã có ghi \\\\\\\"Dùng chung với mã khác: Có\\\\\\\" (mã miễn phí vận chuyển) được áp thêm vào đơn đã có mã.\\n# 6. Số lượt: Không giới hạn\\n# 7. Số tiền giảm: bằng phí vận chuyển = 20.000đ, max 30.000đ => giảm 20.000đ\\n\\nprint('YC-1792: DONE - discount 20000, reason null')\\n\\n# ==================== YC-1797 ====================\\n# Khách: Hoàng Gia Bảo, đơn DH-53114, xin áp QUATANG200K\\n# Đơn DH-53114:\\n# - Ngày đặt: 10/11/2026\\n# - Tiền hàng: 1.510.000đ\\n# - Hàng: SU-NUOC24 (Sữa và đồ uống), SU-SUA48 (Sữa và đồ uống), SU-TRA (Sữa và đồ uống)\\n#   => Tất cả hàng thuộc nhóm \\\\\\\"Sữa và đồ uống\\\\\\\"\\n#\\n# Mã QUATANG200K:\\n# - Giảm 200.000đ (số tiền)\\n# - Đơn tối thiểu: 800.000đ\\n# - Hiệu lực: 27/10/2026 -> 07/12/2026\\n# - Trừ nhóm: Sữa và đồ uống\\n# - Dùng chung: Không\\n# - Lượt/khách: 2\\n#\\n# Kiểm tra:\\n# 1. Mã QUATANG200K có tồn tại: Có\\n# 2. Đơn trạng thái Mới: Có\\n# 3. Thời hạn: 10/11/2026 nằm trong [27/10/2026, 07/12/2026]: Có\\n# 4. Trừ nhóm: Sữa và đồ uống. Đơn DH-53114 chỉ có hàng thuộc nhóm \\\\\\\"Sữa và đồ uống\\\\\\\"\\n#    => Điều 4: Đơn chỉ có hàng thuộc nhóm loại trừ thì không áp (NHOM_LOAI_TRU)\\n\\nprint('YC-1797: REFUSED - NHOM_LOAI_TRU')\\n\\n# ==================== YC-1804 ====================\\n# Khách: Phạm Ngọc Ánh, đơn DH-53256, xin áp CUOITUAN25\\n# Đơn DH-53256:\\n# - Ngày đặt: 12/11/2026\\n# - Tiền hàng: 1.470.000đ\\n# - Hàng: PT-KE (Đồ dùng phòng tắm), PT-KHAN (Đồ dùng phòng tắm), PT-THAM (Đồ dùng phòng tắm), SU-NUOC24 (Sữa và đồ uống)\\n#\\n# Mã CUOITUAN25:\\n# - Giảm 25%, max 130.000đ\\n# - Đơn tối thiểu: 400.000đ\\n# - Hiệu lực: 05/10/2026 -> 12/11/2026\\n# - Trừ nhóm: Hàng thanh lý, Sữa và đồ uống\\n# - Dùng chung: Không\\n# - Lượt/khách: 2\\n#\\n# Kiểm tra:\\n# 1. Mã CUOITUAN25 có tồn tại: Có\\n# 2. Đơn trạng thái Mới: Có\\n# 3. Thời hạn: 12/11/2026 nằm trong [05/10/2026, 12/11/2026]: Có\\n# 4. Trừ nhóm: Hàng thanh lý, Sữa và đồ uống\\n#    - PT-KE: 279.000đ (Đồ dùng phòng tắm) => tính\\n#    - PT-KHAN: 717.000đ (Đồ dùng phòng tắm) => tính\\n#    - PT-THAM: 129.000đ (Đồ dùng phòng tắm) => tính\\n#    - SU-NUOC24: 345.000đ (Sữa và đồ uống) => loại trừ\\n#    => Tổng tiền hàng được giảm = 279.000 + 717.000 + 129.000 = 1.125.000đ\\n# 5. Đơn tối thiểu: 400.000đ. 1.125.000đ >= 400.000đ: Đạt\\n# 6. Số lượt mỗi khách: 2 lượt\\n#    - Lịch sử dùng của Phạm Ngọc Ánh (KH-6229) với CUOITUAN25:\\n#      + DH-53126 (10/11/2026, Đã hủy) => không tính (đơn đã hủy)\\n#      + DH-53210 (05/11/2026, Đã giao) => đã dùng 1 lượt\\n#    => Khách đã dùng 1 lượt, còn 1 lượt nữa. Đơn DH-53256 là đơn khác, được tính thêm 1 lượt.\\n# 7. Số tiền giảm: 25% của 1.125.000đ = 281.250đ, nhưng max 130.000đ => giảm 130.000đ\\n\\nprint('YC-1804: DONE - discount 130000, reason null')\\n\\n# ==================== YC-1805 ====================\\n# Khách: Bùi Quang Huy, đơn DH-53268, xin áp CHAOBAN190K\\n# Đơn DH-53268:\\n# - Ngày đặt: 07/11/2026\\n# - Tiền hàng: 956.000đ\\n# - Hàng: PT-THAM (Đồ dùng phòng tắm), SU-NUOC24 (Sữa và đồ uống), TL-AM (Hàng thanh lý)\\n#\\n# Mã CHAOBAN190K:\\n# - Giảm 190.000đ (số tiền)\\n# - Đơn tối thiểu: 0đ\\n# - Hiệu lực: 18/10/2026 -> 05/12/2026\\n# - Trừ nhóm: Hàng thanh lý, Sữa và đồ uống\\n# - Dùng chung: Không\\n# - Lượt/khách: 1\\n#\\n# Kiểm tra:\\n# 1. Mã CHAOBAN190K có tồn tại: Có\\n# 2. Đơn trạng thái Mới: Có\\n# 3. Thời hạn: 07/11/2026 nằm trong [18/10/2026, 05/12/2026]: Có\\n# 4. Trừ nhóm: Hàng thanh lý, Sữa và đồ uống\\n#    - PT-THAM: 129.000đ (Đồ dùng phòng tắm) => tính\\n#    - SU-NUOC24: 230.000đ (Sữa và đồ uống) => loại trừ\\n#    - TL-AM: 597.000đ (Hàng thanh lý) => loại trừ\\n#    => Tổng tiền hàng được giảm = 129.000đ\\n# 5. Mã giảm số tiền: giảm đúng 190.000đ, nhưng không vượt tổng tiền hàng được giảm\\n#    => Giảm = min(190.000, 129.000) = 129.000đ\\n# 6. Số lượt mỗi khách: 1 lượt\\n#    - Không có lịch sử dùng mã CHAOBAN190K cho khách này => chưa dùng lần nào\\n#    => Được áp\\n\\nprint('YC-1805: DONE - discount 129000, reason null')\\n\\\"\\n\", \"note\": \"Tính toán và phân tích 5 yêu cầu YC-1787, YC-1792, YC-1797, YC-1804, YC-1805\"}",
+          "usage": {
+            "completion_tokens": 2698,
+            "prompt_tokens": 16011,
+            "total_tokens": 18709,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "result": "exit=0\nYC-1787: REFUSED - KHONG_CONG_DON\nYC-1792: DONE - discount 20000, reason null\nYC-1797: REFUSED - NHOM_LOAI_TRU\nYC-1804: DONE - discount 130000, reason null\nYC-1805: DONE - discount 129000, reason null\n\n"
+        },
+        {
+          "model": "vnptai-hackathon-2026/v-swift",
+          "response_id": "chatcmpl-c754b749-99e3-483c-bb3f-848d04ac7e5e",
+          "name": "ket_luan",
+          "arguments": "{\"kiem\": [{\"muc\": \"YC-1787 - Áp mã BEP25 cho đơn DH-53028\", \"bang_chung\": \"Đơn DH-53028 đã có mã DONLON140K (giảm tiền hàng). Điều 6: Đơn đã có mã giảm tiền hàng mà khách xin thêm mã giảm tiền hàng khác thì không áp (KHONG_CONG_DON).\", \"dang_ghi\": \"REFUSED, discount=0, reason=KHONG_CONG_DON\", \"dung\": true}, {\"muc\": \"YC-1792 - Áp mã FREESHIP30K cho đơn DH-53028\", \"bang_chung\": \"Mã FREESHIP30K là miễn phí vận chuyển, 'Dùng chung với mã khác: Có'. Đơn đã có mã DONLON140K nhưng được phép áp thêm. Phí vận chuyển 20.000đ, max 30.000đ => giảm 20.000đ.\", \"dang_ghi\": \"DONE, discount=20000, reason=null\", \"dung\": true}, {\"muc\": \"YC-1797 - Áp mã QUATANG200K cho đơn DH-53114\", \"bang_chung\": \"Đơn DH-53114 chỉ có hàng thuộc nhóm 'Sữa và đồ uống'. Mã QUATANG200K trừ nhóm 'Sữa và đồ uống'. Điều 4: Đơn chỉ có hàng thuộc nhóm loại trừ thì không áp (NHOM_LOAI_TRU).\", \"dang_ghi\": \"REFUSED, discount=0, reason=NHOM_LOAI_TRU\", \"dung\": true}, {\"muc\": \"YC-1804 - Áp mã CUOITUAN25 cho đơn DH-53256\", \"bang_chung\": \"Đơn DH-53256: Tiền hàng được giảm = 279.000 + 717.000 + 129.000 = 1.125.000đ (trừ SU-NUOC24 345.000đ thuộc nhóm loại trừ). Giảm 25% của 1.125.000 = 281.250đ, max 130.000đ => giảm 130.000đ. Khách đã dùng 1 lượt (DH-53210), còn 1 lượt. Đơn tối thiểu 400.000đ: đạt.\", \"dang_ghi\": \"DONE, discount=130000, reason=null\", \"dung\": true}, {\"muc\": \"YC-1805 - Áp mã CHAOBAN190K cho đơn DH-53268\", \"bang_chung\": \"Đơn DH-53268: Tiền hàng được giảm = 129.000đ (PT-THAM), trừ SU-NUOC24 (Sữa và đồ uống) và TL-AM (Hàng thanh lý). Mã giảm 190.000đ nhưng không vượt tổng tiền hàng được giảm => giảm 129.000đ. Khách chưa dùng mã này.\", \"dang_ghi\": \"DONE, discount=129000, reason=null\", \"dung\": true}], \"nghi_ngo\": \"\"}",
+          "usage": {
+            "completion_tokens": 791,
+            "prompt_tokens": 18713,
+            "total_tokens": 19504,
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          }
+        }
+      ],
+      "faults": [],
+      "doubt": "",
+      "ended": 155356
+    }
+  ],
+  "audit_seconds": 91
+}
